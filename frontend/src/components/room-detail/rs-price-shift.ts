@@ -90,7 +90,11 @@ export class RsPriceShift extends LitElement {
     // they are not silently applied in the background.
     if (this.touEnabled && this.priceShift > 0) {
       this.dispatchEvent(
-        new CustomEvent("price-shift-changed", { detail: { value: 0 }, bubbles: true, composed: true }),
+        new CustomEvent("price-shift-changed", {
+          detail: { value: 0 },
+          bubbles: true,
+          composed: true,
+        }),
       );
     }
   }
@@ -98,59 +102,70 @@ export class RsPriceShift extends LitElement {
   render() {
     const l = this.hass.language;
     return html`
-      ${!this.touEnabled
-        ? html`<p class="intro">${localize("schedule.price_shift_hint", l)}</p>
-            <div class="label" aria-hidden="true">${localize("detail.price.shift_label", l)}</div>
-            <rs-segmented
-              wrap
-              .label=${localize("detail.price.shift_label", l)}
-              .options=${PRICE_SHIFT_STEPS.map((k) => ({
-                value: String(k),
-                label: k === 0 ? localize("schedule.price_shift_off", l) : priceShiftLabel(k, this.hass),
-              }))}
-              .value=${this._selected()}
-              @value-changed=${this._onChange}
-            ></rs-segmented>`
-        : nothing}
+      ${
+        !this.touEnabled
+          ? html`<p class="intro">${localize("schedule.price_shift_hint", l)}</p>
+              <div class="label" aria-hidden="true">${localize("detail.price.shift_label", l)}</div>
+              <rs-segmented
+                wrap
+                .label=${localize("detail.price.shift_label", l)}
+                .options=${PRICE_SHIFT_STEPS.map((k) => ({
+                  value: String(k),
+                  label:
+                    k === 0
+                      ? localize("schedule.price_shift_off", l)
+                      : priceShiftLabel(k, this.hass),
+                }))}
+                .value=${this._selected()}
+                @value-changed=${this._onChange}
+              ></rs-segmented>`
+          : nothing
+      }
       <div class="status">
         <rs-list-row
           icon="mdi:cash-clock"
           .heading=${localize("detail.price.level_now", l)}
           .value=${localize(`settings.price_level_${this.priceLevel || "unknown"}`, l)}
         ></rs-list-row>
-        ${!this.touEnabled && this.priceShift > 0
-          ? html`<rs-list-row
-              icon="mdi:thermometer-lines"
-              .heading=${localize("detail.price.shift_now", l)}
-              .value=${this._shiftNowText()}
-            ></rs-list-row>`
-          : nothing}
-        ${this.touEnabled
-          ? html`<rs-list-row
-                switch
-                wrap
-                .heading=${localize("detail.energy.store_label", l)}
-                .checked=${this.touStore}
-                @toggle-changed=${(e: CustomEvent<boolean>) =>
-                  this.dispatchEvent(
-                    new CustomEvent("tou-store-changed", { detail: { value: e.detail } }),
-                  )}
-              ></rs-list-row>
-              <p class="intro">${localize("detail.energy.store_hint", l)}</p>
-              ${this.touStore
-                ? html`<p class="intro">${this._limitsNote(l)}</p>
-                    <div class="label">${localize("tou.room_limits_title", l)}</div>
-                    <div class="limits-grid">
-                      ${this._limitField("heat_min", localize("tou.limit_heat_min", l), tempUnit(this.hass))}
-                      ${this._limitField("heat_max", localize("tou.limit_heat_max", l), tempUnit(this.hass))}
-                      ${this._limitField("cool_min", localize("tou.limit_cool_min", l), tempUnit(this.hass))}
-                      ${this._limitField("cool_max", localize("tou.limit_cool_max", l), tempUnit(this.hass))}
-                      ${this._limitField("swing", localize("tou.limit_swing", l), `Δ${tempUnit(this.hass)}`)}
-                      ${this._limitField("store_gap", localize("tou.limit_store_gap", l), "×")}
-                    </div>
-                    <p class="intro">${localize("tou.room_limits_hint", l)}</p>`
-                : nothing}`
-          : nothing}
+        ${
+          !this.touEnabled && this.priceShift > 0
+            ? html`<rs-list-row
+                icon="mdi:thermometer-lines"
+                .heading=${localize("detail.price.shift_now", l)}
+                .value=${this._shiftNowText()}
+              ></rs-list-row>`
+            : nothing
+        }
+        ${
+          this.touEnabled
+            ? html`<rs-list-row
+                  switch
+                  wrap
+                  .heading=${localize("detail.energy.store_label", l)}
+                  .checked=${this.touStore}
+                  @toggle-changed=${(e: CustomEvent<boolean>) =>
+                    this.dispatchEvent(
+                      new CustomEvent("tou-store-changed", { detail: { value: e.detail } }),
+                    )}
+                ></rs-list-row>
+                <p class="intro">${localize("detail.energy.store_hint", l)}</p>
+                ${
+                  this.touStore
+                    ? html`<p class="intro">${this._limitsNote(l)}</p>
+                        <div class="label">${localize("tou.room_limits_title", l)}</div>
+                        <div class="limits-grid">
+                          ${this._limitField("heat_min", localize("tou.limit_heat_min", l), tempUnit(this.hass))}
+                          ${this._limitField("heat_max", localize("tou.limit_heat_max", l), tempUnit(this.hass))}
+                          ${this._limitField("cool_min", localize("tou.limit_cool_min", l), tempUnit(this.hass))}
+                          ${this._limitField("cool_max", localize("tou.limit_cool_max", l), tempUnit(this.hass))}
+                          ${this._limitField("swing", localize("tou.limit_swing", l), `Δ${tempUnit(this.hass)}`)}
+                          ${this._limitField("store_gap", localize("tou.limit_store_gap", l), "×")}
+                        </div>
+                        <p class="intro">${localize("tou.room_limits_hint", l)}</p>`
+                    : nothing
+                }`
+            : nothing
+        }
       </div>
     `;
   }

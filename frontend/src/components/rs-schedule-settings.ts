@@ -320,7 +320,10 @@ export class RsScheduleSettings extends RsScheduleBase {
               .secondary=${localize("detail.schedule.price_sub", l)}
               .value=${
                 this.touEnabled
-                  ? localize(this.touStore ? "detail.energy.store_label" : "schedule.price_shift_off", l)
+                  ? localize(
+                      this.touStore ? "detail.energy.store_label" : "schedule.price_shift_off",
+                      l,
+                    )
                   : this.priceShift > 0
                     ? priceShiftLabel(this.priceShift, this.hass)
                     : localize("schedule.price_shift_off", l)
