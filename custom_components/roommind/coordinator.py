@@ -103,12 +103,12 @@ from .managers.window_manager import WindowManager
 from .utils.activity_log import (
     KIND_COIL_DRY,
     KIND_COMPRESSOR,
-    KIND_MOLD,
     KIND_MODE,
+    KIND_MOLD,
     KIND_MPC,
     KIND_OVERRIDE,
-    KIND_PRICE,
     KIND_PRESENCE,
+    KIND_PRICE,
     KIND_REASON,
     KIND_SETPOINT,
     KIND_TARGET,
@@ -275,9 +275,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         self._previous_modes: dict[str, str] = {}
         # Activity log (opt-in): the 24 h decision buffer plus its per-room
         # previous-state snapshot for the change detector.
-        self._activity_log = ActivityLog(
-            self.hass.config.path(f".storage/{ACTIVITY_LOG_FILENAME}")
-        )
+        self._activity_log = ActivityLog(self.hass.config.path(f".storage/{ACTIVITY_LOG_FILENAME}"))
         self._activity_enabled = False
         self._activity_prev: dict[str, dict] = {}
         self._model_manager: RoomModelManager = RoomModelManager()
@@ -1965,7 +1963,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         room's first cycle only seeds the snapshot: the log starts with the
         decisions that follow, not with a state nobody watched arrive.
         """
-        cur = {
+        cur: dict[str, Any] = {
             "mode": state.get("mode"),
             "target_temp": None if state.get("target_temp") is None else round(float(state["target_temp"]), 1),
             "device_setpoint": None
