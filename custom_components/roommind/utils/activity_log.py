@@ -194,9 +194,13 @@ class ActivityLog:
         area_id: str | None = None,
         since: float | None = None,
         kind: str | None = None,
-        limit: int = 300,
+        limit: int | None = None,
     ) -> list[dict[str, Any]]:
-        """Newest-first events, filtered by room, age and kind."""
+        """Newest-first events, filtered by room, age and kind.
+
+        ``limit=None`` returns everything the 24 h buffer holds; callers that
+        hand the list to the panel pass an explicit cap.
+        """
         self._ensure_loaded()
         out: list[dict[str, Any]] = []
         for entry in reversed(self._events):
@@ -207,7 +211,7 @@ class ActivityLog:
             if since is not None and entry["ts"] < since:
                 continue
             out.append(entry)
-            if len(out) >= limit:
+            if limit is not None and len(out) >= limit:
                 break
         return out
 

@@ -106,6 +106,7 @@ from .utils.activity_log import (
     KIND_MOLD,
     KIND_MODE,
     KIND_MPC,
+    KIND_OVERRIDE,
     KIND_PRICE,
     KIND_PRESENCE,
     KIND_REASON,
@@ -2017,7 +2018,10 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 KIND_SETPOINT,
                 f"{temp(prev['device_setpoint'])} → {temp(cur['device_setpoint'])} °C",
             )
-        if cur["target_reason"] != prev["target_reason"]:
+        # A target move already names its reason in the target event's data; a
+        # separate reason line would just duplicate it. Only a reason that
+        # changes while the temperature holds still deserves its own event.
+        if cur["target_reason"] != prev["target_reason"] and cur["target_temp"] == prev["target_temp"]:
             log.record(
                 area_id,
                 now,
