@@ -106,6 +106,7 @@ const SETTINGS: [keyof GlobalSettings, SettingSync][] = [
   ["forecast_wind_entity", plain("forecastWindEntity", "")],
   ["outdoor_unavailable_notify", plain("outdoorUnavailableNotify", true)],
   ["prediction_enabled", plain("predictionEnabled", true)],
+  ["activity_log_enabled", plain("activityLogEnabled", false)],
   // Goes out with every switch-on like switch.roommind_vacation: without it vacation does nothing.
   ["vacation_temp", { ...plain("vacationTemp", 15), fields: ["vacationTemp", "vacationActive"] }],
   [
@@ -272,6 +273,7 @@ export class RsSettings extends LitElement {
   @state() private _forecastWindEntity = "";
   @state() private _outdoorUnavailableNotify = true;
   @state() private _predictionEnabled = true;
+  @state() private _activityLogEnabled = false;
   @state() private _vacationActive = false;
   @state() private _vacationTemp = 15;
   @state() private _vacationUntil = "";
@@ -593,6 +595,7 @@ export class RsSettings extends LitElement {
           .outdoorCoolingMin=${this._outdoorCoolingMin}
           .outdoorHeatingMax=${this._outdoorHeatingMax}
           .predictionEnabled=${this._predictionEnabled}
+          .activityLogEnabled=${this._activityLogEnabled}
           .scheduleOffAction=${this._scheduleOffAction}
           @setting-changed=${this._onSettingChanged}
         ></rs-settings-control>`;

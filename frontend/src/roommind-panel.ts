@@ -890,6 +890,13 @@ export class RoomMindPanel extends LitElement {
     this._navigate(`/analytics/${e.detail.areaId}`, { replace: true });
   }
 
+  /** The room chips on the Activity tab are the filter, so "All rooms" routes to /activity. */
+  private _onActivityRoomSelected(e: CustomEvent<{ areaId: string }>) {
+    this._activityRoom = e.detail.areaId;
+    const path = e.detail.areaId ? `/activity/${e.detail.areaId}` : "/activity";
+    this._navigate(path, { replace: true });
+  }
+
   private _isEditing(): boolean {
     return this._editing && this._activeTab === "areas" && !this._selectedAreaId;
   }
@@ -1071,6 +1078,14 @@ export class RoomMindPanel extends LitElement {
       this._activeTab = "analytics";
       this._selectedAreaId = null;
       this._analyticsRoom = "";
+    } else if (path.startsWith("/activity/")) {
+      this._activeTab = "activity";
+      this._selectedAreaId = null;
+      this._activityRoom = decodeURIComponent(path.slice(10));
+    } else if (path === "/activity") {
+      this._activeTab = "activity";
+      this._selectedAreaId = null;
+      this._activityRoom = "";
     } else if (path === "/settings" || path.startsWith("/settings/")) {
       this._activeTab = "settings";
       this._selectedAreaId = null;

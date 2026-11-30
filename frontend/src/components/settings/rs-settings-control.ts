@@ -22,6 +22,7 @@ export class RsSettingsControl extends RsSettingsBase {
   @property({ type: Number }) public outdoorCoolingMin = 16;
   @property({ type: Number }) public outdoorHeatingMax = 22;
   @property({ type: Boolean }) public predictionEnabled = true;
+  @property({ type: Boolean }) public activityLogEnabled = false;
   @property({ type: String }) public scheduleOffAction: "eco" | "off" = "eco";
   /** Slider position while dragging, so the pre-heat line follows before the value is saved. */
   @state() private _dragWeight: number | null = null;
@@ -129,6 +130,17 @@ export class RsSettingsControl extends RsSettingsBase {
           .secondary=${localize("settings.prediction_enabled_hint", l)}
           .checked=${this.predictionEnabled}
           @toggle-changed=${(e: CustomEvent<boolean>) => this._fire("predictionEnabled", e.detail)}
+        ></rs-list-row>
+      </div>
+
+      <div class="settings-section">
+        <rs-list-row
+          switch
+          wrap
+          .heading=${localize("settings.activity_log_enabled", l)}
+          .secondary=${localize("settings.activity_log_enabled_hint", l)}
+          .checked=${this.activityLogEnabled}
+          @toggle-changed=${(e: CustomEvent<boolean>) => this._fire("activityLogEnabled", e.detail)}
         ></rs-list-row>
       </div>
 
