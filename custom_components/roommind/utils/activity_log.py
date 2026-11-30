@@ -113,9 +113,13 @@ class ActivityLog:
     ) -> None:
         """Append one event, then trim the window and the size cap."""
         self._ensure_loaded()
+        # The stored timestamp is the rounded comparison value: `since` filters
+        # against what is kept, so a sub-decimal-second boundary can't drop an
+        # event that record() was asked to place after it.
+        ts = round(ts, 1)
         self._events.append(
             {
-                "ts": round(ts, 1),
+                "ts": ts,
                 "area_id": area_id,
                 "kind": kind,
                 "message": message,
@@ -199,9 +203,12 @@ class ActivityLog:
         """Newest-first events, filtered by room, age and kind.
 
         ``limit=None`` returns everything the 24 h buffer holds; callers that
-        hand the list to the panel pass an explicit cap.
+        hand the list to the panel pass an explicit cap. Stored timestamps are
+        rounded to 0.1 s (see ``record``), so ``since`` is rounded the same way
+        before comparing — an event recorded at `since` must survive the filter.
         """
         self._ensure_loaded()
+        since = round(since, 1) if since is not None else None
         out: list[dict[str, Any]] = []
         for entry in reversed(self._events):
             if area_id and entry["area_id"] != area_id:
