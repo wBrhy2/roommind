@@ -975,7 +975,7 @@
   "tou.limit_store_gap": "Écart de prix min",
   "tou.sources_title": "Autres sources d'énergie / paliers",
   "tou.sources_hint": "Périodes pilotées par capteur que le tarif réseau ne décrit pas — groupe électrogène, production solaire, crédit d'injection. Chacune porte son propre prix et se comporte comme un palier tarifaire : elle prime sur le palier réseau tant que son capteur tient, et les règles peuvent s'ancrer à son début et à sa fin. Ordre de liste = priorité. Le tarif réseau reste suivi en dessous.",
-  "tou.sources_cost_hint": "Prix par kWh dans votre unité (0 pour le solaire autoconsommé, négatif pour un crédit d'injection ; vide laisse le palier non tarifié et économiquement neutre). Un prix inférieur au palier réseau le plus bas incite au préchauffage ; au-dessus, au décalage de charge.",
+  "tou.sources_cost_hint": "Prix par kWh dans votre unité (0 pour le solaire autoconsommé, négatif pour un crédit d'injection ; vide reprend la moyenne des coûts connus). Un prix inférieur à cette moyenne incite au préchauffage ; au-dessus, au décalage de charge.",
   "tou.source_add": "Ajouter un palier énergie",
   "tou.source_default_name": "Nouveau palier énergie",
   "tou.source_name": "Nom",

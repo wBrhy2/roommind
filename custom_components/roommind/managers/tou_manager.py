@@ -80,6 +80,7 @@ from ..const import (
     TOU_WEEKDAYS,
     TargetTemps,
     tier_entry,
+    tou_cost_for_tier,
     tou_price_multiplier,
 )
 from ..utils.price_utils import (
@@ -270,6 +271,9 @@ class TouSegment:
     start: float
     end: float
     tier: str
+    # Real price for this stretch when the source supplies one (forecast slot,
+    # manual rate window, next-change sensor). None means "resolve by tier".
+    rate: float | None = None
 
 
 class TouTimeline:
@@ -280,16 +284,31 @@ class TouTimeline:
         self.current_tier = current_tier
         self.current_rate = current_rate
 
-    def tier_at(self, ts: float) -> str:
-        """Return the tier covering *ts* (clamped to the timeline edges)."""
+    def _segment_at(self, ts: float) -> TouSegment | None:
         if not self.segments:
-            return TOU_TIER_UNKNOWN
+            return None
         if ts <= self.segments[0].start:
-            return self.segments[0].tier
+            return self.segments[0]
         for seg in self.segments:
             if seg.start <= ts < seg.end:
-                return seg.tier
-        return self.segments[-1].tier
+                return seg
+        return self.segments[-1]
+
+    def tier_at(self, ts: float) -> str:
+        """Return the tier covering *ts* (clamped to the timeline edges)."""
+        segment = self._segment_at(ts)
+        return segment.tier if segment else TOU_TIER_UNKNOWN
+
+    def rate_at(self, ts: float) -> float | None:
+        """Return an explicit block price, or the active source's typed cost."""
+        segment = self._segment_at(ts)
+        if segment is None:
+            return None
+        if segment.rate is not None:
+            return segment.rate
+        if segment.tier == self.current_tier:
+            return self.current_rate
+        return None
 
     def boundaries(self) -> list[tuple[float, str, str]]:
         """Return (ts, tier_before, tier_after) for every change in the horizon."""
@@ -463,7 +482,7 @@ class TouManager:
         self._rate_unit = unit
 
         lookahead = str(settings.get("tou_lookahead") or "auto")
-        events: list[tuple[float, float, str]] = []
+        events: list[tuple[float, float, str, float | None]] = []
         if lookahead in ("auto", "calendar"):
             for entry in settings.get("tou_calendar_entities") or []:
                 entity_id = str(entry.get("entity_id", ""))
@@ -471,9 +490,9 @@ class TouManager:
                 if not entity_id or tier not in (TOU_TIER_PEAK, TOU_TIER_MID, TOU_TIER_OFF, TOU_TIER_ULTRA_LOW):
                     continue
                 for ev_start, ev_end in await self._async_calendar_windows(entity_id, now, horizon):
-                    events.append((ev_start, ev_end, tier))
-            for win_start, win_end, win_tier in self._rate_window_events(settings, now, horizon):
-                events.append((win_start, win_end, win_tier))
+                    events.append((ev_start, ev_end, tier, None))
+            for win_start, win_end, win_tier, win_rate in self._rate_window_events(settings, now, horizon):
+                events.append((win_start, win_end, win_tier, win_rate))
             if not events:
                 # Forecast-curve parity source: a rate entity publishing its
                 # prices as attributes (Nordpool raw_today, EPEX data, Octopus
@@ -485,7 +504,7 @@ class TouManager:
         if not events and lookahead in ("auto", "next_change", "next_change_rate"):
             next_ts, next_tier, next_rate, next_unit = self._resolve_next_view(settings, lookahead)
             if next_ts is not None and next_tier is not None and now < next_ts < horizon:
-                events.append((next_ts, horizon, next_tier))
+                events.append((next_ts, horizon, next_tier, next_rate))
             if next_tier is not None and next_rate is not None:
                 # The provider's price for the upcoming period is a real cost
                 # observation of that tier: keep it now, so the tier row can
@@ -962,7 +981,9 @@ class TouManager:
             return []
         return hourly(parse_price_forecast(dict(state.attributes)))
 
-    def _forecast_events(self, settings: dict[str, Any], now: float, horizon: float) -> list[tuple[float, float, str]]:
+    def _forecast_events(
+        self, settings: dict[str, Any], now: float, horizon: float
+    ) -> list[tuple[float, float, str, float | None]]:
         """Timeline events from the rate entity's forecast curve. Slots are
         tiered by the configured thresholds when present, else by the curve's
         own quantile bands — the same rule the base price manager applied to
@@ -971,7 +992,7 @@ class TouManager:
         if not slots:
             return []
         band = None if self._thresholds_present(settings) else price_thresholds([s.price for s in slots])
-        out: list[tuple[float, float, str]] = []
+        out: list[tuple[float, float, str, float | None]] = []
         for s in slots:
             if s.start >= horizon:
                 break
@@ -985,7 +1006,7 @@ class TouManager:
                 continue
             if tier == TOU_TIER_UNKNOWN:
                 continue
-            out.append((max(s.start, now), min(s.end, horizon), tier))
+            out.append((max(s.start, now), min(s.end, horizon), tier, float(s.price)))
         return out
 
     def _entity_extra_tier(self, settings: dict[str, Any], now: float) -> tuple[str, float | None, str] | None:
@@ -1100,8 +1121,8 @@ class TouManager:
 
     def _rate_window_events(
         self, settings: dict[str, Any], now: float, horizon: float
-    ) -> list[tuple[float, float, str]]:
-        """Materialize manual tariff-window rows into [start, end, tier] events.
+    ) -> list[tuple[float, float, str, float | None]]:
+        """Materialize manual tariff-window rows into [start, end, tier, rate] events.
 
         Each row applies its rate between two wall-clock times on the chosen
         weekdays (no day ticked = every day; an end not after the start wraps
@@ -1112,7 +1133,7 @@ class TouManager:
         rows = settings.get("tou_rate_windows")
         if not isinstance(rows, list) or not rows or not self._thresholds_present(settings):
             return []
-        out: list[tuple[float, float, str]] = []
+        out: list[tuple[float, float, str, float | None]] = []
         base = dt_util.as_local(dt_util.utc_from_timestamp(now)).replace(hour=0, minute=0, second=0, microsecond=0)
         for row in rows:
             if not isinstance(row, dict):
@@ -1139,7 +1160,7 @@ class TouManager:
                 start = max(start_dt.timestamp(), now)
                 end = min(end_dt.timestamp(), horizon)
                 if start < end:
-                    out.append((start, end, tier))
+                    out.append((start, end, tier, float(rate)))
         return out
 
     async def _async_calendar_windows(self, entity_id: str, now: float, horizon: float) -> list[tuple[float, float]]:
@@ -1200,11 +1221,11 @@ class TouManager:
         now: float,
         horizon: float,
         current_tier: str,
-        events: list[tuple[float, float, str]],
+        events: list[tuple[float, float, str, float | None]],
     ) -> list[TouSegment]:
         """Paint event windows over the flat current tier and merge equal neighbors."""
         points = {now, horizon}
-        for start, end, _ in events:
+        for start, end, _, _ in events:
             points.add(max(start, now))
             points.add(min(end, horizon))
         ordered = sorted(p for p in points if now <= p <= horizon)
@@ -1214,14 +1235,16 @@ class TouManager:
                 continue
             mid = (lo + hi) / 2.0
             tier = current_tier
+            rate: float | None = None
             # Events sorted by start: the most recently started covering event wins.
-            for start, end, ev_tier in sorted(events, key=lambda e: e[0]):
+            for start, end, ev_tier, ev_rate in sorted(events, key=lambda e: e[0]):
                 if start <= mid < end:
                     tier = ev_tier
-            if segments and segments[-1].tier == tier and segments[-1].end == lo:
+                    rate = ev_rate
+            if segments and segments[-1].tier == tier and segments[-1].rate == rate and segments[-1].end == lo:
                 segments[-1].end = hi
             else:
-                segments.append(TouSegment(start=lo, end=hi, tier=tier))
+                segments.append(TouSegment(start=lo, end=hi, tier=tier, rate=rate))
         if not segments:
             segments = [TouSegment(start=now, end=horizon, tier=current_tier)]
         return segments
@@ -1376,8 +1399,11 @@ class TouManager:
         should optimize against); the grid tier and rate are still reported
         beside them (snapshot's ``grid_tier``/``grid_rate``) and the grid
         history keeps recording — a dropped generator flag must resume exactly
-        where the grid tariff left off. An extra tier without a cost is state
-        without economics: the grid rate stays the effective price.
+        where the grid tariff left off. An extra tier without a cost overrides
+        the state but carries no rate: planning inherits the average of the
+        known costs (``tou_cost_for_tier``) instead of silently pricing it as
+        the grid electricity it stands in for, and the snapshot shows its
+        rate as the stale last-known grid price.
         """
         for entry in settings.get("tou_extra_tiers") or []:
             if not isinstance(entry, dict) or not entry.get("enabled", True):
@@ -1391,7 +1417,7 @@ class TouManager:
             if isinstance(cost, (int, float)) and not isinstance(cost, bool):
                 entry_unit = str(entry.get("unit") or "") or unit
                 return tier, float(cost), entry_unit, TOU_SOURCE_EXTRA
-            return tier, rate, unit, TOU_SOURCE_EXTRA
+            return tier, None, unit, TOU_SOURCE_EXTRA
         return grid_tier, rate, unit, source
 
     @staticmethod
@@ -1731,6 +1757,13 @@ class TouManager:
         cool_max = _num(room.get("tou_cool_max"), _num(settings.get("tou_cool_max"), DEFAULT_TOU_COOL_MAX))
         swing = max(0.0, _num(room.get("tou_swing"), _num(settings.get("tou_swing"), DEFAULT_TOU_SWING)))
         gap = max(1.0, _num(room.get("tou_store_gap"), _num(settings.get("tou_store_gap"), DEFAULT_TOU_STORE_GAP)))
+        coast_cap_minutes = max(
+            0.0,
+            _num(
+                settings.get("tou_coast_max_minutes", DEFAULT_TOU_COAST_MAX_MINUTES),
+                DEFAULT_TOU_COAST_MAX_MINUTES,
+            ),
+        )
         # Named-value resolution ("set to Comfort/Eco") reads the v2 split
         # fields only: this suite never shipped on the v1 single-temp
         # aliases, so there is nothing to stay compatible with.
@@ -1774,25 +1807,131 @@ class TouManager:
                         if not mold_active:
                             shaped_heat = _heat_floor(heat)
                     elif run_next is not None and decay is not None and not vacation_now:
-                        # Pre-charge: the temperature a coasting room needs
-                        # *now* to land on the floor as the run ends — bounded
-                        # by the swing the room consented to.
+                        # Pre-charge only when the run is close enough to matter.
+                        # Natural coast from the plain target may already cover the
+                        # run; if not, limit charging to the max-coast lead window
+                        # (bounded by tou_coast_max_minutes) so we never cap-and-hold
+                        # all day for an infeasible long run.
                         floor_end = _heat_floor(heat)
                         alpha, t_out = decay
-                        if t_out < floor_end:
-                            exponent = min(alpha * (run_next[1] - ts) / 3600.0, TOU_ARRIVAL_EXPONENT_CAP)
-                            needed = t_out + (floor_end - t_out) * math.exp(exponent)
-                            shaped_heat = min(max(needed, heat), heat + swing, heat_max)
+                        if alpha > 0 and t_out < floor_end < heat:
+                            run_dur_h = max((run_next[1] - run_next[0]) / 3600.0, 0.0)
+                            plain_coast_h = math.log((heat - t_out) / (floor_end - t_out)) / alpha
+                            if plain_coast_h < run_dur_h:
+                                max_target = min(heat + swing, heat_max)
+                                if max_target > heat:
+                                    max_coast_h = (
+                                        math.log((max_target - t_out) / (floor_end - t_out)) / alpha
+                                        if max_target > floor_end
+                                        else 0.0
+                                    )
+                                    if max_coast_h > 0:
+                                        lead_h = min(max_coast_h, coast_cap_minutes / 60.0)
+                                        charge_start = run_next[0] - lead_h * 3600.0
+                                        if ts >= charge_start:
+                                            exponent = min(
+                                                alpha * (run_next[1] - ts) / 3600.0,
+                                                TOU_ARRIVAL_EXPONENT_CAP,
+                                            )
+                                            needed = t_out + (floor_end - t_out) * math.exp(exponent)
+                                            if needed > max_target:
+                                                shaped_heat = max_target
+                                                _LOGGER.debug(
+                                                    "TOU precharge heat capped (infeasible full run): area=%s run=(%.0f,%.0f) plain=%s floor=%s alpha=%.4f t_out=%s plain_coast_h=%.3f max_coast_h=%.3f needed=%.2f max_target=%s charge_start=%.0f ts=%.0f",
+                                                    area_id,
+                                                    run_next[0],
+                                                    run_next[1],
+                                                    heat,
+                                                    floor_end,
+                                                    alpha,
+                                                    t_out,
+                                                    plain_coast_h,
+                                                    max_coast_h,
+                                                    needed,
+                                                    max_target,
+                                                    charge_start,
+                                                    ts,
+                                                )
+                                            else:
+                                                shaped_heat = min(max(needed, heat), max_target)
+                                                _LOGGER.debug(
+                                                    "TOU precharge heat: area=%s run=(%.0f,%.0f) plain=%s floor=%s alpha=%.4f t_out=%s plain_coast_h=%.3f max_coast_h=%.3f needed=%.2f applied=%s charge_start=%.0f ts=%.0f",
+                                                    area_id,
+                                                    run_next[0],
+                                                    run_next[1],
+                                                    heat,
+                                                    floor_end,
+                                                    alpha,
+                                                    t_out,
+                                                    plain_coast_h,
+                                                    max_coast_h,
+                                                    needed,
+                                                    shaped_heat,
+                                                    charge_start,
+                                                    ts,
+                                                )
                 if cool is not None:
                     if run_now is not None:
                         shaped_cool = _cool_ceiling(cool)
                     elif run_next is not None and decay is not None and not vacation_now:
                         ceil_end = _cool_ceiling(cool)
                         alpha, t_out = decay
-                        if t_out > ceil_end:
-                            exponent = min(alpha * (run_next[1] - ts) / 3600.0, TOU_ARRIVAL_EXPONENT_CAP)
-                            needed = t_out + (ceil_end - t_out) * math.exp(exponent)
-                            shaped_cool = max(min(needed, cool), cool - swing, cool_min)
+                        if alpha > 0 and t_out > ceil_end > cool:
+                            run_dur_h = max((run_next[1] - run_next[0]) / 3600.0, 0.0)
+                            plain_coast_h = math.log((cool - t_out) / (ceil_end - t_out)) / alpha
+                            if plain_coast_h < run_dur_h:
+                                min_target = max(cool - swing, cool_min)
+                                if min_target < cool:
+                                    max_coast_h = (
+                                        math.log((min_target - t_out) / (ceil_end - t_out)) / alpha
+                                        if min_target < ceil_end
+                                        else 0.0
+                                    )
+                                    if max_coast_h > 0:
+                                        lead_h = min(max_coast_h, coast_cap_minutes / 60.0)
+                                        charge_start = run_next[0] - lead_h * 3600.0
+                                        if ts >= charge_start:
+                                            exponent = min(
+                                                alpha * (run_next[1] - ts) / 3600.0,
+                                                TOU_ARRIVAL_EXPONENT_CAP,
+                                            )
+                                            needed = t_out + (ceil_end - t_out) * math.exp(exponent)
+                                            if needed < min_target:
+                                                shaped_cool = min_target
+                                                _LOGGER.debug(
+                                                    "TOU precharge cool capped (infeasible full run): area=%s run=(%.0f,%.0f) plain=%s ceil=%s alpha=%.4f t_out=%s plain_coast_h=%.3f max_coast_h=%.3f needed=%.2f min_target=%s charge_start=%.0f ts=%.0f",
+                                                    area_id,
+                                                    run_next[0],
+                                                    run_next[1],
+                                                    cool,
+                                                    ceil_end,
+                                                    alpha,
+                                                    t_out,
+                                                    plain_coast_h,
+                                                    max_coast_h,
+                                                    needed,
+                                                    min_target,
+                                                    charge_start,
+                                                    ts,
+                                                )
+                                            else:
+                                                shaped_cool = max(min(needed, cool), min_target)
+                                                _LOGGER.debug(
+                                                    "TOU precharge cool: area=%s run=(%.0f,%.0f) plain=%s ceil=%s alpha=%.4f t_out=%s plain_coast_h=%.3f max_coast_h=%.3f needed=%.2f applied=%s charge_start=%.0f ts=%.0f",
+                                                    area_id,
+                                                    run_next[0],
+                                                    run_next[1],
+                                                    cool,
+                                                    ceil_end,
+                                                    alpha,
+                                                    t_out,
+                                                    plain_coast_h,
+                                                    max_coast_h,
+                                                    needed,
+                                                    shaped_cool,
+                                                    charge_start,
+                                                    ts,
+                                                )
             heat = _apply_tariff_windows(
                 tariff_windows["heat"],
                 ts,
@@ -1842,11 +1981,19 @@ class TouManager:
         coasting room lands on its floor as the run ends.
         """
         segs = timeline.segments
-        mults = [tou_price_multiplier(s.tier, settings) for s in segs]
+        # Free/credit sources keep a floored *weight*, but must not become the
+        # arbitrage reference: otherwise every paid tier looks expensive next
+        # to them. Use their raw cost to exclude them from the reference set.
+        costs = [tou_cost_for_tier(s.tier, settings, s.rate) for s in segs]
+        mults = [tou_price_multiplier(s.tier, settings, s.rate) for s in segs]
         runs: list[tuple[float, float]] = []
         for i, seg in enumerate(segs):
             m = mults[i]
-            others = mults[:i] + mults[i + 1 :]
+            others = [
+                weight
+                for j, (cost, weight) in enumerate(zip(costs, mults, strict=False))
+                if j != i and (cost is None or cost > 0)
+            ]
             reference = min(others) if others else 1.0
             cheaper_exists = reference < m if others else m > 1.0
             if m > 1.0 and cheaper_exists and m >= gap * reference:
@@ -1879,6 +2026,9 @@ class TouManager:
 
         def build(start_ts: float, n_blocks: int, dt_minutes: float) -> list[float]:
             step = dt_minutes * 60.0
-            return [tou_price_multiplier(timeline.tier_at(start_ts + i * step), settings) for i in range(n_blocks)]
+            return [
+                tou_price_multiplier(timeline.tier_at(ts), settings, timeline.rate_at(ts))
+                for ts in (start_ts + i * step for i in range(n_blocks))
+            ]
 
         return build

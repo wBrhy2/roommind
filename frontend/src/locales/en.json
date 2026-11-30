@@ -975,7 +975,7 @@
   "tou.limit_store_gap": "Min price gap",
   "tou.sources_title": "Other energy sources / tiers",
   "tou.sources_hint": "Add sensor-driven periods the grid tariff cannot describe — a generator burning gas, solar production, grid-export credit. Each carries its own price and behaves like a tariff period: it overrides the grid tier while its sensor holds, and rules can anchor on its start and end. Listed order = priority. The grid tariff keeps being tracked underneath.",
-  "tou.sources_cost_hint": "Prices are per kWh in your unit (0 for self-consumed solar, negative for export credit; blank leaves the tier unpriced and economically neutral). A price below the cheapest grid tier invites pre-conditioning; above it invites load-shifting away.",
+  "tou.sources_cost_hint": "Prices are per kWh in your unit (0 for self-consumed solar, negative for export credit; blank inherits the average of the known costs). A price below that average invites pre-conditioning; above it invites load-shifting away.",
   "tou.source_add": "Add energy tier",
   "tou.source_default_name": "New energy tier",
   "tou.source_name": "Name",

@@ -710,6 +710,8 @@ export class RsRoomDetail extends LitElement {
           .followDeviceSetpoint=${this._followDeviceSetpoint}
           .priceShift=${this._priceShift}
           .priceConfigured=${this.priceConfigured}
+          .touEnabled=${this.touEnabled}
+          .touStore=${this._touStoreEnabled}
           .preheatSides=${this._preheatSides()}
           .scheduleOffAction=${this.scheduleOffAction}
           .presenceAwayAction=${this.presenceAwayAction}
@@ -943,6 +945,10 @@ export class RsRoomDetail extends LitElement {
             .ecoCool=${this._ecoCool}
             .climateMode=${this._climateMode}
             .scheduleTempWarnings=${this.config?.live?.schedule_temp_warnings ?? []}
+            .priceShift=${this._priceShift}
+            .priceConfigured=${this.priceConfigured}
+            .touEnabled=${this.touEnabled}
+            .touStore=${this._touStoreEnabled}
             .editing=${true}
             .roomName=${this._displayName || this.area.name}
             .rooms=${this.rooms}

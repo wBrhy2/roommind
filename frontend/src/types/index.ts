@@ -86,6 +86,40 @@ export interface RoomLiveData {
   schedule_temp_warnings: ScheduleTempWarning[];
   /** Last 6 h of room temperature, `[unix_ts, temp, target]`, oldest first (dashboard cards). */
   recent_temps?: [number, number | null, number | null][];
+  /** The MPC's current plan horizon, present only while the activity log is on. */
+  mpc_plan?: MpcPlanView | null;
+}
+
+/** One block action of the optimizer's plan, as the Activity tab draws it. */
+export interface MpcPlanView {
+  dt_minutes: number;
+  actions: string[];
+  power_fractions: number[];
+  temperatures: number[];
+  preheat_blocks: number;
+  lookahead_blocks: number;
+  truncated: boolean;
+}
+
+/** One recorded control decision of the last 24 h (roommind/activity/get). */
+export interface ActivityEvent {
+  ts: number;
+  area_id: string;
+  kind:
+    | "mode"
+    | "target"
+    | "setpoint"
+    | "reason"
+    | "window"
+    | "mpc"
+    | "compressor"
+    | "coil_dry"
+    | "price"
+    | "presence"
+    | "override"
+    | "mold";
+  message: string;
+  data: Record<string, unknown>;
 }
 
 /** A schedule block temperature the backend discarded as implausible (#395). */
@@ -286,7 +320,8 @@ export interface TouExtraTier {
   states?: string[];
   for_seconds?: number;
   /** Price per kWh in the household unit: 0 = free (self-consumed solar),
-   * negative = export credit, null/absent = unpriced (economically neutral). */
+   * negative = export credit, null/absent = unpriced (inherits the average of
+   * the known costs). */
   cost?: number | null;
   unit?: string;
   enabled?: boolean;
@@ -441,6 +476,8 @@ export interface GlobalSettings {
   tou_store_gap?: number;
   tou_coast_max_minutes?: number;
   tou_period_aliases?: Record<string, string>;
+  /** Opt-in 24 h control-decision log (the Activity tab). */
+  activity_log_enabled?: boolean;
 }
 
 // HA types for panel integration

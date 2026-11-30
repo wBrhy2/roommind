@@ -536,7 +536,12 @@ def price_shifted(
 ) -> tuple[TargetTemps, tuple[float, float]]:
     """Targets moved with the price where the room opted in, and the (heat, cool) shift applied."""
     shift = float(room.get("price_shift") or 0.0)
-    if price_signal is None or shift <= 0 or room.get("is_outdoor"):
+    if (
+        settings.get("tou_enabled")
+        or price_signal is None
+        or shift <= 0
+        or room.get("is_outdoor")
+    ):
         return targets, (0.0, 0.0)
     if not schedule_sets_target(ts, room, settings, presence_away=presence_away, room_vacant=room_vacant):
         return targets, (0.0, 0.0)

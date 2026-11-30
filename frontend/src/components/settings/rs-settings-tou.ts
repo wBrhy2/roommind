@@ -992,7 +992,8 @@ export class RsSettingsTou extends RsSettingsBase {
    * in an explicit direction (providers' meter signs differ; RoomMind never
    * guesses), or a text/select state set. "Sustained for" debounces the ON
    * transition; OFF is instant. Cost is the typed price per kWh — 0 free
-   * solar, negative credit, blank unpriced. Listed order = priority, and the
+   * solar, negative credit, blank inherits the average of the known costs.
+   * Listed order = priority, and the
    * grid tariff keeps being tracked underneath while a tier holds.
    */
   private _renderExtraTiers(l: string) {

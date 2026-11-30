@@ -975,7 +975,7 @@
   "tou.limit_store_gap": "Divario prezzo min",
   "tou.sources_title": "Altre fonti energetiche / fasce",
   "tou.sources_hint": "Periodi guidati da sensori che la tariffa di rete non descrive — generatore a gas, produzione solare, credito di immissione. Ognuno porta il proprio prezzo e si comporta come una fascia tariffaria: prevale sulla fascia di rete finché il sensore è attivo, e le regole possono agganciarne inizio e fine. L'ordine elencato = priorità. La tariffa di rete continua a essere tracciata sotto.",
-  "tou.sources_cost_hint": "Prezzi per kWh nella tua unità (0 per solare autoconsumato, negativo per credito di immissione; vuoto lascia la fascia senza prezzo ed economicamente neutra). Un prezzo sotto la fascia di rete più economica invita al preriscaladamento; sopra, allo spostamento dei carichi.",
+  "tou.sources_cost_hint": "Prezzi per kWh nella tua unità (0 per solare autoconsumato, negativo per credito di immissione; vuoto eredita la media dei costi noti). Un prezzo sotto questa media invita al preriscaldamento; sopra, allo spostamento dei carichi.",
   "tou.source_add": "Aggiungi fascia energetica",
   "tou.source_default_name": "Nuova fascia energetica",
   "tou.source_name": "Nome",

@@ -118,9 +118,12 @@ prevention is active the heating side is not relaxed.
 
 ## Price-weighted planning
 
-With a tariff timeline, the MPC weights its energy term by the tier price of
-every future block: a run that would burn energy inside the peak costs more,
-so the optimizer starts it during the cheap window before the boundary and
+With a tariff timeline, the MPC weights its energy term by the cost of every
+future block — its real price when a forecast or rate window supplies one, else
+its tier's cost — so a price that moves hour to hour inside one tier moves the
+plan too. The unit is cost-weighted kWh: cost per kWh divided by the average of
+the known costs, clamped. A run that would burn energy inside the peak costs
+more, so the optimizer starts it during the cheap window before the boundary and
 lets the learned room model coast through the start of the peak. Turn it off
 and the optimizer sees a flat energy price — rules and the store layer still
 move targets, but nothing is timed against the tariff.
@@ -255,13 +258,16 @@ pre-conditioning, coasting, price weighting) applies to it unchanged:
   change" means exactly that: the window closes when the flag drops.
 - **Cost per kWh** is typed by you: the gas cost of a kWh for a generator,
   `0` for self-consumed sun, a negative feed-in credit for export. The MPC
-  weighs these against the cheapest known grid price — clamped, so free or
-  credited energy reads as "as cheap as it gets" instead of a reward to
-  chase — so a cheap generator invites pre-conditioning and an expensive one
-  invites load-shifting. The grid tariff keeps being tracked underneath and
-  resumes the instant the source drops.
+  weighs every cost against the average of the known costs — clamped, so free
+  or credited energy reads as "as cheap as it gets" but never as a zero or
+  negative price the optimizer can chase without limit — so a cheap generator
+  invites pre-conditioning and an expensive one invites load-shifting. Once any
+  cost is known, a source left blank inherits the average of the known costs
+  rather than guessing; until one is entered, the tariff tiers carry the map.
+  The grid tariff keeps being tracked underneath and resumes the instant the
+  source drops.
 - Listed order is priority. A row without a cost still steers rules and the
-  panel; it is simply economically neutral.
+  panel; for planning it borrows the average of the known costs.
 
 A few common bindings:
 

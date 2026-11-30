@@ -20,9 +20,12 @@ from homeassistant.util import dt as dt_util
 from .const import (
     AC_COOLING_BOOST_TARGET,
     AC_HEATING_BOOST_TARGET,
+    ACTIVITY_LOG_FILENAME,
+    ACTIVITY_LOG_PLAN_BLOCKS,
     CLIMATE_MODE_COOL_ONLY,
     CLIMATE_MODE_HEAT_ONLY,
     COMPRESSOR_STATE_SETTLE_SECONDS,
+    DEFAULT_ACTIVITY_LOG_ENABLED,
     DEFAULT_CO2_THRESHOLD,
     DEFAULT_COMFORT_COOL,
     DEFAULT_COMFORT_HEAT,
@@ -97,6 +100,20 @@ from .managers.tou_manager import TouManager
 from .managers.valve_manager import ValveManager
 from .managers.weather_manager import WeatherManager
 from .managers.window_manager import WindowManager
+from .utils.activity_log import (
+    KIND_COIL_DRY,
+    KIND_COMPRESSOR,
+    KIND_MOLD,
+    KIND_MODE,
+    KIND_MPC,
+    KIND_PRICE,
+    KIND_PRESENCE,
+    KIND_REASON,
+    KIND_SETPOINT,
+    KIND_TARGET,
+    KIND_WINDOW,
+    ActivityLog,
+)
 from .utils.area_utils import REST_SWITCHED_OFF, rooms_with_area
 from .utils.device_utils import (
     build_rooms_devices_map,
@@ -255,6 +272,13 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         self._outdoor_warning_sent: bool = False
         self._window_manager = WindowManager()
         self._previous_modes: dict[str, str] = {}
+        # Activity log (opt-in): the 24 h decision buffer plus its per-room
+        # previous-state snapshot for the change detector.
+        self._activity_log = ActivityLog(
+            self.hass.config.path(f".storage/{ACTIVITY_LOG_FILENAME}")
+        )
+        self._activity_enabled = False
+        self._activity_prev: dict[str, dict] = {}
         self._model_manager: RoomModelManager = RoomModelManager()
         self._model_loaded = False
         self._thermal_save_count: int = 0
@@ -368,6 +392,13 @@ class RoomMindCoordinator(DataUpdateCoordinator):
 
         # Read outdoor sensors from global settings
         settings = store.get_settings()
+        # Activity log (opt-in): switching it off deletes the buffer, so no
+        # room decisions linger anywhere after the feature is off.
+        activity_enabled = bool(settings.get("activity_log_enabled", DEFAULT_ACTIVITY_LOG_ENABLED))
+        if self._activity_enabled and not activity_enabled:
+            self._activity_log.delete()
+            self._activity_prev.clear()
+        self._activity_enabled = activity_enabled
         outdoor_sensor_id = settings.get("outdoor_temp_sensor")
         raw_outdoor = read_sensor_value(self.hass, outdoor_sensor_id, "global", "outdoor temperature")
         self.outdoor_temp = (
@@ -438,6 +469,8 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 continue
             if not self._room_still_runs(area_id):
                 continue
+            if self._activity_enabled:
+                self._activity_observe(area_id, room_state, time.time())
             room_states[area_id] = room_state
 
         await self._async_reconcile_ventilation(settings, room_states)
@@ -454,6 +487,15 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             _LOGGER.warning("Releasing unconfigured valves failed", exc_info=True)
 
         await self._async_record_recent_temps(room_states)
+
+        # Activity log: keep the on-disk buffer warm (throttled inside, and
+        # only while the feature is on). A failed write loses a restart cache,
+        # never a live decision.
+        if self._activity_enabled:
+            try:
+                await self.hass.async_add_executor_job(self._activity_log.save_if_due, time.time())
+            except Exception:  # noqa: BLE001
+                _LOGGER.debug("Activity log save failed", exc_info=True)
 
         # Record to history store (throttled)
         learning_disabled = set(settings.get("learning_disabled_rooms", []))
@@ -1048,7 +1090,11 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 mold_prevention_delta=mold_prevention_temp_delta,
                 room_vacant=occupancy_vacant,
             )
-            if self.price_signal is not None and float(room.get("price_shift") or 0.0) > 0
+            if (
+                not settings.get("tou_enabled")
+                and self.price_signal is not None
+                and float(room.get("price_shift") or 0.0) > 0
+            )
             else None
         )
 
@@ -1646,6 +1692,8 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             coil_dry=coil_dry,
         )
         room_state.update(air_quality)
+        if self._activity_enabled:
+            room_state["mpc_plan"] = self._serialize_mpc_plan(controller.last_plan)
         return room_state
 
     def _note_model_inputs(
@@ -1907,6 +1955,156 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 display_pf = 0.0
 
         return display_mode, display_pf
+
+    def _activity_observe(self, area_id: str, state: dict, now: float) -> None:
+        """Record every control decision the room state changed into.
+
+        The comparison snapshot rounds temperatures, so the MPC's per-cycle
+        setpoint fine-tuning does not write a new line every 30 seconds. A
+        room's first cycle only seeds the snapshot: the log starts with the
+        decisions that follow, not with a state nobody watched arrive.
+        """
+        cur = {
+            "mode": state.get("mode"),
+            "target_temp": None if state.get("target_temp") is None else round(float(state["target_temp"]), 1),
+            "device_setpoint": None
+            if state.get("device_setpoint") is None
+            else round(float(state["device_setpoint"]), 1),
+            "target_reason": state.get("target_reason") or "",
+            "price_level": state.get("price_level"),
+            "mpc_active": bool(state.get("mpc_active")),
+            "window_open": bool(state.get("window_open")),
+            "force_off": bool(state.get("force_off")),
+            "presence_away": bool(state.get("presence_away")),
+            "occupancy_vacant": bool(state.get("occupancy_vacant")),
+            "compressor_active": bool(state.get("compressor_protection_active")),
+            "compressor_reason": state.get("compressor_protection_reason"),
+            "coil_dry_phase": state.get("coil_dry_phase") if state.get("coil_dry_active") else None,
+            "mold_active": bool(state.get("mold_prevention_active")),
+            "override_active": bool(state.get("override_active")),
+            "override_type": state.get("override_type"),
+            "override_suppressed": bool(state.get("override_suppressed")),
+        }
+        prev = self._activity_prev.get(area_id)
+        self._activity_prev[area_id] = cur
+        if prev is None:
+            return
+        log = self._activity_log
+
+        def temp(value: float | None) -> str:
+            return "off" if value is None else f"{value:.1f}"
+
+        if cur["mode"] != prev["mode"]:
+            log.record(
+                area_id,
+                now,
+                KIND_MODE,
+                f"{prev['mode']} → {cur['mode']}",
+                {"power": state.get("heating_power", 0)},
+            )
+        if cur["target_temp"] != prev["target_temp"]:
+            log.record(
+                area_id,
+                now,
+                KIND_TARGET,
+                f"{temp(prev['target_temp'])} → {temp(cur['target_temp'])} °C",
+                {"reason": cur["target_reason"] or "schedule", "price_level": cur["price_level"]},
+            )
+        if cur["device_setpoint"] != prev["device_setpoint"]:
+            log.record(
+                area_id,
+                now,
+                KIND_SETPOINT,
+                f"{temp(prev['device_setpoint'])} → {temp(cur['device_setpoint'])} °C",
+            )
+        if cur["target_reason"] != prev["target_reason"]:
+            log.record(
+                area_id,
+                now,
+                KIND_REASON,
+                (prev["target_reason"] or "schedule") + " → " + (cur["target_reason"] or "schedule"),
+            )
+        if cur["window_open"] != prev["window_open"]:
+            log.record(area_id, now, KIND_WINDOW, "open" if cur["window_open"] else "closed")
+        if cur["force_off"] != prev["force_off"]:
+            log.record(area_id, now, KIND_MODE, "forced idle" if cur["force_off"] else "forced idle released")
+        if cur["mpc_active"] != prev["mpc_active"]:
+            log.record(area_id, now, KIND_MPC, "MPC" if cur["mpc_active"] else "on/off fallback")
+        if cur["compressor_active"] != prev["compressor_active"] or (
+            cur["compressor_active"] and cur["compressor_reason"] != prev["compressor_reason"]
+        ):
+            log.record(
+                area_id,
+                now,
+                KIND_COMPRESSOR,
+                ("hold: " + str(cur["compressor_reason"])) if cur["compressor_active"] else "released",
+            )
+        if cur["coil_dry_phase"] != prev["coil_dry_phase"]:
+            log.record(
+                area_id,
+                now,
+                KIND_COIL_DRY,
+                cur["coil_dry_phase"] if cur["coil_dry_phase"] else "finished",
+            )
+        if cur["price_level"] != prev["price_level"]:
+            log.record(
+                area_id,
+                now,
+                KIND_PRICE,
+                f"{prev['price_level']} → {cur['price_level']}",
+            )
+        if cur["presence_away"] != prev["presence_away"]:
+            log.record(area_id, now, KIND_PRESENCE, "away" if cur["presence_away"] else "home")
+        if cur["occupancy_vacant"] != prev["occupancy_vacant"]:
+            log.record(area_id, now, KIND_PRESENCE, "vacant" if cur["occupancy_vacant"] else "occupied")
+        if cur["mold_active"] != prev["mold_active"]:
+            log.record(area_id, now, KIND_MOLD, "prevention on" if cur["mold_active"] else "prevention off")
+        if cur["override_active"] != prev["override_active"] or cur["override_type"] != prev["override_type"]:
+            until = state.get("override_until")
+            log.record(
+                area_id,
+                now,
+                KIND_OVERRIDE,
+                (cur["override_type"] or "set") if cur["override_active"] else "cleared",
+                {"until": until},
+            )
+        elif cur["override_suppressed"] != prev["override_suppressed"]:
+            log.record(area_id, now, KIND_OVERRIDE, "paused" if cur["override_suppressed"] else "resumed")
+
+    @staticmethod
+    def _serialize_mpc_plan(plan: Any) -> dict | None:
+        """The optimizer's current plan in the shape the Activity tab draws.
+
+        Capped to the blocks the tab shows; ``truncated`` says so. The plan is
+        a decision snapshot, not history: the next cycle replaces it.
+        """
+        if plan is None or not plan.actions:
+            return None
+        cap = ACTIVITY_LOG_PLAN_BLOCKS
+        return {
+            "dt_minutes": plan.dt_minutes,
+            "actions": list(plan.actions[:cap]),
+            "power_fractions": [round(p, 2) for p in plan.power_fractions[:cap]],
+            "temperatures": [round(t, 1) for t in plan.temperatures[: cap + 1]],
+            "preheat_blocks": plan.preheat_blocks,
+            "lookahead_blocks": plan.lookahead_blocks,
+            "truncated": len(plan.actions) > cap,
+        }
+
+    def get_activity(
+        self,
+        area_id: str | None = None,
+        since: float | None = None,
+        kind: str | None = None,
+        limit: int = 300,
+    ) -> dict:
+        """The activity log for the panel tab: enabled flag plus newest events."""
+        if not self._activity_enabled:
+            return {"enabled": False, "events": []}
+        return {
+            "enabled": True,
+            "events": self._activity_log.get(area_id=area_id, since=since, kind=kind, limit=limit),
+        }
 
     def _build_room_state_dict(
         self,
@@ -2989,6 +3187,8 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         self._block_temp_warned = {k for k in self._block_temp_warned if k[0] != area_id}
         self._ekf_training.remove_room(area_id)
         self._pending_predictions.pop(area_id, None)
+        self._activity_prev.pop(area_id, None)
+        self._activity_log.drop(area_id)
         self._model_inputs.pop(area_id, None)
         self._residual_tracker.remove_room(area_id)
         self._residual_learner.remove_room(area_id)

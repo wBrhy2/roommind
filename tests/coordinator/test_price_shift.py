@@ -1,4 +1,9 @@
-"""Rooms that opted in move their schedule target with the electricity price."""
+"""Rooms that opted in move their schedule target with the electricity price.
+
+The legacy per-room shift only applies while Time-of-Use is off: with TOU on,
+the store layer owns price-aware target movement and the shift is inert
+(stacking both would double-move the target).
+"""
 
 from __future__ import annotations
 
@@ -35,13 +40,15 @@ async def _cycle(hass, entry, room, price=("off", None), settings=None):
 
 
 @pytest.mark.asyncio
-async def test_cheap_switch_lifts_the_schedule_target(hass, mock_config_entry):
+async def test_tou_enabled_supersedes_the_simple_price_shift(hass, mock_config_entry):
+    """With TOU on, the legacy per-room shift must stay inert: only the store
+    layer may move the target, so the two mechanisms cannot stack (#fork rule)."""
     _, state = await _cycle(hass, mock_config_entry, {**SAMPLE_ROOM, "price_shift": 1.0}, ("on", None))
-    assert state["heat_target"] == 22.0
-    assert state["cool_target"] == 23.0
-    assert state["price_shift_heat"] == 1.0
-    assert state["price_shift_cool"] == -1.0
-    assert state["price_level"] == "cheap"
+    assert state["heat_target"] == 21.0  # not lifted: the shift is cleared by TOU
+    assert state["cool_target"] == 24.0
+    assert state["price_shift_heat"] == 0.0
+    assert state["price_shift_cool"] == 0.0
+    assert state["price_level"] == "cheap"  # the tariff itself is still read and reported
 
 
 @pytest.mark.asyncio
@@ -125,6 +132,11 @@ def test_price_shifted_without_signal_or_outdoor_room():
     signal = _signal(time.time(), ["cheap", "expensive"])
     outdoor = {"price_shift": 1.0, "is_outdoor": True}
     assert price_shifted(targets, time.time(), outdoor, {}, signal, **args) == (targets, (0.0, 0.0))
+    # TOU on: the store layer owns target movement, the simple shift stays inert.
+    assert price_shifted(targets, time.time(), {"price_shift": 1.0}, {"tou_enabled": True}, signal, **args) == (
+        targets,
+        (0.0, 0.0),
+    )
 
 
 def test_band_in_force_takes_the_price_shift_off_again():
@@ -142,10 +154,10 @@ def test_band_in_force_takes_the_price_shift_off_again():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("shift", "expect_schedule"), [(1.0, True), (0.0, False)])
-async def test_controller_gets_the_unshifted_schedule_only_for_price_rooms(
-    hass, mock_config_entry, monkeypatch, shift, expect_schedule
-):
+@pytest.mark.parametrize("shift", [1.0, 0.0])
+async def test_controller_never_gets_the_legacy_resolver_under_tou(hass, mock_config_entry, monkeypatch, shift):
+    """With TOU on the store layer is the only target mover: the controller must
+    not receive the legacy price-shift resolver at any shift value."""
     from custom_components.roommind.control import mpc_controller
 
     seen: list = []
@@ -158,9 +170,4 @@ async def test_controller_gets_the_unshifted_schedule_only_for_price_rooms(
     monkeypatch.setattr(mpc_controller.MPCController, "__init__", spy)
     await _cycle(hass, mock_config_entry, {**SAMPLE_ROOM, "price_shift": shift}, ("on", None))
     assert seen
-    resolver = seen[0]
-    if not expect_schedule:
-        assert resolver is None
-        return
-    # Cheap switch: the room's target is charged to 22, the schedule stays at 21
-    assert resolver(time.time()).heat == 21.0
+    assert seen[0] is None

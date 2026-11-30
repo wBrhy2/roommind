@@ -16,6 +16,7 @@ from custom_components.roommind.websocket_api import (
     websocket_covers_clear_override,
     websocket_delete_room,
     websocket_get_analytics,
+    websocket_get_activity,
     websocket_get_diagnostics,
     websocket_get_settings,
     websocket_list_rooms,
@@ -42,6 +43,7 @@ _save_settings = websocket_save_settings.__wrapped__
 _thermal_reset = websocket_thermal_reset.__wrapped__
 _thermal_reset_all = websocket_thermal_reset_all.__wrapped__
 _get_analytics = websocket_get_analytics.__wrapped__
+_get_activity = websocket_get_activity.__wrapped__
 _get_diagnostics = websocket_get_diagnostics.__wrapped__
 _covers_clear_override = websocket_covers_clear_override.__wrapped__
 _tou_preview = websocket_tou_preview.__wrapped__
@@ -4580,3 +4582,48 @@ async def test_save_settings_extra_tiers(ws_hass, store, connection):
     connection.send_error.assert_not_called()
     assert [t["id"] for t in store.get_settings()["tou_extra_tiers"]] == ["draft"]
     assert store.get_settings()["tou_extra_tiers"][0]["for_seconds"] == 0.25
+
+
+@pytest.mark.asyncio
+async def test_activity_get_without_coordinator(ws_hass, store, connection):
+    """No coordinator (yet): the command answers empty instead of erroring."""
+    await store.async_load()
+    msg = {"id": 90, "type": "roommind/activity/get"}
+    await _get_activity(ws_hass, connection, msg)
+    connection.send_result.assert_called_once_with(90, {"enabled": False, "events": []})
+
+
+@pytest.mark.asyncio
+async def test_activity_get_forwards_filters(ws_hass, store, connection):
+    """The command passes room, kind and limit through to the coordinator log."""
+    await store.async_load()
+    mock_coordinator = MagicMock()
+    mock_coordinator.get_activity.return_value = {
+        "enabled": True,
+        "events": [{"ts": 1.0, "area_id": "room_a", "kind": "mode", "message": "idle → heating", "data": {}}],
+    }
+    ws_hass.data[DOMAIN]["coordinator"] = mock_coordinator
+
+    msg = {"id": 91, "type": "roommind/activity/get", "area_id": "room_a", "kind": "mode", "limit": 50}
+    await _get_activity(ws_hass, connection, msg)
+    result = connection.send_result.call_args[0][1]
+    assert result["enabled"] is True
+    assert result["events"][0]["kind"] == "mode"
+    mock_coordinator.get_activity.assert_called_once_with(area_id="room_a", since=None, kind="mode", limit=50)
+
+
+@pytest.mark.asyncio
+async def test_settings_save_and_list_expose_activity_toggle(ws_hass, store, connection):
+    """The opt-in switch persists and rooms/list carries it to the panel."""
+    await store.async_load()
+    save = {"id": 92, "type": "roommind/settings/save", "activity_log_enabled": True}
+    await _save_settings(ws_hass, connection, save)
+    connection.send_result.assert_called_once()
+    result = connection.send_result.call_args[0][1]
+    assert result["settings"]["activity_log_enabled"] is True
+
+    connection.send_result.reset_mock()
+    msg = {"id": 93, "type": "roommind/rooms/list"}
+    await _list_rooms(ws_hass, connection, msg)
+    payload = connection.send_result.call_args[0][1]
+    assert payload["activity_log_enabled"] is True

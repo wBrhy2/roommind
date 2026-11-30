@@ -975,7 +975,7 @@
   "tou.limit_store_gap": "Min. Preisdifferenz",
   "tou.sources_title": "Weitere Energiequellen / Tarifebenen",
   "tou.sources_hint": "Sensor-gesteuerte Perioden, die der Netztarif nicht beschreibt – Generator mit Gas, Eigenproduktion, Einspeisevergütung. Jede trägt ihren eigenen Preis und verhält sich wie eine Tarifperiode: Sie überlagert den Netztarif, solange ihr Sensor hält, und Regeln können an ihrem Beginn und Ende ansetzen. Listenreihenfolge = Vorrang. Der Netztarif wird darunter weiter verfolgt.",
-  "tou.sources_cost_hint": "Preise pro kWh in Ihrer Einheit (0 für selbst genutzten Solarstrom, negativ für Einspeisevergütung; leer lässt die Ebene unpreislich und wirtschaftlich neutral). Ein Preis unter dem günstigsten Netzpreis lädt zum Vorheizen ein, darüber zum Lastverschieben.",
+  "tou.sources_cost_hint": "Preise pro kWh in Ihrer Einheit (0 für selbst genutzten Solarstrom, negativ für Einspeisevergütung; leer übernimmt den Durchschnitt der bekannten Kosten). Ein Preis unter diesem Durchschnitt lädt zum Vorheizen ein, darüber zum Lastverschieben.",
   "tou.source_add": "Energie-Ebene hinzufügen",
   "tou.source_default_name": "Neue Energie-Ebene",
   "tou.source_name": "Name",

@@ -25,6 +25,7 @@ import {
 } from "./components/settings/settings-categories";
 import "./components/rs-settings";
 import "./components/rs-analytics";
+import "./components/rs-activity";
 import "./components/dashboard/rs-dashboard";
 import "./components/dashboard/rs-dashboard-edit";
 import "./components/schedule/rs-schedule-editor";
@@ -32,7 +33,7 @@ import "./components/schedule/rs-schedule-overview";
 import type { RsScheduleEditor } from "./components/schedule/rs-schedule-editor";
 import "./components/shared/rs-icon-button";
 
-type TabId = "areas" | "analytics" | "schedules" | "settings";
+type TabId = "areas" | "analytics" | "activity" | "schedules" | "settings";
 
 /** Panel width from which settings show list and panel side by side (design system). */
 const SETTINGS_WIDE_MIN = 900;
@@ -75,6 +76,8 @@ export class RoomMindPanel extends LitElement {
   /** The open room came from its analytics page; back returns there. */
   @state() private _roomFromAnalytics = false;
   @state() private _analyticsRoom = "";
+  /** The room pre-selected on the activity tab (route /activity/<area_id>). */
+  @state() private _activityRoom = "";
   @state() private _vacationActive = false;
   @state() private _vacationTemp: number | null = null;
   @state() private _vacationUntil: number | null = null;
@@ -84,6 +87,7 @@ export class RoomMindPanel extends LitElement {
   @state() private _climateControlActive = true;
   @state() private _presenceEnabled = false;
   @state() private _touEnabled = false;
+  @state() private _activityEnabled = false;
   @state() private _touRules: TouRule[] = [];
   @state() private _touLimits: TouLimits = DEFAULT_TOU_LIMITS;
   @state() private _touExtraTiers: TouExtraTier[] = [];
@@ -365,6 +369,7 @@ export class RoomMindPanel extends LitElement {
     const tabLabels: Record<TabId, string> = {
       areas: localize("panel.tab.rooms", l),
       analytics: localize("tabs.analytics", l),
+      activity: localize("panel.tab.activity", l),
       schedules: localize("panel.tab.schedules", l),
       settings: localize("panel.tab.settings", l),
     };
@@ -509,6 +514,14 @@ export class RoomMindPanel extends LitElement {
           .controlMode=${this._controlMode}
           @room-selected=${this._onAnalyticsRoomSelected}
         ></rs-analytics>`;
+      case "activity":
+        return html`<rs-activity
+          .hass=${this.hass}
+          .rooms=${this._rooms}
+          .enabled=${this._activityEnabled}
+          .initialRoom=${this._activityRoom}
+          @room-selected=${this._onActivityRoomSelected}
+        ></rs-activity>`;
       case "schedules":
         return this._roomsLoaded
           ? html`<rs-schedule-overview
@@ -706,6 +719,7 @@ export class RoomMindPanel extends LitElement {
         climate_control_active: boolean;
         presence_enabled: boolean;
         tou_enabled?: boolean;
+        activity_log_enabled?: boolean;
         tou_tier_info?: TouTierInfo | null;
         tou_rules?: TouRule[];
         tou_extra_tiers?: TouExtraTier[];
@@ -742,6 +756,7 @@ export class RoomMindPanel extends LitElement {
       this._climateControlActive = result.climate_control_active ?? true;
       this._presenceEnabled = result.presence_enabled ?? false;
       this._touEnabled = result.tou_enabled ?? false;
+      this._activityEnabled = result.activity_log_enabled ?? false;
       this._touRules = result.tou_rules ?? [];
       this._touLimits = result.tou_limits ?? DEFAULT_TOU_LIMITS;
       this._touExtraTiers = result.tou_extra_tiers ?? [];

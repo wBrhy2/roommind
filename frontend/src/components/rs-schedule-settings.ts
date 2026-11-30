@@ -83,6 +83,9 @@ export class RsScheduleSettings extends RsScheduleBase {
   @property({ type: Number }) public priceShift = 0;
   /** A price source is set in the settings; without one the option is hidden. */
   @property({ type: Boolean }) public priceConfigured = false;
+  /** Global TOU master switch: TOU store replaces the simple price shift. */
+  @property({ type: Boolean }) public touEnabled = false;
+  @property({ type: Boolean }) public touStore = false;
   /** What the room does while its schedule is off / everybody is away (global settings). */
   @property({ type: String }) public scheduleOffAction: "eco" | "off" = "eco";
   @property({ type: String }) public presenceAwayAction: "eco" | "off" = "eco";
@@ -308,7 +311,7 @@ export class RsScheduleSettings extends RsScheduleBase {
         ></rs-info-icon>
       </rs-list-row>
       ${
-        this.priceConfigured
+        this.priceConfigured || this.touEnabled
           ? html`<rs-list-row
               clickable
               chevron
@@ -316,9 +319,11 @@ export class RsScheduleSettings extends RsScheduleBase {
               .heading=${localize("schedule.price_shift_label", l)}
               .secondary=${localize("detail.schedule.price_sub", l)}
               .value=${
-                this.priceShift > 0
-                  ? priceShiftLabel(this.priceShift, this.hass)
-                  : localize("schedule.price_shift_off", l)
+                this.touEnabled
+                  ? localize(this.touStore ? "detail.energy.store_label" : "schedule.price_shift_off", l)
+                  : this.priceShift > 0
+                    ? priceShiftLabel(this.priceShift, this.hass)
+                    : localize("schedule.price_shift_off", l)
               }
               @row-click=${open("price")}
             ></rs-list-row>`

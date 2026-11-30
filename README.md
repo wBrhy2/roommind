@@ -2,18 +2,33 @@
 
 [![HACS Default](https://img.shields.io/badge/HACS-Default-orange.svg)](https://github.com/hacs/integration)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.2%2B-blue.svg)](https://www.home-assistant.io/)
-[![License](https://img.shields.io/github/license/snazzybean/roommind)](https://github.com/snazzybean/roommind/blob/main/LICENSE)
-[![Tests](https://github.com/snazzybean/roommind/actions/workflows/ci.yml/badge.svg)](https://github.com/snazzybean/roommind/actions/workflows/ci.yml)
-![Coverage](https://raw.githubusercontent.com/snazzybean/roommind/python-coverage-comment-action-data/badge.svg)
-[![GitHub Release](https://img.shields.io/github/v/release/snazzybean/roommind)](https://github.com/snazzybean/roommind/releases/latest)
 
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/Y8Y31VP2VK)
+
+This fork of roommind is now being maintained separately from the original roommind. My focus is on adding and managing multiple energy sources and energy cost optimization. The fork occured at v2.0. The reason is just that integrating my energy management entities created too many changes in the original program. Without knowing the original creator's plans, I unfortunately can't account for them. The pull to bring my features in was far too sweeping and broke his progress. For that reason, I am maintaining my own version for myself here, and anyone is welcome to use it. Hopefully the useful parts of my approach can be used to inspire features back in the original roommind that are compatible with the long term roadmap.
+
+Further below, I kept the details of the original roommind, and here is what I have added.
+
+## Features and changes to the multi-energy source and cost focused fork
+
+- **Time-of-use tariff awareness** - Reads the current tariff tier from a cost sensor, period sensor, or period flags. Builds a tariff timeline for the next 16 hours.
+- **Future tariff planning** - Uses tariff calendars, manual tariff windows, next-change rate sensors, or next-change sensors. Supports a mode with no future view.
+- **Tariff price history and dictionary** - Stores observed prices per tier. Shows live and last-known prices. Maps unknown provider period names to tiers.
+- **Energy price rules** - Supports per-room tariff rules and a shared rule library. Rules can shift, set, hold, or arrive at comfort, eco, or fixed targets.
+- **TOU store layer** - Pre-charges before expensive periods and relaxes targets during expensive periods. Uses the learned decay model, consent band, swing, and price gap.
+- **Bounded pre-charge window** - Pre-charge starts only inside the feasible lead window before an expensive period, capped by `tou_coast_max_minutes`. When the learned decay model shows the room cannot coast the whole period, it charges the bounded window instead of holding the swing cap for the entire tier.
+- **TOU replaces the simple price shift** - When Time-of-Use is enabled, the per-room electricity price shift is cleared and no longer applied. Only the TOU store layer moves the target. Without that rule the two mechanisms stack.
+- **Sensor-driven energy tiers** - Treats generator, solar production, or export credit sensors as tariff tiers. Includes an energy tier editor in settings.
+- **MPC price weighting** - Weights the MPC's energy cost in cost-weighted kWh: every block is priced by its real cost when a forecast or a rate window supplies one, so a price that moves hour to hour inside a single tier moves the plan too, not only tier changes.
+- **Missing costs inherit an average** - A tier without an observed price borrows the average of the other electricity tiers; a source without a typed cost borrows the average of all known costs. Until any cost is entered or mapped, the tariff tiers carry the weighting. A typed `0` or a negative feed-in credit is a real price, never a missing one.
+- **Free energy stays bounded** - A free or credited source maps to a clamped floor and cap: strongly favored for pre-conditioning, but never a zero cost the optimizer chases without limit, and never a yardstick that makes every paid tier look like an expensive arbitrage run.
+- **Tariff sensors and dashboard controls** - Exposes tariff status as sensors. Shows tariff level and price controls in room cards and the dashboard.
+- **Weather split sources** - Allows separate weather entities for values missing from the selected forecast.
+
+## Features from the original roommind
 
 **Intelligent room climate control for Home Assistant** - self-learning thermal model, proportional valve control, and a dedicated management panel.
 
 ![Dashboard](docs/images/page-dashboard.png)
-
-## Features
 
 - **Self-Learning MPC** - Per-room thermal model (Extended Kalman Filter) that learns your home's heating/cooling behavior over time. Automatic fallback to on/off control while learning.
 - **Proportional Valve Control** - TRVs receive calculated setpoints instead of simple on/off, producing smoother temperature curves with less overshoot.
@@ -43,7 +58,7 @@
 - **Dashboard Card** - A room card for any dashboard with temporary override, mode, climate control switch and comfort/eco temperatures, each part optional. See [Dashboard Card](#dashboard-card).
 - **Analytics Dashboard** - Temperature chart with the target range and what set the target (schedule, override, absence, mould protection), humidity chart coloured by comfort level, drag-to-zoom, heating power, solar irradiance, and model predictions over 24h to 90 days, plus time on target, running hours, a daily rhythm view and the learned heat loss.
 - **Mobile Ready** - Responsive layout with HA-native toolbar for the companion app.
-- **Multilingual** - English and German, auto-detected from your HA language setting.
+- **Multilingual** - auto-detected from your HA language setting.
 
 ## Installation
 
@@ -56,35 +71,7 @@
 3. Restart Home Assistant
 4. Go to **Settings > Devices & Services > Add Integration > RoomMind**
 
-### Manual
 
-1. Copy `custom_components/roommind/` to your `config/custom_components/` directory
-2. Restart Home Assistant
-3. Go to **Settings > Devices & Services > Add Integration > RoomMind**
-
-## Quick Start
-
-After installation, RoomMind appears as a panel in the HA sidebar.
-
-1. **Open RoomMind** from the sidebar - you'll see all your HA areas as room cards
-2. **Click a room card** to open the detail view
-3. **Add devices** - assign at least one thermostat or AC (`climate.*` entity)
-4. **Add a temperature sensor** (optional but recommended) - enables Full Control with proportional valve control
-5. **Add a schedule** - create a `schedule.*` helper in HA and assign it
-6. **Set temperatures** - configure comfort (schedule on) and eco (schedule off) temperatures
-
-RoomMind starts controlling immediately. If MPC is enabled (default), the thermal model begins learning in the background.
-
-## Dashboard Card
-
-Put a RoomMind room on any dashboard: Edit dashboard → Add card → **RoomMind room**. The card ships with the integration, no resource needs to be added. After installing or updating RoomMind, reload the browser tab (or restart the companion app) once so the card is found.
-
-It shows the room's temperature, target, humidity and what RoomMind is doing, plus:
-
-- **Temporary override** - Comfort, Eco or a custom temperature for 1, 2 or 4 hours, with the time left. Tap the active one to end it.
-- **Mode** - Auto, Heat only or Cool only, same as in the panel
-- **Climate control switch** - turns RoomMind's control of the room on or off, same as the switch in the panel
-- **Comfort and eco temperatures** - change the room's comfort and eco targets
 
 Each part can be hidden in the card editor, e.g. a card for the family that only offers the override. **Compact layout** makes the card smaller: icon-only buttons side by side and a smaller status block; with every part hidden it is a plain status card. Hiding only changes what the card shows: every Home Assistant user can still change these settings in the RoomMind panel. Tap the room name to open the room in the panel. Outdoor areas show their readings only. In YAML:
 
@@ -155,8 +142,8 @@ Time-of-use behavior — tariff sources, storing, tariff rules, and sensor-drive
 | `switch.roommind_{area_id}_cover_auto` | Per-room automatic cover control toggle |
 | `binary_sensor.roommind_{area_id}_cover_paused` | On when manual cover override is detected |
 | `binary_sensor.roommind_{area_id}_air_quality` | On while the room's CO₂ or VOC is past its threshold (rooms with an air quality sensor); attributes `co2`, `voc`, `reason`, `ventilation_active` |
-| `sensor.roommind_energy_rate` | The current energy cost per kWh as the tariff sources feed it (added while Time-of-Use is enabled) |
-| `sensor.roommind_energy_period` | The current tariff tier: `peak`, `mid`, `off` or `ultra_low` (added while Time-of-Use is enabled) |
+| `sensor.roommind_energy_rate` | The current energy cost per kWh as the tariff sources feed it; a source without its own price falls back to the last known rate, flagged stale (added while Time-of-Use is enabled) |
+| `sensor.roommind_energy_period` | The current tariff tier: `peak`, `mid`, `off` or `ultra_low`, or the id of a holding energy tier such as a generator or solar (added while Time-of-Use is enabled) |
 | `sensor.roommind_energy_next_change` | The next tariff change the future view can see (added while Time-of-Use is enabled) |
 
 These can be used in HA automations, dashboards, or other integrations.
@@ -184,18 +171,6 @@ Like every override, one set here also lifts the outdoor temperature limits for 
 
 A wall display or a thermostat RoomMind does not control can be linked with an automation: its setpoint → `climate.set_temperature` on the room entity, and the room entity's target → the display, so the display always shows what applies.
 
-### Deprecated entities
-
-These per-room entities still work but will be removed in a future release. If automations or scripts reference them directly, Home Assistant shows a repair notice listing them; uses inside templates or dashboards are not detected, but every service call to an old entity logs a warning once.
-
-| Old entity | Use instead |
-|---|---|
-| `sensor.roommind_{area_id}_target_temp` | Target temperature of `climate.roommind_{area_id}` |
-| `sensor.roommind_{area_id}_mode` | `hvac_action` of `climate.roommind_{area_id}` |
-| `climate.roommind_{area_id}_override` | `climate.set_temperature` or a preset on `climate.roommind_{area_id}`. Unlike the old entity, an override there ends at the next schedule change. |
-
-`switch.roommind_{area_id}_climate_control` is not deprecated and stays. Its off only stops RoomMind controlling the room and leaves the devices as they are; `climate.turn_off` on the room entity switches them off.
-
 ## Troubleshooting
 
 **MPC shows "learning" for a long time** - The model needs ~60 idle and ~20 heating/cooling observations. This can take a few days for rooms that heat rarely. Check progress in the Analytics tab.
@@ -203,22 +178,3 @@ These per-room entities still work but will be removed in a future release. If a
 **Room not heating/cooling when expected** - Check outdoor gating thresholds in Settings > Control. Default: no cooling below 16 C, no heating above 22 C. An active manual override ignores these limits.
 
 **Override entity switched on without a temperature** - Turning `climate.roommind_{area_id}_override` on creates an override from the targets currently in force. Because an override ignores the outdoor limits, RoomMind waits 3 seconds for the follow-up temperature before acting on it; a repeated `turn_on` within that time does not shorten the wait. Reloading the integration within those 3 seconds drops the wait, and the seeded targets are then used right away, as for a plain `turn_on` without a follow-up temperature.
-
-**Thermal model seems wrong after room changes** - If you've changed insulation, radiators, or moved sensors, reset the model in Settings > Reset Thermal Data.
-
-**Frontend not updating after update** - Hard-refresh: **Cmd+Shift+R** (Mac) or **Ctrl+Shift+R** (Windows/Linux).
-
-## Requirements
-
-- **Home Assistant** 2026.2+
-- At least one HA area with a `climate.*` entity
-- Optional: temperature sensor, humidity sensor, window sensors, CO₂/VOC sensor, weather entity, schedule helpers, person entities
-
-No cloud services required - everything runs locally.
-
-## Feedback & Contributing
-
-- 🐛 **Bug reports** - [Open an issue](https://github.com/snazzybean/roommind/issues/new?template=bug_report.yml)
-- 💡 **Feature requests & ideas** - [Post in Discussions](https://github.com/snazzybean/roommind/discussions/categories/feature-requests) so the community can vote and discuss
-- 🙋 **Questions & usage help** - [Ask in Q&A](https://github.com/snazzybean/roommind/discussions/categories/q-a)
-- 📣 **Announcements** - [Follow Announcements](https://github.com/snazzybean/roommind/discussions/categories/announcements)

@@ -1,7 +1,7 @@
 """Constants for the RoomMind integration."""
 
 import time
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, TypeGuard
 
 from homeassistant.const import Platform
 from homeassistant.core import Context
@@ -62,6 +62,19 @@ TARGET_REASON_VACANT = "vacant"
 # Per room: how far the schedule target may move with the electricity price (0 = off)
 MAX_PRICE_SHIFT_K = 2.0
 DEFAULT_ECO_COOL = 27.0
+
+# Activity log: the opt-in 24h rolling buffer of control decisions (mode,
+# target, setpoint and gate changes) plus the current MPC plan, shown on the
+# panel's Activity tab. The JSON file is a disposable cache of the buffer, not
+# an analytics source; switching the feature off deletes it.
+DEFAULT_ACTIVITY_LOG_ENABLED = False
+ACTIVITY_LOG_WINDOW_S = 24 * 3600
+ACTIVITY_LOG_MAX_EVENTS = 4000
+ACTIVITY_LOG_SAVE_INTERVAL_S = 60.0
+ACTIVITY_LOG_FILENAME = "roommind_activity.json"
+# MPC plan horizon cap: a 16 h / 5 min plan is 192 blocks; the tab shows the
+# first 8 h, which is what a decision review reads anyway.
+ACTIVITY_LOG_PLAN_BLOCKS = 96
 
 # Minutes all occupancy sensors must report "off" before an empty room drops to eco (#180)
 DEFAULT_OCCUPANCY_ECO_DELAY_MINUTES = 15
@@ -416,9 +429,9 @@ DEFAULT_TOU_SWING = 3.0  # max auto deviation from the scheduled target, °C
 DEFAULT_TOU_STORE_GAP = 1.0  # min expensive/cheap price multiplier ratio
 DEFAULT_TOU_COAST_MAX_MINUTES = 480  # cap when a tier_window end is not in the timeline
 
-# Per-block energy-price multipliers when only the tier is known. Scales the
-# MPC's w_energy term; off-peak is the 1.0 reference. (Energy tiers with a
-# typed cost later price off their own cost against the cheapest grid tier.)
+# Per-block energy-price multipliers when no settings are available at all.
+# With settings present the objective is cost-weighted kWh: cost per kWh of the
+# block divided by the average known cost, not a fixed tier table.
 TOU_PRICE_MULTIPLIERS: dict[str, float] = {
     TOU_TIER_PEAK: 3.0,
     TOU_TIER_MID: 1.6,
@@ -443,70 +456,108 @@ def tier_entry(settings: dict[str, Any], tier: str) -> dict[str, Any] | None:
     return None
 
 
-def tou_price_multiplier(tier: str, settings: dict[str, Any] | None = None) -> float:
-    """Energy-cost weight the MPC applies to a block in *tier*.
-
-    The grid four keep the static table unless a price reference exists
-    (history or the bound cost sensor), in which case every tier — grid or
-    extra — is weighted by cost relative to that reference. An extra tier's
-    own cost therefore means something: gas at three times the off-peak
-    price behaves like a very expensive period, free solar like the cheapest
-    one, and a feed-in credit lands on the floor (never inverted, never
-    infinite). With no reference, an extra tier is economically neutral —
-    it still anchors rules and paints the timeline.
-    """
-    if settings is not None:
-        entry = tier_entry(settings, tier)
-        reference = grid_reference_price(settings)
-        if entry is not None:
-            cost = entry.get("cost")
-            if isinstance(cost, (int, float)) and not isinstance(cost, bool) and reference is not None:
-                return min(max(float(cost) / reference, TOU_MULTIPLIER_FLOOR), TOU_MULTIPLIER_CAP)
-            return 1.0
-        if reference is not None:
-            observed = _observed_grid_price(settings, tier)
-            if observed is not None:
-                return min(max(observed / reference, TOU_MULTIPLIER_FLOOR), TOU_MULTIPLIER_CAP)
-    return TOU_PRICE_MULTIPLIERS.get(tier, 1.0)
-
-
-def grid_reference_price(settings: dict[str, Any]) -> float | None:
-    """Cheapest known grid-tier price — the arbitrage baseline extra tiers'
-    costs are weighed against (history first, then the bound cutoffs)."""
-    history = settings.get("tou_price_history")
-    best: float | None = None
-    if isinstance(history, dict):
-        for tier in TOU_TIERS:
-            entry = history.get(tier)
-            if (
-                isinstance(entry, dict)
-                and isinstance(entry.get("rate"), (int, float))
-                and not isinstance(entry.get("rate"), bool)
-            ):
-                rate = float(entry["rate"])
-                if rate > 0 and (best is None or rate < best):
-                    best = rate
-    if best is not None:
-        return best
-    for key in ("tou_ultra_threshold", "tou_mid_threshold", "tou_peak_threshold"):
-        value = settings.get(key)
-        if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
-            return float(value)
-    return None
+def _is_number(value: Any) -> TypeGuard[float]:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def _observed_grid_price(settings: dict[str, Any], tier: str) -> float | None:
     history = settings.get("tou_price_history")
     if isinstance(history, dict):
         entry = history.get(tier)
-        if (
-            isinstance(entry, dict)
-            and isinstance(entry.get("rate"), (int, float))
-            and not isinstance(entry.get("rate"), bool)
-        ):
+        if isinstance(entry, dict) and _is_number(entry.get("rate")):
             rate = float(entry["rate"])
             return rate if rate > 0 else None
     return None
+
+
+def _positive_known_costs(settings: dict[str, Any]) -> list[float]:
+    """Every positive cost the user has entered or the tariff has observed."""
+    costs: list[float] = []
+    for tier in TOU_TIERS:
+        rate = _observed_grid_price(settings, tier)
+        if rate is not None:
+            costs.append(rate)
+    for entry in settings.get("tou_extra_tiers") or []:
+        if not isinstance(entry, dict):
+            continue
+        cost = entry.get("cost")
+        if _is_number(cost) and float(cost) > 0:
+            costs.append(float(cost))
+    return costs
+
+
+def _any_known_cost(settings: dict[str, Any]) -> bool:
+    """Whether the user has entered or observed any numeric cost at all."""
+    if _positive_known_costs(settings):
+        return True
+    for entry in settings.get("tou_extra_tiers") or []:
+        if not isinstance(entry, dict):
+            continue
+        cost = entry.get("cost")
+        if _is_number(cost):
+            return True
+    return False
+
+
+def energy_cost_reference(settings: dict[str, Any]) -> float:
+    """Average of all known positive costs; 1.0 when nothing is known yet.
+
+    An average, rather than the cheapest grid tier, makes "no costs entered"
+    fall out as equal weights. Free and export-credit prices are excluded from
+    the average: they are real prices for their own source, but a bad stand-in
+    for a source whose price is missing.
+    """
+    costs = _positive_known_costs(settings)
+    return sum(costs) / len(costs) if costs else 1.0
+
+
+def tou_cost_for_tier(tier: str, settings: dict[str, Any] | None, rate: float | None = None) -> float | None:
+    """Effective cost per kWh of a block, before weight bounds.
+
+    Resolution order: the block's explicit rate, the source's typed cost, the
+    grid tier's observed cost, the average of the other electricity tiers, the
+    average of all known costs, then None (flat weight). Explicit zero stays
+    zero and negative stays negative; only *missing* costs inherit an average.
+    """
+    if not settings:
+        return None
+    if _is_number(rate):
+        return float(rate)
+    entry = tier_entry(settings, tier)
+    if entry is not None:
+        cost = entry.get("cost")
+        if _is_number(cost):
+            return float(cost)
+        # Unpriced source: no type registry exists, so inherit from all costs.
+        costs = _positive_known_costs(settings)
+        return sum(costs) / len(costs) if costs else None
+    observed = _observed_grid_price(settings, tier)
+    if observed is not None:
+        return observed
+    if tier in TOU_TIERS:
+        grid = [r for name in TOU_TIERS if name != tier if (r := _observed_grid_price(settings, name)) is not None]
+        if grid:
+            return sum(grid) / len(grid)
+    costs = _positive_known_costs(settings)
+    return sum(costs) / len(costs) if costs else None
+
+
+def tou_price_multiplier(tier: str, settings: dict[str, Any] | None = None, rate: float | None = None) -> float:
+    """Bounded cost weight the MPC applies to a block.
+
+    The unit is cost-weighted kWh: cost per kWh divided by the average known
+    cost. A free or credit-priced source maps to the floor, never zero, never
+    infinity; a very expensive source maps to the cap. With no costs known at
+    all every source has weight 1.0 until prices are entered or mapped.
+    """
+    if settings is None or not _any_known_cost(settings):
+        # No cost has been entered or mapped yet: the tier table is the map.
+        return TOU_PRICE_MULTIPLIERS.get(tier, 1.0)
+    cost = tou_cost_for_tier(tier, settings, rate)
+    if cost is None:
+        return 1.0
+    weight = float(cost) / energy_cost_reference(settings)
+    return min(max(weight, TOU_MULTIPLIER_FLOOR), TOU_MULTIPLIER_CAP)
 
 
 # Tariff source kinds reported in diagnostics/snapshot.
@@ -526,11 +577,13 @@ TOU_SOURCE_EXTRA = "extra_tiers"
 TOU_EXTRA_TIER_KINDS = ["binary_on", "numeric_above", "numeric_below", "state"]
 TOU_EXTRA_TIER_ID_CHARS = set("abcdefghijklmnopqrstuvwxyz0123456789_")
 
-#: Floor for price-derived MPC weighting: a zero or negative cost (free solar,
-#: export credit) must read as "as cheap as it gets", never as a division
-#: hazard or a reward an optimizer can chase to infinity.
-TOU_MULTIPLIER_FLOOR = 0.05
-TOU_MULTIPLIER_CAP = 8.0
+#: Bounds for the MPC's cost weight. A zero or negative cost (free solar,
+#: export credit) reads as "as cheap as it gets" but never as zero: a free
+#: source is highly favored, not an unbounded request for infinite energy.
+#: The spread also stops a cheap source from making every paid tier look like
+#: an expensive arbitrage run.
+TOU_MULTIPLIER_FLOOR = 0.1
+TOU_MULTIPLIER_CAP = 4.0
 
 
 # Far-future sentinel: vacation active indefinitely (year 2999)

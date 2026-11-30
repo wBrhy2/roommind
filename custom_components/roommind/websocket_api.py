@@ -282,6 +282,7 @@ _SETTINGS_SAVE_FIELDS = (
     "tou_store_gap",
     "tou_period_aliases",
     "tou_coast_max_minutes",
+    "activity_log_enabled",
     "tou_schedules",
     "tou_rules",
     "tou_extra_tiers",
@@ -647,6 +648,9 @@ async def websocket_list_rooms(
             "setback": live.get("setback"),
             "price_shift_heat": live.get("price_shift_heat", 0.0),
             "price_shift_cool": live.get("price_shift_cool", 0.0),
+            # MPC decision snapshot (Activity tab): only present while the
+            # activity log is on, so the payload is byte-identical otherwise.
+            **({"mpc_plan": live["mpc_plan"]} if live.get("mpc_plan") else {}),
             "recent_temps": coordinator.recent_temps.get(area_id) if coordinator else [],
         }
         result[area_id] = room_data
@@ -718,6 +722,8 @@ async def websocket_list_rooms(
             },
             # The global master switch gates the room cards' energy-price box (D8).
             "tou_enabled": bool(settings.get("tou_enabled", False)),
+            # Opt-in 24h decision log shown on the Activity tab.
+            "activity_log_enabled": bool(settings.get("activity_log_enabled", False)),
             **({"tou": tou_snapshot} if tou_snapshot else {}),
             # Tier dictionary: what the bound sources actually feed (prices,
             # vocabulary, unmapped strings) for the settings panel.
@@ -1353,6 +1359,7 @@ async def websocket_get_settings(
         vol.Optional("tou_swing"): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
         vol.Optional("tou_store_gap"): vol.All(vol.Coerce(float), vol.Range(min=1, max=10)),
         vol.Optional("tou_coast_max_minutes"): vol.All(vol.Coerce(int), vol.Range(min=30, max=1440)),
+        vol.Optional("activity_log_enabled"): bool,
         # Tariff schedules (unified chain): edge-anchored adjustments in the
         # engine's native record format. guard is internal (legacy semantics).
         vol.Optional("tou_schedules"): [
@@ -1682,6 +1689,60 @@ async def websocket_get_analytics(
 
 
 # ---------------------------------------------------------------------------
+# Activity log (control decisions of the last 24 h)
+# ---------------------------------------------------------------------------
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "roommind/activity/get",
+        vol.Optional("area_id"): str,
+        vol.Optional("since"): vol.Coerce(float),
+        vol.Optional("kind"): vol.In(
+            [
+                "mode",
+                "target",
+                "setpoint",
+                "reason",
+                "window",
+                "mpc",
+                "compressor",
+                "coil_dry",
+                "price",
+                "presence",
+                "override",
+                "mold",
+            ]
+        ),
+        vol.Optional("limit", default=400): vol.All(vol.Coerce(int), vol.Range(min=1, max=4000)),
+    }
+)
+@websocket_api.async_response
+async def websocket_get_activity(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict,
+) -> None:
+    """Return the activity log for the panel's Activity tab.
+
+    Empty while the opt-in switch (Settings → Control) is off.
+    """
+    coordinator = _get_coordinator(hass)
+    if coordinator is None:
+        connection.send_result(msg["id"], {"enabled": False, "events": []})
+        return
+    connection.send_result(
+        msg["id"],
+        coordinator.get_activity(
+            area_id=msg.get("area_id"),
+            since=msg.get("since"),
+            kind=msg.get("kind"),
+            limit=msg.get("limit", 400),
+        ),
+    )
+
+
+# ---------------------------------------------------------------------------
 # Reset thermal model (per room)
 # ---------------------------------------------------------------------------
 
@@ -1858,6 +1919,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_save_settings)
     websocket_api.async_register_command(hass, websocket_tou_preview)
     websocket_api.async_register_command(hass, websocket_get_analytics)
+    websocket_api.async_register_command(hass, websocket_get_activity)
     websocket_api.async_register_command(hass, websocket_thermal_reset)
     websocket_api.async_register_command(hass, websocket_thermal_reset_all)
     websocket_api.async_register_command(hass, websocket_boost_learning)

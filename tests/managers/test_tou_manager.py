@@ -26,6 +26,7 @@ from custom_components.roommind.const import (
     TOU_TIER_PEAK,
     TOU_TIER_ULTRA_LOW,
     TOU_TIER_UNKNOWN,
+    TOU_TIERS,
     TOU_WEEKDAYS,
     TargetTemps,
 )
@@ -74,6 +75,19 @@ def _timeline(*tiers_and_minutes: tuple[str, float]) -> TouTimeline:
         cursor = end
     segments[-1].end = now + 16 * 3600.0
     return TouTimeline(segments, current_tier=tiers_and_minutes[0][0], current_rate=None)
+
+
+def _rate_timeline(*entries: tuple[str, float, float | None]) -> TouTimeline:
+    """Build a gap-free timeline from (tier, duration_minutes, rate) triples."""
+    now = time.time()
+    segments: list[TouSegment] = []
+    cursor = now
+    for tier, minutes, rate in entries:
+        end = cursor + minutes * 60.0
+        segments.append(TouSegment(start=cursor, end=end, tier=tier, rate=rate))
+        cursor = end
+    segments[-1].end = now + 16 * 3600.0
+    return TouTimeline(segments, current_tier=entries[0][0], current_rate=entries[0][2])
 
 
 # ---------------------------------------------------------------------------
@@ -540,8 +554,9 @@ def test_rate_window_events_and_guards() -> None:
     # end == start wraps a full 24 h, so the window always covers "now".
     all_day = [{"id": "w1", "rate": 0.24, "start": "00:00", "end": "00:00", "days": []}]
     events = mgr._rate_window_events({"tou_peak_threshold": 0.20, "tou_rate_windows": all_day}, now, horizon)
-    assert events and all(tier == TOU_TIER_PEAK for _, _, tier in events)
-    assert any(start <= now < end for start, end, _ in events)
+    assert events and all(tier == TOU_TIER_PEAK for _, _, tier, _ in events)
+    assert all(rate == 0.24 for _, _, _, rate in events)
+    assert any(start <= now < end for start, end, _, _ in events)
 
     # no thresholds configured -> rates cannot classify; rows stay inert.
     assert mgr._rate_window_events({"tou_rate_windows": all_day}, now, horizon) == []
@@ -568,7 +583,7 @@ def test_rate_window_events_and_guards() -> None:
         now,
         horizon,
     )
-    assert wrapped and all(0 < end - start <= 2 * 3600.0 for start, end, _ in wrapped)
+    assert wrapped and all(0 < end - start <= 2 * 3600.0 for start, end, _, _ in wrapped)
 
 
 @pytest.mark.asyncio
@@ -1231,7 +1246,8 @@ def test_store_precharge_bounds_and_gates() -> None:
 
     raised = mgr.make_adjuster(room, {}, decay=decay)
     assert raised is not None
-    # floor_end 18, huge lead -> needed() explodes -> the swing cap rules: 21 + 3.
+    # Full-run coast is infeasible here, but ts is inside the max-coast lead
+    # window: apply the capped pre-charge as partial benefit (no all-day hold).
     assert raised(ts, TargetTemps(heat=21.0, cool=None)).heat == 24.0
 
     capped = mgr.make_adjuster({**room, "tou_heat_max": 22.5}, {}, decay=decay)
@@ -1286,6 +1302,102 @@ def test_store_prechills_and_relaxes_cooling_run() -> None:
     mild = mgr.make_adjuster(room, {}, decay=(0.2, 20.0))
     assert mild is not None
     assert mild(ts, TargetTemps(heat=None, cool=24.0)).cool == 24.0
+
+
+def test_store_precharge_waits_for_lead_window() -> None:
+    """Long lead: no pre-charge when the expensive run is far away."""
+    mgr = TouManager(_make_hass({}))
+    b = time.time()
+    # Peak starts 8h from now and lasts 4h.
+    mgr._timeline = _timeline((TOU_TIER_ULTRA_LOW, 480), (TOU_TIER_PEAK, 240))
+    room = _room(tou_store_enabled=True, comfort_heat=20.0, eco_heat=18.0, tou_swing=5.0)
+    decay = (0.48, 7.5)
+    adjust = mgr.make_adjuster(room, {}, decay=decay)
+    assert adjust is not None
+
+    # Natural coast 20->18 is ~22 min; max pre-charge coast 25->18 is ~64 min.
+    # 8h before peak is far outside the lead window -> no pre-charge.
+    far_ts = b + 30 * 60
+    assert adjust(far_ts, TargetTemps(heat=20.0, cool=None)).heat == 20.0
+
+    # Just before the max-coast lead window -> still no pre-charge.
+    peak_start = b + 480 * 60
+    max_coast_s = (math.log((25.0 - 7.5) / (18.0 - 7.5)) / 0.48) * 3600.0
+    just_before = peak_start - max_coast_s - 60.0
+    assert adjust(just_before, TargetTemps(heat=20.0, cool=None)).heat == 20.0
+
+    # Inside the lead window: pre-charge applies (infeasible full-run -> capped).
+    inside_lead = peak_start - max_coast_s + 60.0
+    assert adjust(inside_lead, TargetTemps(heat=20.0, cool=None)).heat == 25.0
+
+
+def test_store_precharge_infeasible_does_not_hold_all_day() -> None:
+    """Infeasible full-run pre-charge is bounded to the lead window, not held."""
+    mgr = TouManager(_make_hass({}))
+    b = time.time()
+    mgr._timeline = _timeline((TOU_TIER_ULTRA_LOW, 480), (TOU_TIER_PEAK, 240))
+    room = _room(tou_store_enabled=True, comfort_heat=20.0, eco_heat=18.0, tou_swing=5.0)
+    adjust = mgr.make_adjuster(room, {}, decay=(0.48, 7.5))
+    assert adjust is not None
+
+    # Sample through the whole cheap period: only the tail lead window may charge.
+    peak_start = b + 480 * 60
+    max_coast_s = (math.log((25.0 - 7.5) / (18.0 - 7.5)) / 0.48) * 3600.0
+    charge_start = peak_start - max_coast_s
+    for minutes in (30, 120, 240, 360, 420):
+        ts = b + minutes * 60
+        expected = 25.0 if ts >= charge_start else 20.0
+        assert adjust(ts, TargetTemps(heat=20.0, cool=None)).heat == expected
+
+
+def test_store_precharge_near_term_still_applies() -> None:
+    """A run inside the feasible lead window still gets pre-charged."""
+    mgr = TouManager(_make_hass({}))
+    b = time.time()
+    # Peak starts in 20 min, lasts 120 min: natural coast (96 min) does not cover
+    # the full run, but max pre-charge does, so pre-charge is feasible.
+    mgr._timeline = _timeline((TOU_TIER_ULTRA_LOW, 20), (TOU_TIER_PEAK, 120))
+    room = _room(tou_store_enabled=True)
+    adjust = mgr.make_adjuster(room, {}, decay=(0.2, 10.0))
+    assert adjust is not None
+    ts = b + 5 * 60
+    result = adjust(ts, TargetTemps(heat=21.0, cool=None)).heat
+    assert result is not None and 21.0 < result <= 24.0
+
+
+def test_store_precharge_long_lead_cooling_mirror() -> None:
+    """Cooling side: no all-day pre-chill for a far-away expensive run."""
+    mgr = TouManager(_make_hass({}))
+    b = time.time()
+    mgr._timeline = _timeline((TOU_TIER_OFF, 480), (TOU_TIER_PEAK, 240))
+    room = _room(tou_store_enabled=True, comfort_cool=24.0, eco_cool=26.0, tou_swing=3.0)
+    adjust = mgr.make_adjuster(room, {}, decay=(0.48, 35.0))
+    assert adjust is not None
+
+    far_ts = b + 30 * 60
+    assert adjust(far_ts, TargetTemps(heat=None, cool=24.0)).cool == 24.0
+
+    peak_start = b + 480 * 60
+    max_coast_s = (math.log((21.0 - 35.0) / (26.0 - 35.0)) / 0.48) * 3600.0
+    inside_lead = peak_start - max_coast_s + 60.0
+    assert adjust(inside_lead, TargetTemps(heat=None, cool=24.0)).cool == 21.0
+
+
+def test_store_precharge_respects_tou_coast_max_minutes() -> None:
+    """tou_coast_max_minutes caps the pre-charge lead window."""
+    mgr = TouManager(_make_hass({}))
+    b = time.time()
+    mgr._timeline = _timeline((TOU_TIER_ULTRA_LOW, 480), (TOU_TIER_PEAK, 240))
+    room = _room(tou_store_enabled=True, comfort_heat=20.0, eco_heat=18.0, tou_swing=5.0)
+    settings = {"tou_coast_max_minutes": 30}
+    adjust = mgr.make_adjuster(room, settings, decay=(0.48, 7.5))
+    assert adjust is not None
+
+    peak_start = b + 480 * 60
+    # 31 min before peak: beyond 30-min cap -> no pre-charge.
+    assert adjust(peak_start - 31 * 60, TargetTemps(heat=20.0, cool=None)).heat == 20.0
+    # 10 min before peak: inside cap -> pre-charge applies.
+    assert adjust(peak_start - 10 * 60, TargetTemps(heat=20.0, cool=None)).heat == 25.0
 
 
 def test_override_never_shaved() -> None:
@@ -2415,20 +2527,135 @@ async def test_rules_anchor_on_extra_tier_boundaries() -> None:
     assert adjust(now + 60.0, TargetTemps(heat=21.0, cool=24.0)).heat == 17.0
 
 
-def test_price_multipliers_follow_costs_against_the_reference() -> None:
-    from custom_components.roommind.const import tou_price_multiplier
+def test_price_multipliers_follow_cost_weighted_kwh() -> None:
+    from custom_components.roommind.const import (
+        TOU_MULTIPLIER_CAP,
+        TOU_MULTIPLIER_FLOOR,
+        tou_price_multiplier,
+    )
 
-    # Static table remains the fallback without a reference price.
+    # Static table remains the map until a cost is entered or observed.
     assert tou_price_multiplier(TOU_TIER_PEAK) == 3.0
     settings = {"tou_price_history": {TOU_TIER_ULTRA_LOW: {"rate": 0.037}}}
-    # An extra tier priced against the reference: gas at ~3x off-peak.
     settings["tou_extra_tiers"] = [{"id": "gen", "name": "Gen", "entity_id": "binary_sensor.g", "cost": 0.111}]
-    assert abs(tou_price_multiplier("gen", settings) - 3.0) < 1e-9
-    # Free solar sits on the floor, never inverted; credit too.
+    # Both costs average into the reference: 0.111 / ((0.037 + 0.111) / 2) = 1.5.
+    assert abs(tou_price_multiplier("gen", settings) - 1.5) < 1e-9
+    # Free solar sits on the floor, never at zero; credit is never inverted.
     settings["tou_extra_tiers"].append({"id": "sol", "name": "Sol", "entity_id": "sensor.s", "cost": 0.0})
     settings["tou_extra_tiers"].append({"id": "export", "name": "X", "entity_id": "sensor.x", "cost": -0.09})
     floor = tou_price_multiplier("sol", settings)
-    assert floor == tou_price_multiplier("export", settings) == 0.05
-    # An extra without a cost is neutral.
+    assert floor == tou_price_multiplier("export", settings) == TOU_MULTIPLIER_FLOOR
+    assert floor > 0.0
+    # An unpriced source inherits the average of all known positive costs.
     settings["tou_extra_tiers"].append({"id": "nocost", "name": "N", "entity_id": "sensor.n", "cost": None})
     assert tou_price_multiplier("nocost", settings) == 1.0
+    # Explicit per-block rates win over the tier's own cost and stay bounded.
+    assert tou_price_multiplier("gen", settings, rate=1000.0) == TOU_MULTIPLIER_CAP
+    assert tou_price_multiplier("gen", settings, rate=0.0) == TOU_MULTIPLIER_FLOOR
+
+
+def test_price_multiplier_missing_costs_inherit_averages() -> None:
+    from custom_components.roommind.const import tou_price_multiplier
+
+    settings = {
+        "tou_price_history": {
+            TOU_TIER_OFF: {"rate": 0.10},
+            TOU_TIER_MID: {"rate": 0.20},
+            TOU_TIER_PEAK: {"rate": 0.30},
+        }
+    }
+    # Ultra-low has no observed price: average of the other electricity tiers.
+    assert tou_price_multiplier(TOU_TIER_ULTRA_LOW, settings) == 1.0
+    # With no costs at all the configured tier map is the fallback.
+    assert {tou_price_multiplier(tier, {}) for tier in TOU_TIERS} == {3.0, 1.6, 1.0, 0.8}
+
+
+def test_price_multiplier_free_only_stays_bounded() -> None:
+    from custom_components.roommind.const import (
+        TOU_MULTIPLIER_CAP,
+        TOU_MULTIPLIER_FLOOR,
+        tou_price_multiplier,
+    )
+
+    settings = {
+        "tou_extra_tiers": [
+            {"id": "sol", "name": "Sol", "entity_id": "sensor.s", "cost": 0.0},
+            {"id": "exp", "name": "Exp", "entity_id": "sensor.e", "cost": -1.0},
+        ]
+    }
+    weights = [tou_price_multiplier(TOU_TIER_PEAK, settings), tou_price_multiplier("sol", settings)]
+    assert all(TOU_MULTIPLIER_FLOOR <= w <= TOU_MULTIPLIER_CAP for w in weights)
+    assert all(math.isfinite(w) for w in weights)
+
+
+def test_price_series_uses_per_block_rate_variation() -> None:
+    """Within one tier, two slots with different real prices get different weights.
+
+    This is the "varying cost over time for a given energy source" the objective
+    needs: tier-only weighting is flat, per-block rates are not.
+    """
+    mgr = TouManager(_make_hass({}))
+    # Same peak tier throughout, but the real price doubles mid-horizon.
+    mgr._timeline = _rate_timeline((TOU_TIER_PEAK, 60, 0.20), (TOU_TIER_PEAK, 60, 0.40))
+    settings = {
+        "tou_enabled": True,
+        "tou_price_history": {TOU_TIER_PEAK: {"rate": 0.20}, TOU_TIER_OFF: {"rate": 0.10}},
+    }
+    builder = mgr.make_price_series_builder(_room(tou_store_enabled=True), settings)
+    assert builder is not None
+    # One 60-min block lands in each priced slot, so the weights differ.
+    series = builder(time.time(), 2, 60.0)
+    assert series[0] != series[-1]
+    assert all(math.isfinite(w) and w > 0.0 for w in series)
+
+
+def test_store_runs_ignore_a_free_source_as_reference() -> None:
+    """A genuinely free (or credit) block cannot make a paid block look expensive.
+
+    The arbitrage reference is the cheapest *positive* cost, so a solar block at
+    0.0 does not turn an off-peak paid stretch into a pre-charge run.
+    """
+    mgr = TouManager(_make_hass({}))
+    # Now: free solar holding; then paid off-peak; then paid peak.
+    mgr._timeline = _rate_timeline(
+        ("solar", 30, 0.0),
+        (TOU_TIER_OFF, 60, 0.10),
+        (TOU_TIER_PEAK, 60, 0.40),
+    )
+    settings = {
+        "tou_enabled": True,
+        "tou_price_history": {TOU_TIER_OFF: {"rate": 0.10}, TOU_TIER_PEAK: {"rate": 0.40}},
+        "tou_extra_tiers": [{"id": "solar", "name": "Solar", "entity_id": "sensor.s", "cost": 0.0}],
+    }
+    # Average reference = (0.10+0.40)/2 = 0.25; peak weight = 0.40/0.25 = 1.6,
+    # off weight = 0.10/0.25 = 0.4 clamped to floor. Peak's cheapest positive
+    # other is off at 0.1 (floor) → ratio 16x → run.  The free segment is
+    # excluded from the reference pool, so off-peak is NOT a run.
+    off_seg = mgr._timeline.segments[1]
+    runs = TouManager._store_runs(mgr._timeline, 1.0, settings)
+    # Off-peak should never appear as a full run.
+    assert not any(s <= off_seg.start and off_seg.end <= e for s, e in runs), (
+        f"free source made off-peak look expensive: {runs}"
+    )
+
+
+def test_store_runs_precharge_treated_as_expensive_against_paid_offpeak() -> None:
+    """Positive peak vs positive off-peak still forms one run: a free segment
+    does not disable legitimate (expensive ÷ cheap) arbitrage detection."""
+    mgr = TouManager(_make_hass({}))
+    mgr._timeline = _rate_timeline(
+        ("solar", 30, 0.0),
+        (TOU_TIER_OFF, 60, 0.10),
+        (TOU_TIER_PEAK, 60, 0.40),
+    )
+    settings = {
+        "tou_enabled": True,
+        "tou_price_history": {TOU_TIER_OFF: {"rate": 0.10}, TOU_TIER_PEAK: {"rate": 0.40}},
+        "tou_extra_tiers": [{"id": "solar", "name": "Solar", "entity_id": "sensor.s", "cost": 0.0}],
+    }
+    # Peak ÷ off-peak ratio (0.40/0.10 = 4×) clears the gap even with solar present.
+    peak_seg = mgr._timeline.segments[2]
+    runs = TouManager._store_runs(mgr._timeline, 1.0, settings)
+    assert any(s <= peak_seg.start and peak_seg.end <= e for s, e in runs), (
+        f"peak stretch not recognized as a run with free solar present: {runs}"
+    )
