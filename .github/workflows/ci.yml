@@ -121,6 +121,10 @@ jobs:
 
   hacs:
     name: HACS validation
+    # HACS checks the repository's own metadata (issues enabled, topics). That is
+    # the published repo's job; the dev fork deliberately has neither. The
+    # integration content is covered by hassfest, which runs on every repo.
+    if: github.repository == 'snazzybean/roommind'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
