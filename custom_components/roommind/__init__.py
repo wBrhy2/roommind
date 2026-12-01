@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from collections.abc import Callable
@@ -34,6 +35,21 @@ _LOGGER = logging.getLogger(__name__)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 CARD_URL = "/roommind/roommind-card.js"
+PANEL_URL = "/roommind/roommind-panel.js"
+
+
+def _asset_version(js_path: Path) -> str:
+    """The version query for a bundled JS asset: version plus a content stamp.
+
+    The stamp makes every rebuild bust the browser module cache, even when the
+    integration version itself did not change (a redeployed build of the same
+    version otherwise keeps serving the previously cached bundle).
+    """
+    try:
+        stamp = hashlib.md5(js_path.read_bytes(), usedforsecurity=False).hexdigest()[:8]
+    except OSError:
+        return VERSION
+    return f"{VERSION}-{stamp}"
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -231,7 +247,7 @@ async def _async_register_card(hass: HomeAssistant) -> None:
     except RuntimeError:
         _LOGGER.debug("RoomMind card static path already registered")
 
-    add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
+    add_extra_js_url(hass, f"{CARD_URL}?v={_asset_version(card_js)}")
     hass.data[DOMAIN]["card_registered"] = True
 
 
@@ -249,9 +265,7 @@ async def _async_register_panel(hass: HomeAssistant) -> None:
         return
 
     try:
-        await hass.http.async_register_static_paths(
-            [StaticPathConfig("/roommind/roommind-panel.js", str(panel_js), False)]
-        )
+        await hass.http.async_register_static_paths([StaticPathConfig(PANEL_URL, str(panel_js), False)])
     except RuntimeError:
         _LOGGER.debug("RoomMind static path already registered")
 
@@ -262,12 +276,15 @@ async def _async_register_panel(hass: HomeAssistant) -> None:
             sidebar_title="RoomMind",
             sidebar_icon="mdi:home-thermometer",
             frontend_url_path="roommind",
+            # update=True: an integration reload rewrites the registered js_url,
+            # so the version stamp below reaches the browser without a full restart.
+            update=True,
             config={
                 "_panel_custom": {
                     "name": "roommind-panel",
                     "embed_iframe": False,
                     "trust_external": False,
-                    "js_url": "/roommind/roommind-panel.js",
+                    "js_url": f"{PANEL_URL}?v={_asset_version(panel_js)}",
                 }
             },
         )
