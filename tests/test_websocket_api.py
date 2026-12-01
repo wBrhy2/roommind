@@ -1263,6 +1263,18 @@ async def test_save_settings_weather_split_fields(ws_hass, store, connection):
 
 
 @pytest.mark.asyncio
+async def test_save_settings_preheat_lead_mode(ws_hass, store, connection):
+    """The pre-heat lead mode persists through the settings save command."""
+    await store.async_load()
+
+    await _save_settings(ws_hass, connection, {"id": 15, "type": "roommind/settings/save", "preheat_lead_mode": "auto"})
+
+    connection.send_result.assert_called_once()
+    result = connection.send_result.call_args[0][1]
+    assert result["settings"]["preheat_lead_mode"] == "auto"
+
+
+@pytest.mark.asyncio
 async def test_save_settings_climate_control_refreshes_at_once(ws_hass, store, connection):
     """The panel toggle stops or resumes control and updates the switch entity now (#291)."""
     await store.async_load()

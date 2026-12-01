@@ -293,6 +293,19 @@ is enabled. The dashboard's price pill reads the same tier dictionary, the
 analytics page keeps its price line and the cheap/expensive heating-hours
 breakdown, and diagnostics export the current tier timeline.
 
+## Pre-heat lead mode
+
+`Settings -> Control -> Pre-heat lead` decides who times the pre-charge.
+**Priority slider** (default) keeps today's behaviour: the slider weights
+comfort against efficiency in the optimizer's costs, and the store layer's
+computed window is not capped by it. **MPC window** hands the timing to the
+model: the comfort/efficiency weighting freezes at the default, and the slider
+becomes a hard cap on the pre-charge lead - for the store layer's window as
+well as for schedule pre-heating. A window that would need more lead than the
+cap allows starts at the cap instead, so a long expensive run can be entered
+slightly below comfort. The cap is consent; the remaining window decides the
+arrival. Vacation, overrides and every safety limit keep priority as always.
+
 ## Refresh semantics
 
 The tariff is not polled by a separate timer: every bound source entity is

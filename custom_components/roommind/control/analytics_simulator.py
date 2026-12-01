@@ -17,6 +17,7 @@ from ..const import (
     MODE_COOLING,
     MODE_HEATING,
     MODE_IDLE,
+    PREHEAT_LEAD_MODE_AUTO,
     is_override_active,
 )
 from ..utils.device_utils import get_ac_eids, get_trv_eids
@@ -363,9 +364,13 @@ def _simulate_mpc(
     )
     override_active = is_override_active(room_config)
     cw = settings.get("comfort_weight", 70)
-    w_comfort = max(1.0, cw / 10.0)
-    w_energy = max(1.0, (100 - cw) / 10.0)
-    approach_rate = min(1.0, APPROACH_RATE_MIN + (1.0 - APPROACH_RATE_MIN) * cw / DEFAULT_COMFORT_WEIGHT)
+    # Auto lead mode: the MPC-derived window owns the timing, the slider stays
+    # a lead cap only (preheat_max_blocks below) — the cost weighting freezes
+    # at the default, exactly as in the controller.
+    weight = DEFAULT_COMFORT_WEIGHT if settings.get("preheat_lead_mode") == PREHEAT_LEAD_MODE_AUTO else cw
+    w_comfort = max(1.0, weight / 10.0)
+    w_energy = max(1.0, (100 - weight) / 10.0)
+    approach_rate = min(1.0, APPROACH_RATE_MIN + (1.0 - APPROACH_RATE_MIN) * weight / DEFAULT_COMFORT_WEIGHT)
     valve_modulating = is_valve_modulating(
         room_config.get("devices", []), acs_can_heat, bool(room_config.get("temperature_sensor"))
     )

@@ -23,6 +23,15 @@ When a schedule block raises the target (for example eco 17 °C until 06:00, the
 
 This setting does **not** change your schedule targets, overrides, comfort temperature, or eco temperature. It only changes how aggressively MPC tries to reach and hold those targets.
 
+### Pre-heat lead mode
+
+`Settings -> Control -> Pre-heat lead` chooses what the Priority slider means:
+
+- `Priority slider` (default): the behaviour described above. The slider weights comfort against efficiency and, below the default, bounds how early pre-heating may start.
+- `MPC window`: the timing is the model's call. Pre-charge starts when the learned decay model and the tariff say it pays (both before schedule blocks and before expensive tariff runs), the comfort/efficiency weighting freezes at the default, and the slider keeps one job: a hard lead cap. A computed window that needs to start earlier than the cap allows starts at the cap instead - the room may then enter the run slightly below comfort, and the cap holds.
+
+The per-room `Pre-heat before schedule blocks` switch beats both modes: switched off, no lead, whatever the mode says.
+
 ## Thermostat vs Climate Device
 
 Both options are Home Assistant `climate.*` entities, but RoomMind treats them differently:

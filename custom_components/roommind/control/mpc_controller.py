@@ -37,6 +37,7 @@ from ..const import (
     MODE_COOLING,
     MODE_HEATING,
     MODE_IDLE,
+    PREHEAT_LEAD_MODE_AUTO,
     PROPORTIONAL_DEADBAND_C,
     PROPORTIONAL_DEADBAND_NEAR_TARGET_C,
     PROPORTIONAL_SETPOINT_DWELL_SECONDS,
@@ -1475,20 +1476,25 @@ class MPCController:
         self.outdoor_heating_max = s.get("outdoor_heating_max", DEFAULT_OUTDOOR_HEATING_MAX)
 
         # Comfort weight from UI slider (0-100, default 70 = comfort-biased).
-        # Maps to optimizer w_comfort / w_energy ratio.
+        # Maps to optimizer w_comfort / w_energy ratio. In the auto pre-heat lead
+        # mode the timing is the MPC-derived window's call (decided from the decay
+        # model and the tariff), the slider keeps acting on it only through
+        # preheat_max_blocks as a hard lead cap — so the comfort/efficiency
+        # weighting freezes at the default.
         cw = s.get("comfort_weight", 70)
-        self._w_comfort = max(1.0, cw / 10.0)
-        self._w_energy = max(1.0, (100 - cw) / 10.0)
+        weight = DEFAULT_COMFORT_WEIGHT if s.get("preheat_lead_mode") == PREHEAT_LEAD_MODE_AUTO else cw
+        self._w_comfort = max(1.0, weight / 10.0)
+        self._w_energy = max(1.0, (100 - weight) / 10.0)
         self._preheat_max_blocks = preheat_max_blocks(
             cw, PLAN_DT_MINUTES, enabled=room_config.get("preheat_enabled", True)
         )
-        self._approach_rate = min(1.0, APPROACH_RATE_MIN + (1.0 - APPROACH_RATE_MIN) * cw / DEFAULT_COMFORT_WEIGHT)
+        self._approach_rate = min(1.0, APPROACH_RATE_MIN + (1.0 - APPROACH_RATE_MIN) * weight / DEFAULT_COMFORT_WEIGHT)
         self._valve_modulating = is_valve_modulating(
             self._devices, check_acs_can_heat(hass, room_config), self.has_external_sensor
         )
         self._ac_boost_delta = min(
             AC_BOOST_DELTA_MAX,
-            AC_BOOST_DELTA_MIN + (AC_BOOST_DELTA_MAX - AC_BOOST_DELTA_MIN) * cw / DEFAULT_COMFORT_WEIGHT,
+            AC_BOOST_DELTA_MIN + (AC_BOOST_DELTA_MAX - AC_BOOST_DELTA_MIN) * weight / DEFAULT_COMFORT_WEIGHT,
         )
 
     async def async_evaluate(

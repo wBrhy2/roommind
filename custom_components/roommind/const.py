@@ -124,6 +124,9 @@ AC_HEATING_BOOST_TARGET = 30  # Fallback AC heating boost (used when entity max_
 AC_COOLING_BOOST_TARGET = 16  # Fallback AC cooling boost (used when entity min_temp unavailable)
 MIN_POWER_FRACTION = 0.15  # Minimum non-zero power fraction (prevents TRV dead zone)
 DEFAULT_COMFORT_WEIGHT = 70  # Default comfort_weight slider value
+PREHEAT_LEAD_MODE_MANUAL = "manual"  # Priority slider weights comfort vs efficiency AND caps the pre-heat lead
+PREHEAT_LEAD_MODE_AUTO = "auto"  # The MPC-derived window times the pre-heat; the slider caps the lead only
+DEFAULT_PREHEAT_LEAD_MODE = PREHEAT_LEAD_MODE_MANUAL
 APPROACH_RATE_MIN = 0.2  # Gentlest gap fraction closed per block, at comfort_weight=0 (full efficiency)
 AC_BOOST_DELTA_MIN = 3.0  # Tightest AC setpoint cap (°C above/below target) at comfort_weight=0
 AC_BOOST_DELTA_MAX = 50.0  # Comfort-end AC cap (°C); finite value above any real device range so the cap never binds (inf would break the linear slider interpolation)

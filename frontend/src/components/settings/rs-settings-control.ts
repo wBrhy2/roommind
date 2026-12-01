@@ -7,7 +7,7 @@ import "../shared/rs-number-field";
 import { customElement, property, state } from "lit/decorators.js";
 import type { HomeAssistant } from "../../types";
 import { localize } from "../../utils/localize";
-import { preheatLeadHours } from "../../utils/constants";
+import { preheatLeadHours, DEFAULT_COMFORT_WEIGHT } from "../../utils/constants";
 import { formatHours } from "../../utils/format";
 import "../shared/rs-segmented";
 
@@ -19,6 +19,7 @@ export class RsSettingsControl extends RsSettingsBase {
   @property({ attribute: false }) public hass!: HomeAssistant;
   @property({ type: String }) public controlMode: "mpc" | "bangbang" = "mpc";
   @property({ type: Number }) public comfortWeight = 70;
+  @property({ type: String }) public preheatLeadMode: "manual" | "auto" = "manual";
   @property({ type: Number }) public outdoorCoolingMin = 16;
   @property({ type: Number }) public outdoorHeatingMax = 22;
   @property({ type: Boolean }) public predictionEnabled = true;
@@ -59,14 +60,53 @@ export class RsSettingsControl extends RsSettingsBase {
         this.controlMode === "mpc"
           ? html`
               <div class="settings-section">
-                <span class="field-label">${localize("settings.comfort_weight", l)}</span>
+                <span class="field-label">${localize("settings.preheat_lead_mode", l)}</span>
+                <rs-segmented
+                  .label=${localize("settings.preheat_lead_mode", l)}
+                  .options=${[
+                    {
+                      value: "manual",
+                      label: localize("settings.preheat_lead_mode_manual", l),
+                      icon: "mdi:tune-variant",
+                    },
+                    {
+                      value: "auto",
+                      label: localize("settings.preheat_lead_mode_auto", l),
+                      icon: "mdi:brain",
+                    },
+                  ]}
+                  .value=${this.preheatLeadMode}
+                  @value-changed=${(e: CustomEvent<{ value: string }>) =>
+                    this._setPreheatLeadMode(e.detail.value as "manual" | "auto")}
+                ></rs-segmented>
+                <p class="hint">${localize("settings.preheat_lead_mode_hint", l)}</p>
+              </div>
+
+              <div class="settings-section">
+                <span class="field-label"
+                  >${localize(
+                    this.preheatLeadMode === "auto"
+                      ? "settings.comfort_weight_cap"
+                      : "settings.comfort_weight",
+                    l,
+                  )}</span
+                >
                 <div class="slider-row">
-                  <span class="slider-label"
-                    >${localize("settings.comfort_weight_efficiency", l)}</span
-                  >
+                  ${
+                    this.preheatLeadMode === "auto"
+                      ? nothing
+                      : html`<span class="slider-label"
+                          >${localize("settings.comfort_weight_efficiency", l)}</span
+                        >`
+                  }
                   <input
                     type="range"
-                    aria-label=${localize("settings.comfort_weight", l)}
+                    aria-label=${localize(
+                      this.preheatLeadMode === "auto"
+                        ? "settings.comfort_weight_cap"
+                        : "settings.comfort_weight",
+                      l,
+                    )}
                     min="0"
                     max="100"
                     step="5"
@@ -81,12 +121,23 @@ export class RsSettingsControl extends RsSettingsBase {
                       if (!isNaN(v) && v !== this.comfortWeight) this._fire("comfortWeight", v);
                     }}
                   />
-                  <span class="slider-label"
-                    >${localize("settings.comfort_weight_comfort", l)}</span
-                  >
+                  ${
+                    this.preheatLeadMode === "auto"
+                      ? nothing
+                      : html`<span class="slider-label"
+                          >${localize("settings.comfort_weight_comfort", l)}</span
+                        >`
+                  }
                 </div>
                 <p class="preheat-lead">${this._preheatLeadText(l)}</p>
-                <p class="hint helper-text">${localize("settings.comfort_weight_hint", l)}</p>
+                <p class="hint helper-text">
+                  ${localize(
+                    this.preheatLeadMode === "auto"
+                      ? "settings.comfort_weight_hint_auto"
+                      : "settings.comfort_weight_hint",
+                    l,
+                  )}
+                </p>
                 <a class="helper-link" href=${CONTROL_DOCS_URL} target="_blank" rel="noreferrer">
                   ${localize("common.learn_more", l)}
                 </a>
@@ -164,7 +215,14 @@ export class RsSettingsControl extends RsSettingsBase {
   }
 
   private _preheatLeadText(l: string): string {
-    const hours = preheatLeadHours(this._dragWeight ?? this.comfortWeight);
+    const cw = this._dragWeight ?? this.comfortWeight;
+    const hours = preheatLeadHours(cw);
+    if (this.preheatLeadMode === "auto") {
+      // At or above the default the slider caps nothing (mirrors
+      // preheat_max_blocks / preheat_lead_cap_hours).
+      if (cw >= DEFAULT_COMFORT_WEIGHT) return localize("settings.preheat_lead_cap_none", l);
+      return localize("settings.preheat_lead_cap", l, { time: formatHours(hours, l) });
+    }
     if (hours <= 0) return localize("settings.preheat_lead_none", l);
     return localize("settings.preheat_lead", l, {
       time: formatHours(hours, l),
@@ -174,6 +232,11 @@ export class RsSettingsControl extends RsSettingsBase {
   private _setControlMode(mode: "mpc" | "bangbang") {
     if (this.controlMode === mode) return;
     this._fire("controlMode", mode);
+  }
+
+  private _setPreheatLeadMode(mode: "manual" | "auto") {
+    if (this.preheatLeadMode === mode) return;
+    this._fire("preheatLeadMode", mode);
   }
 
   static styles = [

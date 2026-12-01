@@ -13,6 +13,7 @@ from ..const import (
     MODE_COOLING,
     MODE_HEATING,
     MODE_IDLE,
+    PREHEAT_LEAD_MODE_AUTO,
     RADIATOR_LOOKAHEAD_TAUS,
     SLOW_SYSTEM_START_PENALTY,
 )
@@ -49,6 +50,22 @@ def preheat_max_blocks(comfort_weight: float, dt_minutes: float = 5.0, *, enable
         return None
     hours = PREHEAT_MAX_LEAD_HOURS * max(0.0, comfort_weight) / DEFAULT_COMFORT_WEIGHT
     return int(hours * 60 / dt_minutes)
+
+
+def preheat_lead_cap_hours(comfort_weight: float, mode: str) -> float | None:
+    """Hours the Priority slider hard-caps the MPC-derived pre-heat window to.
+
+    Only the auto lead mode caps: manual keeps today's behaviour, where the
+    slider weights comfort against efficiency and the computed window acts on
+    its own. At or above the default weight the slider caps nothing (same
+    uncapped reading as ``preheat_max_blocks``), below it the lead shrinks
+    linearly to zero.
+    """
+    if mode != PREHEAT_LEAD_MODE_AUTO:
+        return None
+    if comfort_weight >= DEFAULT_COMFORT_WEIGHT:
+        return None
+    return PREHEAT_MAX_LEAD_HOURS * max(0.0, comfort_weight) / DEFAULT_COMFORT_WEIGHT
 
 
 def slow_start_penalty(min_run_blocks: int, dt_minutes: float = 5.0) -> float:

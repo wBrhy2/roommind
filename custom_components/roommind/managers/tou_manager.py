@@ -49,6 +49,7 @@ from homeassistant.util import dt as dt_util
 from ..const import (
     DEFAULT_COMFORT_COOL,
     DEFAULT_COMFORT_HEAT,
+    DEFAULT_COMFORT_WEIGHT,
     DEFAULT_ECO_COOL,
     DEFAULT_ECO_HEAT,
     DEFAULT_TOU_COAST_MAX_MINUTES,
@@ -59,6 +60,7 @@ from ..const import (
     DEFAULT_TOU_STORE_GAP,
     DEFAULT_TOU_SWING,
     DOMAIN,
+    PREHEAT_LEAD_MODE_MANUAL,
     TOU_ARRIVAL_EXPONENT_CAP,
     TOU_LAST_RATE_TIER_MAX_AGE_S,
     TOU_LEVEL_HOLD_S,
@@ -83,6 +85,7 @@ from ..const import (
     tou_cost_for_tier,
     tou_price_multiplier,
 )
+from ..control.mpc_optimizer import preheat_lead_cap_hours
 from ..utils.price_utils import (
     HISTORY_WINDOW_S,
     LEVEL_CHEAP,
@@ -1764,6 +1767,13 @@ class TouManager:
                 DEFAULT_TOU_COAST_MAX_MINUTES,
             ),
         )
+        # Auto pre-heat lead mode: the Priority slider becomes a hard cap on
+        # how early the computed window may start; manual caps nothing (as
+        # today, where the slider only weights the optimizer's costs).
+        lead_cap_hours = preheat_lead_cap_hours(
+            _num(settings.get("comfort_weight"), DEFAULT_COMFORT_WEIGHT),
+            str(settings.get("preheat_lead_mode") or PREHEAT_LEAD_MODE_MANUAL),
+        )
         # Named-value resolution ("set to Comfort/Eco") reads the v2 split
         # fields only: this suite never shipped on the v1 single-temp
         # aliases, so there is nothing to stay compatible with.
@@ -1827,6 +1837,8 @@ class TouManager:
                                     )
                                     if max_coast_h > 0:
                                         lead_h = min(max_coast_h, coast_cap_minutes / 60.0)
+                                        if lead_cap_hours is not None:
+                                            lead_h = min(lead_h, lead_cap_hours)
                                         charge_start = run_next[0] - lead_h * 3600.0
                                         if ts >= charge_start:
                                             exponent = min(
@@ -1889,6 +1901,8 @@ class TouManager:
                                     )
                                     if max_coast_h > 0:
                                         lead_h = min(max_coast_h, coast_cap_minutes / 60.0)
+                                        if lead_cap_hours is not None:
+                                            lead_h = min(lead_h, lead_cap_hours)
                                         charge_start = run_next[0] - lead_h * 3600.0
                                         if ts >= charge_start:
                                             exponent = min(

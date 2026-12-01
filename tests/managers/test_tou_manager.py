@@ -1331,6 +1331,49 @@ def test_store_precharge_waits_for_lead_window() -> None:
     assert adjust(inside_lead, TargetTemps(heat=20.0, cool=None)).heat == 25.0
 
 
+def test_auto_lead_cap_bounds_the_precharge_window() -> None:
+    """The MPC-window mode caps the computed pre-charge lead at the slider's
+    value; the same timestamps still charge inside the raw window in manual."""
+    mgr = TouManager(_make_hass({}))
+    b = time.time()
+    # Peak starts 8h from now and lasts 4h; the raw max-coast window is ~64 min.
+    mgr._timeline = _timeline((TOU_TIER_ULTRA_LOW, 480), (TOU_TIER_PEAK, 240))
+    room = _room(tou_store_enabled=True, comfort_heat=20.0, eco_heat=18.0, tou_swing=5.0)
+    decay = (0.48, 7.5)
+    peak_start = b + 480 * 60
+    auto = {"comfort_weight": 5.0, "preheat_lead_mode": "auto"}  # cap = 12*5/70 h ~ 51 min
+    manual = {"comfort_weight": 5.0}
+
+    adjust_auto = mgr.make_adjuster(room, auto, decay=decay)
+    adjust_manual = mgr.make_adjuster(room, manual, decay=decay)
+    assert adjust_auto is not None and adjust_manual is not None
+
+    # 55 min before the peak: inside the raw window, outside the capped one.
+    between = peak_start - 55 * 60
+    assert adjust_manual(between, TargetTemps(heat=20.0, cool=None)).heat == 25.0
+    assert adjust_auto(between, TargetTemps(heat=20.0, cool=None)).heat == 20.0
+
+    # 45 min before the peak: inside both windows, same capped pre-charge.
+    inside = peak_start - 45 * 60
+    assert adjust_auto(inside, TargetTemps(heat=20.0, cool=None)).heat == 25.0
+    assert adjust_manual(inside, TargetTemps(heat=20.0, cool=None)).heat == 25.0
+
+
+def test_auto_lead_cap_at_default_weight_stays_uncapped() -> None:
+    """At or above the default the auto cap binds nothing - the window is the
+    model's, exactly as in manual."""
+    mgr = TouManager(_make_hass({}))
+    b = time.time()
+    mgr._timeline = _timeline((TOU_TIER_ULTRA_LOW, 480), (TOU_TIER_PEAK, 240))
+    room = _room(tou_store_enabled=True, comfort_heat=20.0, eco_heat=18.0, tou_swing=5.0)
+    adjust = mgr.make_adjuster(room, {"comfort_weight": 70.0, "preheat_lead_mode": "auto"}, decay=(0.48, 7.5))
+    assert adjust is not None
+    peak_start = b + 480 * 60
+    max_coast_s = (math.log((25.0 - 7.5) / (18.0 - 7.5)) / 0.48) * 3600.0
+    inside = peak_start - max_coast_s + 60.0
+    assert adjust(inside, TargetTemps(heat=20.0, cool=None)).heat == 25.0
+
+
 def test_store_precharge_infeasible_does_not_hold_all_day() -> None:
     """Infeasible full-run pre-charge is bounded to the lead window, not held."""
     mgr = TouManager(_make_hass({}))
