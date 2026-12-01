@@ -1,6 +1,6 @@
 import { LitElement, html, css, nothing, svg } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import type { HomeAssistant, HassArea, RoomConfig, RoomLiveData } from "../../types";
+import { CLIMATE_PARKED_MODES, type HomeAssistant, type HassArea, type RoomConfig, type RoomLiveData } from "../../types";
 import {
   hintText,
   isRoomControlled,
@@ -12,7 +12,7 @@ import {
   type RoomHint,
   priceShiftInfo,
 } from "../../utils/room-state";
-import { localize } from "../../utils/localize";
+import { localize, type TranslationKey } from "../../utils/localize";
 import { formatTempLocale, tempUnit, toDisplayDelta } from "../../utils/temperature";
 import { formatMinutes, formatNumber, formatPercent } from "../../utils/format";
 import { buildSparkline, type RecentTemp, type SparklinePaths } from "../../utils/sparkline";
@@ -716,8 +716,19 @@ export class RsRoomHero extends LitElement {
           ? (live.target_temp ?? cool)
           : (live.target_temp ?? heat);
       const devicesOff = live.heat_target === null && live.cool_target === null;
+      // A parked room says what it is parked as, not just "Off"
+      const parked =
+        live.tou_hold ??
+        live.parked_mode ??
+        (CLIMATE_PARKED_MODES.includes(mode) ? mode : null);
       value =
-        single != null ? `${fmt(single)} ${unit}` : devicesOff ? localize("detail.off", l) : "--";
+        single != null
+          ? `${fmt(single)} ${unit}`
+          : devicesOff
+            ? parked
+              ? localize(`mode.${parked}` as TranslationKey, l)
+              : localize("detail.off", l)
+            : "--";
     }
     // Climate control off: RoomMind sends nothing, so the target is not in force
     const inactive = !this.climateControlActive;

@@ -669,6 +669,34 @@ export class RsRoomDetail extends LitElement {
           : "mode.cool_only_desc_plain",
         fits: modeFits("cool_only", this._devices, ability),
       },
+      {
+        value: "fan_only",
+        key: "mode.fan_only",
+        icon: "mdi:fan",
+        desc: "mode.fan_only_desc",
+        fits: modeFits("fan_only", this._devices, ability),
+      },
+      {
+        value: "dry",
+        key: "mode.dry",
+        icon: "mdi:water-percent",
+        desc: "mode.dry_desc",
+        fits: modeFits("dry", this._devices, ability),
+      },
+      {
+        value: "device_auto",
+        key: "mode.device_auto",
+        icon: "mdi:auto-mode",
+        desc: "mode.device_auto_desc",
+        fits: modeFits("device_auto", this._devices, ability),
+      },
+      {
+        value: "off",
+        key: "mode.off",
+        icon: "mdi:power",
+        desc: "mode.off_desc",
+        fits: true,
+      },
     ];
     const current = modes.find((m) => m.value === this._climateMode) ?? modes[0];
     // A stored mode the devices cannot do stays selected and says so; it is not rewritten

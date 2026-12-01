@@ -334,8 +334,9 @@ def _hhmm_ok(text: str) -> bool:
 
 # Shared tariff rule definition fields (settings["tou_rules"] entries, and the
 # optional `definition` a card row carries while the rule is being created or
-# edited). heat/cool hold a °C target for set/arrive and a Δ for raise/lower;
-# a blank side skips that mode. See TouManager.row_records for compilation.
+# edited). heat/cool hold a °C target for set/arrive and a Δ for raise/lower,
+# or a climate mode name for change_mode; a blank side skips that mode. See
+# TouManager.row_records for compilation.
 _TOU_RULE_DEF_FIELDS = {
     vol.Required("name"): str,
     # Tier relaxed to str: the static schema cannot know the extra-tier
@@ -343,8 +344,8 @@ _TOU_RULE_DEF_FIELDS = {
     vol.Optional("tier", default="any"): str,
     vol.Optional("edge", default="start"): vol.In(TOU_EDGES),
     vol.Required("action"): vol.In(TOU_ROW_ACTIONS),
-    vol.Optional("heat"): vol.Any(None, "comfort", "eco", vol.Coerce(float)),
-    vol.Optional("cool"): vol.Any(None, "comfort", "eco", vol.Coerce(float)),
+    vol.Optional("heat"): vol.Any(None, "comfort", "eco", *CLIMATE_MODES, vol.Coerce(float)),
+    vol.Optional("cool"): vol.Any(None, "comfort", "eco", *CLIMATE_MODES, vol.Coerce(float)),
     vol.Optional("until", default="tier_window"): vol.In(TOU_ROW_UNTILS),
     vol.Optional("minutes", default=0): vol.Coerce(int),
     vol.Optional("clock", default=""): str,
@@ -413,12 +414,19 @@ def _tou_rule_def_error(defn: dict, allowed_tiers: tuple[str, ...] = ()) -> str 
         return "Tariff rules need a heating or a cooling value"
     named = [v for v in sides if isinstance(v, str)]
     numbers = [v for v in sides if not isinstance(v, str)]
+    if action == "change_mode":
+        # The sides of a change-mode row are climate mode names, never
+        # temperatures or named presets.
+        if any(v not in CLIMATE_MODES for v in named) or numbers:
+            return "'change_mode' needs a climate mode per side"
+    elif any(v not in ("comfort", "eco") for v in named):
+        return "Unknown value in a rule side"
     if action in ("set", "arrive"):
         # Named values (Comfort/Eco) aim at the room's own targets: no
         # numeric range to check, only the plain temperatures.
         if not all(TOU_SCHEDULE_TEMP_MIN <= float(v) <= TOU_SCHEDULE_TEMP_MAX for v in numbers):
             return f"'{action}' needs temperatures {TOU_SCHEDULE_TEMP_MIN:g}-{TOU_SCHEDULE_TEMP_MAX:g} °C"
-    elif named:
+    elif action != "change_mode" and named:
         # raise/lower are deltas; a named value cannot express one.
         return f"'{action}' needs numeric deltas, not a named temperature"
     if action in ("raise", "lower") and not all(
@@ -1613,6 +1621,12 @@ async def websocket_save_settings(
                 # resolve against each room's configured values at apply
                 # time, exactly like the card-authored rule sides do.
                 pass
+            elif mode == "to_mode":
+                # A change-mode record parks its side in a climate mode for
+                # the window (the same values a card row side carries).
+                if value.get("to") not in CLIMATE_MODES:
+                    connection.send_error(msg["id"], "invalid_tou_schedule", "'to_mode' needs a known climate mode")
+                    return
             else:
                 delta = value.get("delta")
                 if (

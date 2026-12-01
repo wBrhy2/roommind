@@ -16,7 +16,34 @@ PLATFORMS = [Platform.SENSOR, Platform.SWITCH, Platform.BINARY_SENSOR, Platform.
 CLIMATE_MODE_AUTO = "auto"
 CLIMATE_MODE_HEAT_ONLY = "heat_only"
 CLIMATE_MODE_COOL_ONLY = "cool_only"
-CLIMATE_MODES = [CLIMATE_MODE_AUTO, CLIMATE_MODE_HEAT_ONLY, CLIMATE_MODE_COOL_ONLY]
+# Parked modes: RoomMind stops its temperature control and holds the room's
+# devices in the matching HVAC mode instead. ``device_auto`` is the device's
+# own automatic mode (HA's ``auto``, distinct from ``heat_cool``); ``off``
+# switches the devices off (the ``climate_control_enabled`` switch keeps its
+# separate "stop controlling, keep the mode" meaning).
+CLIMATE_MODE_FAN_ONLY = "fan_only"
+CLIMATE_MODE_DRY = "dry"
+CLIMATE_MODE_DEVICE_AUTO = "device_auto"
+CLIMATE_MODE_OFF = "off"
+CLIMATE_MODES = [
+    CLIMATE_MODE_AUTO,
+    CLIMATE_MODE_HEAT_ONLY,
+    CLIMATE_MODE_COOL_ONLY,
+    CLIMATE_MODE_FAN_ONLY,
+    CLIMATE_MODE_DRY,
+    CLIMATE_MODE_DEVICE_AUTO,
+    CLIMATE_MODE_OFF,
+]
+# Modes with normal temperature control versus the parked (pass-through) ones.
+CLIMATE_CONTROL_MODES = [CLIMATE_MODE_AUTO, CLIMATE_MODE_HEAT_ONLY, CLIMATE_MODE_COOL_ONLY]
+CLIMATE_PARK_MODES = [CLIMATE_MODE_FAN_ONLY, CLIMATE_MODE_DRY, CLIMATE_MODE_DEVICE_AUTO, CLIMATE_MODE_OFF]
+# Parked room mode -> HVAC mode sent to the room's climate devices.
+CLIMATE_PARK_HVAC = {
+    CLIMATE_MODE_FAN_ONLY: "fan_only",
+    CLIMATE_MODE_DRY: "dry",
+    CLIMATE_MODE_DEVICE_AUTO: "auto",
+    CLIMATE_MODE_OFF: "off",
+}
 
 # Override types
 OVERRIDE_BOOST = "boost"
@@ -34,6 +61,17 @@ SCHEDULE_UNREADABLE_HOLD_HOURS = 4
 MODE_IDLE = "idle"
 MODE_HEATING = "heating"
 MODE_COOLING = "cooling"
+# Live modes while the room sits in a parked climate mode (no heating or
+# cooling control, the devices hold their HVAC mode instead)
+MODE_FAN = "fan"
+MODE_DRY = "dry"
+MODE_DEVICE_AUTO = "device_auto"
+# Parked climate mode -> live room mode
+CLIMATE_PARK_MODE_TO_LIVE = {
+    CLIMATE_MODE_FAN_ONLY: MODE_FAN,
+    CLIMATE_MODE_DRY: MODE_DRY,
+    CLIMATE_MODE_DEVICE_AUTO: MODE_DEVICE_AUTO,
+}
 
 # Global control strategy (settings["control_mode"]). Missing value = MPC, which
 # is what every install ran before the setting was read by the controller.
@@ -377,8 +415,10 @@ TOU_EDGES = ["start", "end"]
 TOU_PHASES = ["before", "after"]
 TOU_UNTILS = ["minutes", "window", "next_change", "clock", "next_tier_change"]
 # "comfort"/"eco" name the room's own configured targets — plain values any
-# record may aim at (resolved at apply time per side).
-TOU_VALUE_MODES = ["set", "shift", "arrive", "comfort", "eco"]
+# record may aim at (resolved at apply time per side). "to_mode" carries a
+# climate_mode string: the record suppresses its side when that mode parks
+# the room's heating/cooling, keeps it when the mode still runs the side.
+TOU_VALUE_MODES = ["set", "shift", "arrive", "comfort", "eco", "to_mode"]
 TOU_SHIFT_DIRECTIONS = ["raise", "lower"]
 TOU_SCHEDULE_MINUTES_MIN = 5
 TOU_SCHEDULE_MINUTES_MAX = 720
@@ -388,11 +428,18 @@ TOU_SCHEDULE_TEMP_MIN = 5.0
 TOU_SCHEDULE_TEMP_MAX = 40.0
 
 # Room tariff-rule rows (device card): one row anchors an action to a tier
-# boundary; "arrive" is the decay-derived action, and a blank side skips that
-# mode. End modes for card rows: the anchored period, a fixed duration, or a
-# wall clock.
-TOU_ROW_ACTIONS = ["set", "raise", "lower", "arrive"]
+# boundary; "arrive" is the decay-derived action, "change_mode" parks the
+# room's sides in a climate mode of the row's choice, and a blank side skips
+# that mode. End modes for card rows: the anchored period, a fixed duration,
+# or a wall clock.
+TOU_ROW_ACTIONS = ["set", "raise", "lower", "arrive", "change_mode"]
 TOU_ROW_UNTILS = ["tier_window", "minutes", "clock"]
+# Parked climate modes a change-mode rule may aim a side at (the sides of such
+# a row carry a mode name instead of a temperature).
+TOU_PARK_TARGETS = ["fan_only", "dry", "device_auto", "off"]
+# When both stopped sides chose different parked modes, the one keeping most
+# airflow wins.
+TOU_PARK_PRIORITY = TOU_PARK_TARGETS
 
 # Canonical weekday names for manual tariff windows (date.weekday() order).
 TOU_WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]

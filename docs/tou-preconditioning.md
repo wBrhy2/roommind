@@ -146,13 +146,15 @@ a tier boundary, and reads as a sentence:
   inside.
 - **Action** — `Override target temperature to`, `Increase target
   temperature temporarily by`, `Decrease target temperature temporarily by`,
-  or `Reach target temperature by time` (see below).
+  `Reach target temperature by time` (see below), or `Change mode to`: the
+  row steers the room's climate mode instead of a temperature (see
+  *Change mode*).
 - **Heating / Cooling** — one value per mode, each optional. Each side
   steers a fixed temperature or names the room's own **Comfort** or **Eco**
   target — a named side follows the schedule section when you retune it, so
   rules say "back to comfort" instead of freezing a number. A blank side
   means the row is skipped in that mode (plain tier shaping still applies
-  there).
+  there). For `Change mode to` the two sides are mode pickers instead.
 - **End** — until the next period change, for a fixed number of minutes, or
   until a wall-clock time.
 
@@ -229,6 +231,34 @@ If the room decays faster than the model predicted, small top-ups are
 allowed rather than arriving cold: the temperature at arrival is the
 promise, zero energy in between is the best effort. While the thermal model
 is still immature the row degrades gracefully to holding the flat target.
+
+### Change mode
+
+The fifth action parks the room's climate for the rule window instead of
+moving a target. The two side fields become mode pickers — the same modes
+the room's own control boxes offer:
+
+- **Fan only** — no heating, no cooling; the ACs keep circulating air on
+  their idle fan speed. Thermostats have no fan and stop.
+- **Dry** and **Device auto** — the ACs run that HVAC mode themselves;
+  RoomMind sends no temperature commands while the window holds.
+- **Off** — the room's devices are switched off for the window.
+- **Heat only / Cool only / Auto** — the running sides are masked, not
+  stopped: a row can switch a mixed room to cooling-only through an
+  expensive stretch, for example.
+
+A side left on `Unchanged` keeps running normally, so a winter row can stop
+just the heating side while cooling is untouched. The room is *parked*
+(fan/dry/auto/off) only when the window has actually stopped every running
+side — while one side still has a target, the devices keep serving it.
+
+Priority is the same rule as everywhere else in Time-of-Use: a manual
+override or a mold-prevention boost outranks the hold, and **a mode you
+pick by hand ends the hold for the rest of that window** — the rule returns
+at its next boundary. The room card and the climate entity show the hold
+(*Price rule: Fan only*), and the activity log records its start and end.
+The devices obey their own `When idle` fan speed; units that lack the mode
+fall back to off rather than being left stuck.
 
 ### Advanced records through the API
 

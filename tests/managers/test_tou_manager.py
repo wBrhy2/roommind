@@ -2702,3 +2702,136 @@ def test_store_runs_precharge_treated_as_expensive_against_paid_offpeak() -> Non
     assert any(s <= peak_seg.start and peak_seg.end <= e for s, e in runs), (
         f"peak stretch not recognized as a run with free solar present: {runs}"
     )
+
+
+# ---------------------------------------------------------------------------
+# Change-mode rows (park the sides instead of steering temperatures)
+# ---------------------------------------------------------------------------
+
+
+def _peak_now_timeline(hours: float = 4.0) -> TouTimeline:
+    """Peak is the in-progress tier: its start anchor fires at the horizon edge."""
+    now = time.time()
+    return TouTimeline(
+        [
+            TouSegment(start=now, end=now + hours * 3600.0, tier=TOU_TIER_PEAK),
+            TouSegment(start=now + hours * 3600.0, end=now + 16 * 3600.0, tier=TOU_TIER_OFF),
+        ],
+        current_tier=TOU_TIER_PEAK,
+        current_rate=None,
+    )
+
+
+def test_row_change_mode_fans_out_to_mode_records() -> None:
+    """A change-mode row compiles one to_mode record per set side; blanks skip."""
+    room, settings = _room_schedule(
+        {"tier": "peak", "edge": "start", "action": "change_mode", "heat": "fan_only", "cool": None}
+    )
+    (rec,) = TouManager.row_records(room, TouManager.rule_library(settings))
+    assert rec["side"] == "heat"
+    assert rec["value"] == {"mode": "to_mode", "to": "fan_only"}
+    assert rec["until"] == "window"  # tier_window maps to the engine's window end
+
+
+def test_row_change_mode_stops_parked_sides_keeps_running_ones() -> None:
+    """Inside the window the parked sides resolve to no target; after it the
+    schedule stands again. A side left blank keeps running."""
+    mgr = TouManager(_make_hass({}))
+    mgr._timeline = _peak_now_timeline()
+    room, settings = _room_schedule(
+        {"tier": "peak", "edge": "start", "action": "change_mode", "heat": "fan_only", "until": "tier_window"}
+    )
+    adjust = mgr.make_adjuster({**room, "tou_schedule_enabled": True}, settings)
+    assert adjust is not None
+    now = time.time()
+    shaped = adjust(now + 60.0, TargetTemps(heat=21.0, cool=24.0))
+    assert shaped.heat is None  # the heated side parks
+    assert shaped.cool == 24.0  # the blank side keeps cooling
+    later = adjust(now + 5 * 3600.0, TargetTemps(heat=21.0, cool=24.0))
+    assert later.heat == 21.0 and later.cool == 24.0  # window over
+
+
+def test_row_change_mode_heat_only_side_suppresses_cool() -> None:
+    """A control-mode side stays on its own side only: heat_only stops cooling."""
+    mgr = TouManager(_make_hass({}))
+    mgr._timeline = _peak_now_timeline()
+    room, settings = _room_schedule(
+        {"tier": "peak", "edge": "start", "action": "change_mode", "heat": None, "cool": "heat_only"}
+    )
+    adjust = mgr.make_adjuster({**room, "tou_schedule_enabled": True}, settings)
+    assert adjust is not None
+    now = time.time()
+    shaped = adjust(now + 60.0, TargetTemps(heat=21.0, cool=24.0))
+    assert shaped.heat == 21.0  # heat_only keeps the heat side...
+    assert shaped.cool is None  # ...and stops the cool side
+
+
+def test_row_change_mode_park_reported_and_priority() -> None:
+    """park() names the hold the coordinator parks in; airflow wins per side."""
+    mgr = TouManager(_make_hass({}))
+    mgr._timeline = _peak_now_timeline()
+    room, settings = _room_schedule(
+        {"tier": "peak", "edge": "start", "action": "change_mode", "heat": "fan_only", "cool": "off"}
+    )
+    adjust = mgr.make_adjuster({**room, "tou_schedule_enabled": True}, settings)
+    assert adjust is not None
+    now = time.time()
+    hold = adjust.park(now + 60.0)
+    assert hold is not None
+    mode, rid, end = hold
+    assert mode == "fan_only"  # the side keeping airflow wins over off
+    assert rid == "rl0"  # the rule key both side-records share
+    assert abs(end - (now + 4 * 3600.0)) < 5.0
+    assert adjust.park(now - 60.0) is None
+    assert adjust.park(now + 5 * 3600.0) is None
+
+
+def test_row_change_mode_park_off_when_both_sides_off() -> None:
+    """Both sides chose off: the hold is the plain switch-off."""
+    mgr = TouManager(_make_hass({}))
+    mgr._timeline = _peak_now_timeline()
+    room, settings = _room_schedule(
+        {"tier": "peak", "edge": "start", "action": "change_mode", "heat": "off", "cool": "off"}
+    )
+    adjust = mgr.make_adjuster({**room, "tou_schedule_enabled": True}, settings)
+    assert adjust is not None
+    assert adjust.park(time.time() + 60.0)[0] == "off"
+
+
+def test_row_change_mode_park_never_while_override_active() -> None:
+    """A manual override outranks the mode hold exactly like the temperature chain."""
+    mgr = TouManager(_make_hass({}))
+    mgr._timeline = _peak_now_timeline()
+    room, settings = _room_schedule(
+        {"tier": "peak", "edge": "start", "action": "change_mode", "heat": "fan_only", "cool": "fan_only"}
+    )
+    held = {**room, "tou_schedule_enabled": True, "override_heat": 22.0, "override_cool": None, "override_until": None}
+    adjust = mgr.make_adjuster(held, settings)
+    assert adjust is not None
+    assert adjust.park(time.time() + 60.0) is None
+
+
+def test_row_change_mode_cancelled_window_stays_out() -> None:
+    """A hand-cancelled rule stops parking AND stops suppressing its sides."""
+    mgr = TouManager(_make_hass({}))
+    mgr._timeline = _peak_now_timeline()
+    room, settings = _room_schedule(
+        {"tier": "peak", "edge": "start", "action": "change_mode", "heat": "fan_only", "cool": "fan_only"}
+    )
+    now = time.time()
+    end = now + 4 * 3600.0
+    cancelled = {**room, "tou_schedule_enabled": True, "tou_mode_cancels": {"rl0": end}}
+    adjust = mgr.make_adjuster(cancelled, settings)
+    assert adjust is not None
+    assert adjust.park(now + 60.0) is None
+    assert adjust(now + 60.0, TargetTemps(heat=21.0, cool=24.0)) == TargetTemps(heat=21.0, cool=24.0)
+
+
+def test_row_change_mode_no_park_without_to_mode_records() -> None:
+    """Rooms with plain rules expose park() but never hold."""
+    mgr = TouManager(_make_hass({}))
+    mgr._timeline = _peak_now_timeline()
+    room, settings = _room_schedule({"tier": "peak", "edge": "start", "action": "set", "heat": 18.0})
+    adjust = mgr.make_adjuster({**room, "tou_schedule_enabled": True}, settings)
+    assert adjust is not None
+    assert adjust.park(time.time() + 60.0) is None

@@ -31,15 +31,24 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CLIMATE_CONTROL_MODES,
     CLIMATE_MODE_AUTO,
     CLIMATE_MODE_COOL_ONLY,
+    CLIMATE_MODE_DEVICE_AUTO,
+    CLIMATE_MODE_DRY,
+    CLIMATE_MODE_FAN_ONLY,
     CLIMATE_MODE_HEAT_ONLY,
+    CLIMATE_MODE_OFF,
+    CLIMATE_PARK_HVAC,
     DEFAULT_COMFORT_COOL,
     DEFAULT_COMFORT_HEAT,
     DOMAIN,
     MAX_TARGET_TEMP,
     MIN_TARGET_TEMP,
     MODE_COOLING,
+    MODE_DEVICE_AUTO,
+    MODE_DRY,
+    MODE_FAN,
     MODE_HEATING,
     OVERRIDE_BOOST,
     OVERRIDE_CUSTOM,
@@ -64,8 +73,27 @@ _CLIMATE_MODE_TO_HVAC = {
     CLIMATE_MODE_AUTO: HVACMode.HEAT_COOL,
     CLIMATE_MODE_HEAT_ONLY: HVACMode.HEAT,
     CLIMATE_MODE_COOL_ONLY: HVACMode.COOL,
+    CLIMATE_MODE_FAN_ONLY: HVACMode.FAN_ONLY,
+    CLIMATE_MODE_DRY: HVACMode.DRY,
+    CLIMATE_MODE_DEVICE_AUTO: HVACMode.AUTO,
+    CLIMATE_MODE_OFF: HVACMode.OFF,
 }
 _HVAC_TO_CLIMATE_MODE = {hvac: mode for mode, hvac in _CLIMATE_MODE_TO_HVAC.items()}
+
+
+def _room_supports_hvac_mode(hass: HomeAssistant, devices: list[dict], mode: str) -> bool:
+    """True when one of the room's ACs can run the HVAC mode; a device that
+    reports no hvac_modes counts as able, like the dashboard's ability check."""
+    for eid in get_ac_eids(devices):
+        state = hass.states.get(eid)
+        if state is None:
+            continue
+        supported = state.attributes.get("hvac_modes") or []
+        if not supported or mode in supported:
+            return True
+    return False
+
+
 # A held temperature from the slider, a display or a voice assistant
 PRESET_MANUAL = "manual"
 _OVERRIDE_TO_PRESET: dict[str, str] = {
@@ -436,21 +464,40 @@ class RoomMindRoomClimate(CoordinatorEntity, ClimateEntity):
         can_cool = bool(get_ac_eids(devices))
         can_heat = bool(get_trv_eids(devices)) or (can_cool and check_acs_can_heat(self.coordinator.hass, room))
         current = _CLIMATE_MODE_TO_HVAC.get(self._climate_mode(), HVACMode.HEAT_COOL)
+        hold = self._tou_hold()
         modes = [HVACMode.OFF]
         for hvac, available in (
             (HVACMode.HEAT, can_heat),
             (HVACMode.COOL, can_cool),
             (HVACMode.HEAT_COOL, can_heat and can_cool),
+            (HVACMode.FAN_ONLY, _room_supports_hvac_mode(self.coordinator.hass, devices, "fan_only")),
+            (HVACMode.DRY, _room_supports_hvac_mode(self.coordinator.hass, devices, "dry")),
+            (HVACMode.AUTO, _room_supports_hvac_mode(self.coordinator.hass, devices, "auto")),
         ):
-            if available or hvac == current:
+            if available or hvac == current or hvac == hold:
                 modes.append(hvac)
         return modes
+
+    def _tou_hold(self) -> HVACMode | None:
+        """The HVAC mode a change-mode tariff rule holds the room in now.
+
+        The coordinator reports the parked climate mode name on the room's
+        live state while a change-mode rule's window is active.
+        """
+        hold = self._live().get("tou_hold")
+        if not isinstance(hold, str) or hold not in CLIMATE_PARK_HVAC:
+            return None
+        return _CLIMATE_MODE_TO_HVAC.get(hold)
 
     @property
     def hvac_mode(self) -> HVACMode:
         room = self._room()
         if room.get("is_outdoor", False) or not room.get("climate_control_enabled", True):
             return HVACMode.OFF
+        hold = self._tou_hold()
+        if hold is not None:
+            # A price rule holds the room in the parked mode until its window ends
+            return hold
         return _CLIMATE_MODE_TO_HVAC.get(self._climate_mode(), HVACMode.HEAT_COOL)
 
     @property
@@ -469,6 +516,12 @@ class RoomMindRoomClimate(CoordinatorEntity, ClimateEntity):
             return HVACAction.HEATING
         if mode == MODE_COOLING:
             return HVACAction.COOLING
+        if mode == MODE_FAN:
+            return HVACAction.FAN
+        if mode == MODE_DRY:
+            return HVACAction.DRYING
+        if mode == MODE_DEVICE_AUTO:
+            return HVACAction.AUTO
         return HVACAction.IDLE
 
     @property
@@ -481,9 +534,21 @@ class RoomMindRoomClimate(CoordinatorEntity, ClimateEntity):
         val = self._live().get("current_humidity")
         return float(val) if isinstance(val, (int, float)) else None
 
+    def _parked(self) -> HVACMode | None:
+        """The pass-through mode the room is held in: a price rule first, then its climate_mode."""
+        hold = self._tou_hold()
+        if hold is not None:
+            return hold
+        if self._climate_mode() in CLIMATE_PARK_HVAC:
+            return _CLIMATE_MODE_TO_HVAC.get(self._climate_mode())
+        return None
+
     def _band(self) -> tuple[float | None, float | None]:
         """The band the room is held at, without mold prevention and price shift (not the user's band)."""
         room = self._room()
+        if self._parked() is not None:
+            # No heating or cooling demand is in force while the room is parked
+            return None, None
         if self._override_in_force():
             heat, cool = room.get("override_heat"), room.get("override_cool")
         else:
@@ -545,15 +610,17 @@ class RoomMindRoomClimate(CoordinatorEntity, ClimateEntity):
 
     async def _async_set_override(self, heat: float | None, cool: float | None, override_type: str) -> None:
         heat, cool = mask_override_band(heat, cool, self._climate_mode())
-        await self._store().async_update_room(
-            self._area_id,
-            {
-                "override_heat": heat,
-                "override_cool": cool,
-                "override_until": override_hold_until(self.coordinator.hass, self._room()),
-                "override_type": override_type,
-            },
-        )
+        changes: dict[str, Any] = {
+            "override_heat": heat,
+            "override_cool": cool,
+            "override_until": override_hold_until(self.coordinator.hass, self._room()),
+            "override_type": override_type,
+        }
+        if self._climate_mode() in CLIMATE_PARK_HVAC:
+            # A hand-set temperature resumes control from a parked mode
+            return_mode = self._room().get("climate_mode_return")
+            changes["climate_mode"] = return_mode if return_mode in CLIMATE_CONTROL_MODES else CLIMATE_MODE_AUTO
+        await self._store().async_update_room(self._area_id, changes)
         self.coordinator.clear_override_seed(self._area_id)
         self.async_write_ha_state()
         await self.coordinator.async_request_refresh()
@@ -624,10 +691,17 @@ class RoomMindRoomClimate(CoordinatorEntity, ClimateEntity):
         await self.coordinator.async_request_refresh()
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
-        """Off switches the room's devices off and stops control; heat/cool/heat_cool pick the climate mode."""
+        """Off switches the room's devices off and stops control; heat/cool/heat_cool pick the climate mode.
+
+        Fan only, dry and auto park the room in the pass-through mode: the ACs
+        circulate air or run themselves, the TRVs stop. The deliberate stop
+        outlives a held temperature, so a parked pick clears any override.
+        """
         if self._room().get("is_outdoor", False):
             return
         if hvac_mode == HVACMode.OFF:
+            # Off is the control switch, not a stored mode: the room's own
+            # Off climate_mode comes from the pickers (rooms/save).
             await self.coordinator.async_turn_room_off(self._area_id)
             self.async_write_ha_state()
             return
@@ -636,7 +710,12 @@ class RoomMindRoomClimate(CoordinatorEntity, ClimateEntity):
         if climate_mode is not None:
             changes["climate_mode"] = climate_mode
             room = self._room()
-            if climate_mode != self._climate_mode() and is_override_active(room):
+            if climate_mode in CLIMATE_PARK_HVAC:
+                changes.update(
+                    {"override_heat": None, "override_cool": None, "override_until": None, "override_type": None}
+                )
+                self.coordinator.clear_override_seed(self._area_id)
+            elif climate_mode != self._climate_mode() and is_override_active(room):
                 # A held band keeps fitting the mode: heat_only drops the cool side, auto needs both again
                 heat, cool = room.get("override_heat"), room.get("override_cool")
                 if climate_mode == CLIMATE_MODE_AUTO:
@@ -647,6 +726,19 @@ class RoomMindRoomClimate(CoordinatorEntity, ClimateEntity):
         await self.coordinator.async_request_refresh()
 
     async def async_turn_on(self) -> None:
+        if self._climate_mode() == CLIMATE_MODE_OFF:
+            # Back from Off: resume the mode held before it, not the default
+            return_mode = self._room().get("climate_mode_return")
+            await self._store().async_update_room(
+                self._area_id,
+                {
+                    "climate_control_enabled": True,
+                    "climate_mode": (return_mode if return_mode in CLIMATE_CONTROL_MODES else CLIMATE_MODE_AUTO),
+                },
+            )
+            self.async_write_ha_state()
+            await self.coordinator.async_request_refresh()
+            return
         await self.async_set_hvac_mode(_CLIMATE_MODE_TO_HVAC.get(self._climate_mode(), HVACMode.HEAT_COOL))
 
     async def async_turn_off(self) -> None:

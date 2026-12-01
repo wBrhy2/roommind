@@ -27,6 +27,9 @@ DEFAULT_IDLE_FAN_MODE = "low"
 IDLE_ACTION_SETBACK = "setback"
 IDLE_ACTION_LOW = "low"
 DEFAULT_IDLE_SETBACK_OFFSET = 2.0
+# idle_action / park_mode values that hold the device in an HVAC mode instead
+# of switching it off (the room-level parked climate modes reuse these names)
+IDLE_PASS_THROUGH = ("fan_only", "dry", "auto")
 
 # What the second valve entity of a TRV with direct valve control means (#482): a closing
 # degree (SONOFF TRVZB, closed position = 100 - value) or the opening while the TRV does

@@ -22,8 +22,13 @@ from .const import (
     AC_HEATING_BOOST_TARGET,
     ACTIVITY_LOG_FILENAME,
     ACTIVITY_LOG_PLAN_BLOCKS,
+    CLIMATE_MODE_AUTO,
     CLIMATE_MODE_COOL_ONLY,
     CLIMATE_MODE_HEAT_ONLY,
+    CLIMATE_MODE_OFF,
+    CLIMATE_PARK_HVAC,
+    CLIMATE_PARK_MODE_TO_LIVE,
+    CLIMATE_PARK_MODES,
     COMPRESSOR_STATE_SETTLE_SECONDS,
     DEFAULT_ACTIVITY_LOG_ENABLED,
     DEFAULT_CO2_THRESHOLD,
@@ -44,6 +49,7 @@ from .const import (
     MIN_POWER_FRACTION,
     MIN_TARGET_TEMP,
     MODE_COOLING,
+    MODE_FAN,
     MODE_HEATING,
     MODE_IDLE,
     OUTDOOR_UNAVAILABLE_NOTIFICATION_ID,
@@ -353,6 +359,9 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         self._override_seeded_at: dict[str, float] = {}
         # Rooms whose devices the next cycle switches off (room climate entity set to off)
         self._rooms_to_switch_off: set[str] = set()
+        # Per-room change-mode rule bookkeeping: the rule window currently
+        # parked, so a hand-picked mode can cancel it until that window ends.
+        self._tou_mode_holds: dict[str, dict[str, Any]] = {}
         # Rooms deleted in the panel: devices and last targets, switched off by the next cycle
         self._deleted_rooms_to_switch_off: dict[str, tuple[list[dict], TargetTemps]] = {}
         # Rooms off through their climate entity: their valves go back without the room target (#413)
@@ -955,6 +964,9 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 "occupancy_vacant": False,
                 "manual_hold": False,
                 "force_off": False,
+                "parked_mode": None,
+                "tou_hold": None,
+                "tou_hold_rule": None,
                 "mold_risk_level": "ok",
                 "mold_surface_rh": None,
                 "mold_surface_temp": None,
@@ -1072,6 +1084,58 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                     cool=targets.cool,
                 )
         targets = TargetTemps(*cap_cool_only_heat(targets.heat, targets.cool, room.get("climate_mode", "auto")))
+        # A parked climate mode stops the heating/cooling control entirely and
+        # holds the room's devices in that mode instead (fan_only/dry/auto get
+        # pass-through commands, off goes the plain switch-off way). A change-
+        # mode tariff rule parks only when its windows have actually stopped
+        # every running side (targets are off); mold prevention heat and a
+        # presence-away shutdown take priority, exactly like with an "off"
+        # schedule target.
+        park_mode: str | None = None
+        tou_hold_rule: str | None = None
+        mold_wins = mold_prevention_active_room and mold_prevention_temp_delta > 0
+        stored_mode = str(room.get("climate_mode", CLIMATE_MODE_AUTO))
+        room_enabled = bool(room.get("climate_control_enabled", True))
+        observed = self._tou_mode_holds.get(area_id)
+        if not room_enabled and observed is not None:
+            # Switching the room off by hand is a take-over like a mode change:
+            # the rule stays out of the way for the rest of its window
+            await self._async_cancel_tou_mode(area_id, room, str(observed["rid"]), float(observed["end"]))
+            self._tou_mode_holds.pop(area_id, None)
+        if stored_mode in CLIMATE_PARK_MODES and not mold_wins:
+            park_mode = stored_mode
+            targets = TargetTemps(heat=None, cool=None)
+            force_off = True
+        elif (
+            force_off
+            and room_enabled
+            and not mold_wins
+            and target_reason != TARGET_REASON_AWAY
+            and tou_adjust is not None
+        ):
+            hold = tou_adjust.park(time.time())
+            if hold is None:
+                self._tou_mode_holds.pop(area_id, None)
+            else:
+                hold_mode, hold_rid, hold_end = hold
+                if observed is not None and observed["mode"] != stored_mode:
+                    # The room's mode was changed by hand while the rule parked
+                    # it: the rule stays out of the way for this window.
+                    await self._async_cancel_tou_mode(area_id, room, str(observed["rid"]), float(observed["end"]))
+                    self._tou_mode_holds.pop(area_id, None)
+                else:
+                    park_mode = hold_mode
+                    tou_hold_rule = hold_rid
+                    if observed is None or observed["rid"] != hold_rid:
+                        self._tou_mode_holds[area_id] = {
+                            "rid": hold_rid,
+                            "mode": stored_mode,
+                            "enabled": room_enabled,
+                            "end": hold_end,
+                        }
+        elif observed is not None and not force_off:
+            # The rule window ended (control runs again): drop the observation
+            self._tou_mode_holds.pop(area_id, None)
         target_resolver = make_target_resolver(
             schedule_blocks,
             room,
@@ -1515,27 +1579,40 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         else:
             if not seed_pending:
                 self._mode_seeded.add(area_id)
-            try:
-                await controller.async_apply(
-                    mode,
-                    targets,
-                    power_fraction=power_fraction,
-                    current_temp=current_temp,
-                    exclude_eids=cycling_eids | coil_dry.controlled_eids,
-                    heating_boost_target=device_max_temp,
-                    ac_heating_boost_target=ac_device_max_temp,
-                    cooling_boost_target=device_min_temp,
-                    heat_source_plan=heat_source_plan,
-                    compressor_forced_on=compressor_forced_on or None,
-                    compressor_forced_off=compressor_forced_off or None,
-                    force_off=force_off,
-                )
-            except Exception:  # noqa: BLE001
-                _LOGGER.warning(
-                    "Room '%s': climate service call failed",
+            if park_mode is not None and park_mode != CLIMATE_MODE_OFF:
+                # Parked: the devices hold the pass-through HVAC mode and
+                # no temperature commands go out this cycle.
+                mode = CLIMATE_PARK_MODE_TO_LIVE[park_mode]
+                power_fraction = 0.0
+                await self._async_park_room(
                     area_id,
-                    exc_info=True,
+                    room.get("devices", []),
+                    park_mode,
+                    targets,
+                    exclude_eids=cycling_eids | coil_dry.controlled_eids,
                 )
+            else:
+                try:
+                    await controller.async_apply(
+                        mode,
+                        targets,
+                        power_fraction=power_fraction,
+                        current_temp=current_temp,
+                        exclude_eids=cycling_eids | coil_dry.controlled_eids,
+                        heating_boost_target=device_max_temp,
+                        ac_heating_boost_target=ac_device_max_temp,
+                        cooling_boost_target=device_min_temp,
+                        heat_source_plan=heat_source_plan,
+                        compressor_forced_on=compressor_forced_on or None,
+                        compressor_forced_off=compressor_forced_off or None,
+                        force_off=force_off,
+                    )
+                except Exception:  # noqa: BLE001
+                    _LOGGER.warning(
+                        "Room '%s': climate service call failed",
+                        area_id,
+                        exc_info=True,
+                    )
             # Update compressor group member states (always, even after failed apply)
             for eid in all_device_eids:
                 if self._compressor_manager.get_group_for_entity(eid) is None:
@@ -1567,7 +1644,9 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                     dev_state = self.hass.states.get(eid)
                     runs = eid in plan_unlisted_eids and dev_state is not None and dev_state.state in _COMPRESSOR_STATES
                     self._compressor_manager.update_member(eid, runs)
-                elif mode != MODE_IDLE:
+                elif mode != MODE_IDLE and mode != MODE_FAN:
+                    # A fan-only park never runs the compressor; dry and the
+                    # device's own auto may, like a run.
                     self._compressor_manager.update_member(eid, True)
                 else:
                     self._compressor_manager.update_member(eid, False)
@@ -1702,6 +1781,11 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             coil_dry=coil_dry,
         )
         room_state.update(air_quality)
+        # Parked room mode (user's climate_mode or a change-mode rule) and the
+        # rule-driven hold the climate entity and hints report.
+        room_state["parked_mode"] = park_mode
+        room_state["tou_hold"] = park_mode if tou_hold_rule is not None else None
+        room_state["tou_hold_rule"] = tou_hold_rule
         if self._activity_enabled:
             room_state["mpc_plan"] = self._serialize_mpc_plan(controller.last_plan)
         return room_state
@@ -1995,6 +2079,8 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             "override_active": bool(state.get("override_active")),
             "override_type": state.get("override_type"),
             "override_suppressed": bool(state.get("override_suppressed")),
+            "tou_hold": state.get("tou_hold"),
+            "parked_mode": state.get("parked_mode"),
         }
         prev = self._activity_prev.get(area_id)
         self._activity_prev[area_id] = cur
@@ -2042,6 +2128,20 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             log.record(area_id, now, KIND_WINDOW, "open" if cur["window_open"] else "closed")
         if cur["force_off"] != prev["force_off"]:
             log.record(area_id, now, KIND_MODE, "forced idle" if cur["force_off"] else "forced idle released")
+        if cur["tou_hold"] != prev["tou_hold"]:
+            log.record(
+                area_id,
+                now,
+                KIND_MODE,
+                f"price rule mode hold: {cur['tou_hold']}" if cur["tou_hold"] else "price rule mode hold released",
+            )
+        if cur["parked_mode"] != prev["parked_mode"] and cur["tou_hold"] is None and prev["tou_hold"] is None:
+            log.record(
+                area_id,
+                now,
+                KIND_MODE,
+                f"parked: {cur['parked_mode']}" if cur["parked_mode"] else "parked mode released",
+            )
         if cur["mpc_active"] != prev["mpc_active"]:
             log.record(area_id, now, KIND_MPC, "MPC" if cur["mpc_active"] else "on/off fallback")
         if cur["compressor_active"] != prev["compressor_active"] or (
@@ -2974,6 +3074,57 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 continue
             # Control stays off, so no later cycle reports this member to its compressor group
             self._compressor_manager.update_member(entity_id, False)
+
+    async def _async_park_room(
+        self,
+        area_id: str,
+        devices: list[dict],
+        park_mode: str,
+        targets: TargetTemps,
+        *,
+        exclude_eids: set[str] = frozenset(),
+    ) -> None:
+        """Hold the room's devices in a pass-through HVAC mode (fan_only/dry/auto).
+
+        ACs take the parked mode itself (falling back to off when a unit lacks
+        it); TRVs have no fan to run and idle like an explicit stop, which
+        still exempts deep-sleep battery valves (their "low" idle action).
+        """
+        park_hvac = CLIMATE_PARK_HVAC[park_mode]
+        ac_eids = set(get_ac_eids(devices))
+        for entity_id in get_all_entity_ids(devices):
+            if entity_id in exclude_eids:
+                continue
+            try:
+                if entity_id in ac_eids:
+                    await async_idle_device(
+                        self.hass, entity_id, devices, area_id=area_id, targets=targets, park_mode=park_hvac
+                    )
+                else:
+                    await async_idle_device(
+                        self.hass, entity_id, devices, area_id=area_id, targets=targets, force_off=True
+                    )
+            except Exception:  # noqa: BLE001
+                _LOGGER.warning("Room '%s': parking '%s' in '%s' failed", area_id, entity_id, park_hvac, exc_info=True)
+                continue
+
+    async def _async_cancel_tou_mode(self, area_id: str, room: dict, rid: str, until: float) -> None:
+        """Keep a change-mode rule out of this room until its window end.
+
+        A mode changed by hand while the rule parked the room is the user
+        taking over; the rule reappears at its next tier boundary.
+        """
+        cancels = dict(room.get("tou_mode_cancels") or {})
+        if cancels.get(rid) == until:
+            return
+        now = time.time()
+        cancels = {key: value for key, value in cancels.items() if float(value) > now}
+        cancels[rid] = until
+        try:
+            await self.hass.data[DOMAIN]["store"].async_update_room(area_id, {"tou_mode_cancels": cancels})
+        except KeyError:
+            return
+        self._activity_log.record(area_id, now, KIND_MODE, f"tariff rule '{rid}' mode hold cancelled by hand")
 
     async def _async_release_valves(self, area_id: str, devices: list[dict], *, hand_back: bool = True) -> None:
         """Hand every valve RoomMind pins in this room back to its TRV (#413)."""

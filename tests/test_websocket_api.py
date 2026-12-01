@@ -4640,3 +4640,65 @@ async def test_settings_save_and_list_expose_activity_toggle(ws_hass, store, con
     await _list_rooms(ws_hass, connection, msg)
     payload = connection.send_result.call_args[0][1]
     assert payload["activity_log_enabled"] is True
+
+
+@pytest.mark.asyncio
+async def test_save_settings_change_mode_rules(ws_hass, store, connection):
+    """Change-mode rule sides carry climate mode names; junk values are rejected."""
+    await store.async_load()
+    good = {
+        "id": "rlm1",
+        "name": "peak fan",
+        "tier": "peak",
+        "edge": "start",
+        "action": "change_mode",
+        "heat": "fan_only",
+        "cool": None,
+        "until": "tier_window",
+    }
+    await _save_settings(ws_hass, connection, {"id": 120, "type": "roommind/settings/save", "tou_rules": [good]})
+    assert connection.send_result.called
+    assert store.get_settings()["tou_rules"][0]["heat"] == "fan_only"
+
+    numeric_side = {**good, "id": "rlm2", "name": "n2", "heat": 19.0}
+    await _save_settings(
+        ws_hass, connection, {"id": 121, "type": "roommind/settings/save", "tou_rules": [numeric_side]}
+    )
+    assert connection.send_error.call_args[0][1] == "invalid_tou_rule"
+
+    named_side = {**good, "id": "rlm3", "name": "n3", "heat": "eco"}
+    await _save_settings(ws_hass, connection, {"id": 122, "type": "roommind/settings/save", "tou_rules": [named_side]})
+    assert connection.send_error.call_args[0][1] == "invalid_tou_rule"
+
+    # A plain temperature action cannot carry a mode name on its side either.
+    temp_action_mode = {**good, "id": "rlm4", "name": "n4", "action": "set", "heat": 19.0}
+    await _save_settings(
+        ws_hass, connection, {"id": 123, "type": "roommind/settings/save", "tou_rules": [temp_action_mode]}
+    )
+    assert connection.send_result.called
+
+    temp_action_bad = {**good, "id": "rlm5", "name": "n5", "action": "set", "heat": "fan_only"}
+    await _save_settings(
+        ws_hass, connection, {"id": 124, "type": "roommind/settings/save", "tou_rules": [temp_action_bad]}
+    )
+    assert connection.send_error.call_args[0][1] == "invalid_tou_rule"
+
+
+@pytest.mark.asyncio
+async def test_rooms_save_accepts_parked_climate_modes(ws_hass, store, connection):
+    """The new parked modes are valid climate_mode values on the room."""
+    await store.async_load()
+    for mode in ("fan_only", "dry", "device_auto", "off"):
+        await _save_room(
+            ws_hass,
+            connection,
+            {"id": 130, "type": "roommind/rooms/save", "area_id": "living_room_abc12345", "climate_mode": mode},
+        )
+    assert store.get_room("living_room_abc12345")["climate_mode"] == "off"
+    # Returning from a parked mode is a plain mode write
+    await _save_room(
+        ws_hass,
+        connection,
+        {"id": 131, "type": "roommind/rooms/save", "area_id": "living_room_abc12345", "climate_mode": "auto"},
+    )
+    assert store.get_room("living_room_abc12345")["climate_mode"] == "auto"

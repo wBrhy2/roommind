@@ -27,6 +27,10 @@ export interface DeviceAbilities {
   cool: boolean;
   /** Thermostats and climate devices in the same room. */
   mixed: boolean;
+  /** Some AC in the room can run these pass-through HVAC modes. */
+  fan: boolean;
+  dry: boolean;
+  auto: boolean;
 }
 
 /** What the room's devices can do; a device without known hvac_modes counts as able. */
@@ -44,6 +48,9 @@ export function deviceAbilities(
     heat: trvs.length > 0 || acs.some((d) => can(d.entity_id, ["heat", "heat_cool", "auto"])),
     cool: acs.some((d) => can(d.entity_id, ["cool", "heat_cool", "auto"])),
     mixed: trvs.length > 0 && acs.length > 0,
+    fan: acs.some((d) => can(d.entity_id, ["fan_only"])),
+    dry: acs.some((d) => can(d.entity_id, ["dry"])),
+    auto: acs.some((d) => can(d.entity_id, ["auto"])),
   };
 }
 
@@ -54,7 +61,22 @@ export function modeFits(
   ability: DeviceAbilities,
 ): boolean {
   if (devices.length === 0 || mode === "auto") return true;
-  return mode === "heat_only" ? ability.heat : ability.cool;
+  switch (mode) {
+    case "heat_only":
+      return ability.heat;
+    case "cool_only":
+      return ability.cool;
+    case "off":
+      return true;
+    case "fan_only":
+      return ability.fan;
+    case "dry":
+      return ability.dry;
+    case "device_auto":
+      return ability.auto;
+    default:
+      return false;
+  }
 }
 
 export interface FanModeOption {

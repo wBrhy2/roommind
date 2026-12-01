@@ -23,6 +23,21 @@ const definition: TouRuleDef = {
   between: null,
 };
 
+/** A change-mode row: the sides carry climate mode names, not temperatures. */
+const modeDefinition: TouRuleDef = {
+  name: "Peak: fan only",
+  tier: "peak",
+  edge: "start",
+  action: "change_mode",
+  heat: "fan_only",
+  cool: "off",
+  until: "tier_window",
+  minutes: 0,
+  clock: "",
+  days: [],
+  between: null,
+};
+
 describe("tou row payloads", () => {
   test("a row without a staged definition is a thin reference", () => {
     const row: TouOverrideRow = {
@@ -72,5 +87,14 @@ describe("tou row payloads", () => {
     expect(again.every((r) => matchesRowWireShape(r as unknown as Record<string, unknown>))).toBe(
       true,
     );
+  });
+
+  test("a change-mode row carries climate mode names on its sides", () => {
+    const out = wireRow({ id: "row-peak", rule_id: "rl-peak", enabled: true, definition: modeDefinition });
+    expect(out.definition!.action).toBe("change_mode");
+    expect(out.definition!.heat).toBe("fan_only");
+    expect(out.definition!.cool).toBe("off");
+    expect(Object.keys(out.definition!).every((k) => DEF_WIRE_KEYS.includes(k))).toBe(true);
+    expect(matchesRowWireShape(out as unknown as Record<string, unknown>)).toBe(true);
   });
 });

@@ -22,6 +22,7 @@
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type {
+  ClimateMode,
   HomeAssistant,
   RoomConfig,
   TouOverrideAction,
@@ -50,8 +51,19 @@ import "../shared/rs-list-row";
 const TOU_TIERS: TouTier[] = ["peak", "mid", "off", "ultra_low"];
 const TIER_ANY = "any";
 const PICKER_NEW = "__new__";
-const ACTIONS: TouOverrideAction[] = ["set", "raise", "lower", "arrive"];
+const ACTIONS: TouOverrideAction[] = ["set", "raise", "lower", "arrive", "change_mode"];
 const UNTILS: TouOverrideUntil[] = ["tier_window", "minutes", "clock"];
+/** Modes a change-mode row can steer its sides to (the room's own mode picker). */
+const RULE_MODES: ClimateMode[] = [
+  "fan_only",
+  "off",
+  "dry",
+  "device_auto",
+  "auto",
+  "heat_only",
+  "cool_only",
+];
+
 const DAY_CHIPS = [
   { value: "monday", abbr: "Mo", key: "mon" },
   { value: "tuesday", abbr: "Tu", key: "tue" },
@@ -369,10 +381,13 @@ export class RsTouRules extends LitElement {
     }
     const usage = this._usageCount(row.rule_id);
     const isDelta = rule.action === "raise" || rule.action === "lower";
+    const isMode = rule.action === "change_mode";
     const update = (patch: Partial<TouRuleDef>) => this._updateDef(row.id, patch);
     const range = tempRange(5, 35, this.hass);
     const sideLabel = (side: "heat" | "cool") =>
-      `${localize(`tou.override_side.${side}`, l)}${isDelta ? ` Δ${tempUnit(this.hass)}` : ` ${tempUnit(this.hass)}`}`;
+      isMode
+        ? localize(`tou.override_side.${side}`, l)
+        : `${localize(`tou.override_side.${side}`, l)}${isDelta ? ` Δ${tempUnit(this.hass)}` : ` ${tempUnit(this.hass)}`}`;
     return html`
       <div class="row-card">
         ${head} ${this._renderNameField(row, rule, l)}
@@ -402,6 +417,13 @@ export class RsTouRules extends LitElement {
             // coast-through rule; the arrival submode then owns edge/until/clock.
             if (v === "arrive")
               update({ action: v as TouOverrideAction, until: "tier_window", clock: "" });
+            // A change-mode row steers modes, not temperatures: entering it
+            // starts both sides as valid mode choices (fan only / unchanged),
+            // leaving it drops the mode names.
+            else if (v === "change_mode")
+              update({ action: v as TouOverrideAction, heat: "fan_only", cool: null });
+            else if (rule.action === "change_mode")
+              update({ action: v as TouOverrideAction, heat: null, cool: null });
             else update({ action: v as TouOverrideAction });
           }}
           @closed=${(e: Event) => e.stopPropagation()}
@@ -446,10 +468,15 @@ export class RsTouRules extends LitElement {
               `
         }
 
-        <div class="temp-grid">
+        ${
+          isMode
+            ? this._renderChangeModeGrid(row, rule, l, sideLabel)
+            : html`
+                <div class="temp-grid">
           ${(["heat", "cool"] as const).map((side) => {
             const current = side === "heat" ? rule.heat : rule.cool;
-            const named = typeof current === "string" ? current : "";
+            const named =
+              current === "comfort" || current === "eco" ? current : "";
             const setSide = (v: number | "comfort" | "eco" | null) =>
               update({ [side]: v } as Partial<TouRuleDef>);
             if (isDelta) {
@@ -515,6 +542,8 @@ export class RsTouRules extends LitElement {
           })}
         </div>
         <div class="hint">${localize("tou.override_sides_hint", l)}</div>
+              `
+        }
 
         ${
           rule.action === "arrive"
@@ -640,6 +669,45 @@ export class RsTouRules extends LitElement {
           }
         </div>
       </div>
+    `;
+  }
+
+  // ---- Change-mode rows ----
+
+  /** The side editors of the "Change mode" action: instead of temperatures,
+   * each side is steered to a room mode for the rule window or left alone.
+   * Parked modes stop their side; heat_only/cool_only/auto keep running the
+   * sides they include, so a row can stop just heating while cooling goes on. */
+  private _renderChangeModeGrid(
+    row: TouOverrideRow,
+    rule: TouRuleDef,
+    l: string,
+    sideLabel: (side: "heat" | "cool") => string,
+  ) {
+    const update = (patch: Partial<TouRuleDef>) => this._updateDef(row.id, patch);
+    return html`
+      <div class="temp-grid">
+        ${(["heat", "cool"] as const).map((side) => {
+          const current = side === "heat" ? rule.heat : rule.cool;
+          const value = typeof current === "string" ? current : "keep";
+          return html`<ha-select
+            .label=${sideLabel(side)}
+            .value=${value}
+            .options=${[
+              { value: "keep", label: localize("tou.side_unchanged", l) },
+              ...RULE_MODES.map((m) => ({ value: m, label: localize(`mode.${m}` as TranslationKey, l) })),
+            ]}
+            @selected=${(e: Event) => {
+              const v = getSelectValue(e);
+              if (v === null) return;
+              update({ [side]: v === "keep" ? null : (v as ClimateMode) } as Partial<TouRuleDef>);
+            }}
+            @closed=${(e: Event) => e.stopPropagation()}
+            fixedMenuPosition
+          ></ha-select>`;
+        })}
+      </div>
+      <div class="hint">${localize("tou.change_mode_hint", l)}</div>
     `;
   }
 
@@ -1082,15 +1150,18 @@ export class RsTouRules extends LitElement {
       l,
     );
     const isDelta = rule.action === "raise" || rule.action === "lower";
+    const isMode = rule.action === "change_mode";
     const sides: string[] = [];
     for (const side of ["heat", "cool"] as const) {
       const v = rule[side];
       if (v == null) continue;
-      const value = isDelta
-        ? `${toDisplayDelta(v as number, this.hass)}${tempUnit(this.hass)}`
-        : typeof v === "string"
-          ? localize(`tou.value_${v}` as TranslationKey, l)
-          : `${toDisplay(v as number, this.hass)}${tempUnit(this.hass)}`;
+      const value = isMode
+        ? localize(`mode.${v}` as TranslationKey, l)
+        : isDelta
+          ? `${toDisplayDelta(v as number, this.hass)}${tempUnit(this.hass)}`
+          : typeof v === "string"
+            ? localize(`tou.value_${v}` as TranslationKey, l)
+            : `${toDisplay(v as number, this.hass)}${tempUnit(this.hass)}`;
       sides.push(`${localize(`tou.override_side.${side}` as TranslationKey, l)} ${value}`);
     }
     const action = localize(`tou.override_action.${rule.action}` as TranslationKey, l);

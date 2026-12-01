@@ -672,3 +672,91 @@ async def test_celsius_echo_tolerance_is_half_a_step(setup, want, kept):
     await entity.async_set_temperature(temperature=want)
 
     assert store.async_update_room.called is not kept
+
+
+# ---------------------------------------------------------------------------
+# Parked climate modes (fan only / dry / device auto / off)
+# ---------------------------------------------------------------------------
+
+
+def _ac_state(modes=None):
+    state = MagicMock()
+    state.state = "off"
+    state.attributes = {
+        "hvac_modes": modes if modes is not None else ["off", "heat", "cool", "heat_cool", "fan_only", "dry", "auto"]
+    }
+    return state
+
+
+def test_hvac_modes_offer_parked_modes_when_ac_supports_them(setup):
+    make, coordinator, *_ = setup
+    coordinator.hass.states = MagicMock()
+    coordinator.hass.states.get = lambda eid: {"climate.ac": _ac_state()}.get(eid, setup[3].get(eid))
+    entity = make(_room(devices=[AC], climate_mode="auto"))
+    modes = entity.hvac_modes
+    assert HVACMode.FAN_ONLY in modes and HVACMode.DRY in modes and HVACMode.AUTO in modes
+
+
+def test_hvac_modes_hide_parked_modes_without_support(setup):
+    make, coordinator, *_ = setup
+    coordinator.hass.states.get = lambda eid: {"climate.ac": _ac_state(["off", "cool", "heat"])}.get(
+        eid, setup[3].get(eid)
+    )
+    entity = make(_room(devices=[AC], climate_mode="cool_only"))
+    assert HVACMode.FAN_ONLY not in entity.hvac_modes
+    assert HVACMode.DRY not in entity.hvac_modes
+
+
+def test_hvac_mode_reports_stored_parked_mode(setup):
+    make, *_ = setup
+    entity = make(_room(climate_mode="fan_only"))
+    assert entity.hvac_mode == HVACMode.FAN_ONLY
+    # A parked room shows no band
+    assert entity.native_target_temperature is None
+
+
+def test_hvac_mode_reports_rule_hold(setup):
+    make, *_ = setup
+    entity = make(
+        _room(climate_mode="auto"), _live(mode="fan", heat_target=None, cool_target=None, tou_hold="fan_only")
+    )
+    assert entity.hvac_mode == HVACMode.FAN_ONLY
+    assert entity.hvac_action == HVACAction.FAN
+
+
+def test_hvac_action_maps_parked_live_modes(setup):
+    make, *_ = setup
+    entity = make(_room(climate_mode="dry"), _live(mode="dry", heat_target=None, cool_target=None))
+    assert entity.hvac_action == HVACAction.DRYING
+
+
+@pytest.mark.asyncio
+async def test_set_hvac_mode_fan_only_stores_mode_and_clears_override(setup):
+    make, _coordinator, store, _states = setup
+    entity = make(_room(climate_mode="auto", override_heat=22.0, override_until=None, override_type="custom"))
+    await entity.async_set_hvac_mode(HVACMode.FAN_ONLY)
+    written = _written(store)
+    assert written["climate_mode"] == "fan_only"
+    assert written["climate_control_enabled"] is True
+    assert written["override_heat"] is None and written["override_type"] is None
+
+
+@pytest.mark.asyncio
+async def test_off_mode_turn_on_restores_previous_mode(setup):
+    make, _coordinator, store, _states = setup
+    entity = make(_room(climate_mode="off", climate_mode_return="cool_only", climate_control_enabled=False))
+    assert entity.hvac_mode == HVACMode.OFF
+    await entity.async_turn_on()
+    written = _written(store)
+    assert written["climate_control_enabled"] is True
+    assert written["climate_mode"] == "cool_only"
+
+
+@pytest.mark.asyncio
+async def test_temperature_in_parked_mode_resumes_control(setup):
+    make, _coordinator, store, _states = setup
+    entity = make(_room(climate_mode="fan_only", climate_mode_return="auto"))
+    await entity.async_set_temperature(**{ATTR_TEMPERATURE: 22.0})
+    written = _written(store)
+    assert written["override_heat"] == 22.0
+    assert written["climate_mode"] == "auto"  # the hand-set target leaves the parked mode

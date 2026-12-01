@@ -64,6 +64,9 @@ const modeKeys: Record<RoomMode, TranslationKey> = {
   heating: "mode.heating",
   cooling: "mode.cooling",
   idle: "mode.idle",
+  fan: "mode.fan_only",
+  dry: "mode.dry",
+  device_auto: "mode.device_auto",
 };
 
 /**
@@ -156,6 +159,13 @@ export function roomStateInfo(config: RoomConfig, climateControlActive: boolean)
   if (live?.mode === "cooling") {
     return { key: "card.state.cooling", icon: "mdi:snowflake", tone: "cool", power };
   }
+  const parked = live?.parked_mode ?? live?.tou_hold;
+  if (parked === "fan_only")
+    return { key: "mode.fan_only", icon: "mdi:fan", tone: "idle", power: null };
+  if (parked === "dry") return { key: "mode.dry", icon: "mdi:water-percent", tone: "idle", power: null };
+  if (parked === "device_auto")
+    return { key: "mode.device_auto", icon: "mdi:auto-mode", tone: "idle", power: null };
+  if (parked === "off") return { key: "mode.off", icon: "mdi:power", tone: "off", power: null };
   return { key: "mode.idle", icon: "mdi:circle-small", tone: "idle", power: null };
 }
 
@@ -547,6 +557,15 @@ export function targetReason(
   }
   // schedule_off_action / presence_away_action "off": the backend resolves no target at all
   const devicesOff = !!live && live.heat_target === null && live.cool_target === null;
+  const held = live?.tou_hold;
+  if (held) {
+    // A change-mode tariff rule parks the room until its window ends
+    return {
+      icon: "mdi:cash-clock",
+      label: localize("hero.price_mode_hold", l, { mode: localize(`mode.${held}` as TranslationKey, l) }),
+      detail: localize("hero.price_mode_hold_detail", l),
+    };
+  }
   if (live?.presence_away) {
     return {
       icon: "mdi:home-off-outline",

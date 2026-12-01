@@ -24,6 +24,7 @@ from ..const import (
     BOOST_CAP_FALLBACK_STEP,
     CLIMATE_MODE_COOL_ONLY,
     CLIMATE_MODE_HEAT_ONLY,
+    CLIMATE_PARK_MODES,
     COMMAND_CACHE_REASSERT_SECONDS,
     COMPRESSOR_HOLD_RETARGET_TOLERANCE,
     CONTROL_MODE_BANGBANG,
@@ -56,6 +57,7 @@ from ..utils.device_utils import (
     IDLE_ACTION_LOW,
     IDLE_ACTION_OFF,
     IDLE_ACTION_SETBACK,
+    IDLE_PASS_THROUGH,
     ValveEntities,
     get_ac_eids,
     get_all_entity_ids,
@@ -608,6 +610,7 @@ async def async_idle_device(
     use_setpoint_offset: bool = True,
     release_setback: frozenset[str] = frozenset(),
     head_offset: float = 0.0,
+    park_mode: str | None = None,
 ) -> bool:
     """Idle a climate device per its configured idle_action.
 
@@ -617,6 +620,11 @@ async def async_idle_device(
     "low"      -> lower setpoint to device min_temp, never send set_hvac_mode(off)
     Falls back to off when the configured action is not applicable.
     Returns True when the device is held at its setback target (#509).
+
+    ``park_mode`` is the room-level pass-through hold ("fan_only", "dry" or
+    "auto"): it outranks the per-device idle_action and holds an AC in that
+    HVAC mode; a device without the mode falls back to off like an inapplicable
+    idle_action would.
 
     ``use_setpoint_offset`` lets the setback keep a direct device's sensor
     offset (#369); the controller turns it off in Managed mode.
@@ -639,7 +647,9 @@ async def async_idle_device(
     commands (#183), and lowering to min_temp already stops all heat output.
     """
     idle_action, idle_fan_mode = get_idle_action(devices, entity_id)
-    if force_off and idle_action != IDLE_ACTION_LOW:
+    if park_mode:
+        idle_action = park_mode
+    elif force_off and idle_action != IDLE_ACTION_LOW:
         idle_action = IDLE_ACTION_OFF
 
     # Fallback low setpoint (in HA display units) for devices where min_temp
@@ -761,26 +771,30 @@ async def async_idle_device(
         return True
 
     # --- OFF branch ---
-    if idle_action != IDLE_ACTION_FAN_ONLY:
+    if idle_action not in IDLE_PASS_THROUGH:
         await async_turn_off_climate(hass, entity_id, area_id=area_id, fallback_setpoint=fallback_temp)
         return False
 
+    # --- Pass-through branch ("fan_only", "dry", "auto") ---
+    park_hvac = idle_action
     state = hass.states.get(entity_id)
     hvac_modes: list[str] = (state.attributes.get("hvac_modes") or []) if state else []
 
-    if "fan_only" not in hvac_modes:
+    if park_hvac not in hvac_modes:
         _LOGGER.warning(
-            "Area '%s': device '%s' configured for fan_only idle but does not support it, falling back to off",
+            "Area '%s': device '%s' asked to idle in '%s' but does not support it, falling back to off",
             area_id,
             entity_id,
+            park_hvac,
         )
         await async_turn_off_climate(hass, entity_id, area_id=area_id, fallback_setpoint=fallback_temp)
         return False
 
     # A fan mode the device does not have is left alone, like an empty idle_fan_mode:
     # waiting for the device to report it would resend fan_only every cycle.
-    fan_mode = match_fan_mode(state, idle_fan_mode) if idle_fan_mode else None
-    if idle_fan_mode and fan_mode is None:
+    # The idle fan speed only steers fan_only; dry and auto keep their mode's own speed.
+    fan_mode = match_fan_mode(state, idle_fan_mode) if park_hvac == IDLE_ACTION_FAN_ONLY and idle_fan_mode else None
+    if park_hvac == IDLE_ACTION_FAN_ONLY and idle_fan_mode and fan_mode is None:
         _LOGGER.debug(
             "Area '%s': device '%s' does not support fan_mode '%s' (available: %s)",
             area_id,
@@ -789,8 +803,8 @@ async def async_idle_device(
             (state.attributes.get("fan_modes") or []) if state else [],
         )
 
-    # Redundancy check: already in fan_only with correct fan_mode
-    if state and state.state == "fan_only":
+    # Redundancy check: already in the parked mode with the correct fan_mode
+    if state and state.state == park_hvac:
         current_fan = state.attributes.get("fan_mode")
         if fan_mode is None or current_fan == fan_mode:
             return False
@@ -798,7 +812,7 @@ async def async_idle_device(
     # Cache fallback for IR devices (only when device has no reliable state)
     if _should_use_cache(state):
         cached = _last_commands.get(entity_id)
-        if cached and cached.get("service") == "set_hvac_mode" and cached.get("hvac_mode") == "fan_only":
+        if cached and cached.get("service") == "set_hvac_mode" and cached.get("hvac_mode") == park_hvac:
             cached_fan = _last_by_service.get((entity_id, "set_fan_mode"))
             if fan_mode is None or (cached_fan is not None and cached_fan.get("fan_mode") == fan_mode):
                 return False
@@ -807,18 +821,19 @@ async def async_idle_device(
         await hass.services.async_call(
             "climate",
             "set_hvac_mode",
-            {"entity_id": entity_id, "hvac_mode": "fan_only"},
+            {"entity_id": entity_id, "hvac_mode": park_hvac},
             blocking=True,
             context=make_roommind_context(),
         )
-        _remember_command(entity_id, "set_hvac_mode", {"hvac_mode": "fan_only"})
+        _remember_command(entity_id, "set_hvac_mode", {"hvac_mode": park_hvac})
         # The device may have come back to fan_only on another speed than last time
         _last_by_service.pop((entity_id, "set_fan_mode"), None)
         _sent_at.pop((entity_id, "set_fan_mode"), None)
     except Exception:  # noqa: BLE001
         _LOGGER.warning(
-            "Area '%s': climate.set_hvac_mode(fan_only) failed on '%s'",
+            "Area '%s': climate.set_hvac_mode(%s) failed on '%s'",
             area_id,
+            park_hvac,
             entity_id,
             exc_info=True,
         )
@@ -1003,6 +1018,9 @@ def get_can_heat_cool(
     because the user has explicitly requested a specific target temperature.
     """
     climate_mode = room_config.get("climate_mode", "auto")
+    if climate_mode in CLIMATE_PARK_MODES:
+        # A parked mode runs no temperature control: neither side acts.
+        return False, False
     can_heat = climate_mode != CLIMATE_MODE_COOL_ONLY and (
         bool(get_trv_eids(room_config.get("devices", []))) or acs_can_heat
     )

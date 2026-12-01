@@ -2,9 +2,25 @@
  * Core type definitions for RoomMind frontend.
  */
 
-export type ClimateMode = "auto" | "heat_only" | "cool_only";
+/** The room's HVAC mode family: control modes steer temperatures, parked
+ *  modes hold the devices in the matching HVAC mode (device_auto is the
+ *  device's own auto; off switches the devices off). */
+export type ClimateMode =
+  | "auto"
+  | "heat_only"
+  | "cool_only"
+  | "fan_only"
+  | "dry"
+  | "device_auto"
+  | "off";
+/** Modes with normal temperature control (the parked ones stop it). */
+export const CLIMATE_CONTROL_MODES: ClimateMode[] = ["auto", "heat_only", "cool_only"];
+export const CLIMATE_PARKED_MODES: ClimateMode[] = ["fan_only", "dry", "device_auto", "off"];
 
-export type RoomMode = "idle" | "heating" | "cooling";
+
+/** Live room modes; the parked ones mean devices hold an HVAC mode and no
+ *  temperature control runs (change-mode rules report them too). */
+export type RoomMode = "idle" | "heating" | "cooling" | "fan" | "dry" | "device_auto";
 
 export type OverrideType = "boost" | "eco" | "custom";
 
@@ -46,6 +62,12 @@ export interface RoomLiveData {
   occupancy_vacant?: boolean;
   /** True while "manual while occupied" keeps the room out of RoomMind's hands (#590). */
   manual_hold?: boolean;
+  /** Parked climate mode in force now (user's mode or a price rule hold). */
+  parked_mode?: ClimateMode | null;
+  /** Climate mode a change-mode tariff rule holds the room in right now. */
+  tou_hold?: ClimateMode | null;
+  /** Rule id behind the active `tou_hold`, null when the mode is the user's. */
+  tou_hold_rule?: string | null;
   /** Air quality readings (#267), null without sensor or reading. */
   co2?: number | null;
   voc?: number | null;
@@ -333,7 +355,13 @@ export interface TouExtraTier {
 }
 
 /** What a tariff rule row does at its anchor (const.py TOU_ROW_ACTIONS). */
-export type TouOverrideAction = "set" | "raise" | "lower" | "arrive";
+export type TouOverrideAction = "set" | "raise" | "lower" | "arrive" | "change_mode";
+
+/**
+ * One side of a rule row: a °C target for set/arrive, a Δ for raise/lower,
+ * or a climate mode name for change_mode (comfort/eco named targets too).
+ */
+export type TouRuleSide = number | "comfort" | "eco" | ClimateMode;
 
 /** How long a card row's window stays in force (TOU_ROW_UNTILS). */
 export type TouOverrideUntil = "tier_window" | "minutes" | "clock";
@@ -349,8 +377,8 @@ export interface TouRuleDef {
   tier: TouTier | "any";
   edge: "start" | "end";
   action: TouOverrideAction;
-  heat?: number | "comfort" | "eco" | null;
-  cool?: number | "comfort" | "eco" | null;
+  heat?: TouRuleSide | null;
+  cool?: TouRuleSide | null;
   until: TouOverrideUntil;
   minutes?: number;
   clock?: string;

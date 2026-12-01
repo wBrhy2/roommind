@@ -71,6 +71,10 @@ const CLIMATE_MODES: { value: ClimateMode; icon: string; key: TranslationKey }[]
   { value: "auto", icon: "mdi:autorenew", key: "mode.auto" },
   { value: "heat_only", icon: "mdi:fire", key: "mode.heat_only" },
   { value: "cool_only", icon: "mdi:snowflake", key: "mode.cool_only" },
+  { value: "fan_only", icon: "mdi:fan", key: "mode.fan_only" },
+  { value: "dry", icon: "mdi:water-percent", key: "mode.dry" },
+  { value: "device_auto", icon: "mdi:auto-mode", key: "mode.device_auto" },
+  { value: "off", icon: "mdi:power", key: "mode.off" },
 ];
 
 export class RoomMindRoomCard extends LitElement {

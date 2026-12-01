@@ -9,6 +9,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import (
+    CLIMATE_CONTROL_MODES,
+    CLIMATE_MODE_OFF,
+    CLIMATE_PARK_MODES,
     DEFAULT_CO2_THRESHOLD,
     DEFAULT_COMFORT_COOL,
     DEFAULT_COMFORT_HEAT,
@@ -33,6 +36,29 @@ _LOGGER = logging.getLogger(__name__)
 
 STORAGE_VERSION = 1
 STORAGE_KEY = DOMAIN
+
+
+def _park_mode_bookkeeping(existing: dict, changes: dict) -> None:
+    """Track the control mode to return to when a parked climate_mode is picked.
+
+    A parked mode (fan_only/dry/device_auto/off) remembers the control mode
+    before it in ``climate_mode_return``, so coming back from Off or Fan only
+    resumes what the room ran before. Turning the control switch on from an Off
+    mode ends the parked mode the same way the entity's turn_on does.
+    """
+    new_mode = changes.get("climate_mode")
+    old_mode = existing.get("climate_mode", "auto")
+    if new_mode in CLIMATE_PARK_MODES and old_mode in CLIMATE_CONTROL_MODES:
+        changes.setdefault("climate_mode_return", old_mode)
+    elif new_mode in CLIMATE_CONTROL_MODES:
+        changes["climate_mode_return"] = new_mode
+    if (
+        changes.get("climate_control_enabled") is True
+        and old_mode == CLIMATE_MODE_OFF
+        and "climate_mode" not in changes
+    ):
+        return_mode = existing.get("climate_mode_return")
+        changes["climate_mode"] = return_mode if return_mode in CLIMATE_CONTROL_MODES else "auto"
 
 
 def _migrate_room_temps(room: dict) -> dict:
@@ -237,6 +263,7 @@ class RoomMindStore:
     def _merge_room(self, area_id: str, config: dict) -> dict:
         """Merge config changes into an existing room."""
         existing = self._data[area_id]
+        _park_mode_bookkeeping(existing, config)
         for key, value in config.items():
             if key != "area_id":
                 existing[key] = value
@@ -282,6 +309,10 @@ class RoomMindStore:
             # and the per-room schedule-section gate.
             "tou_overrides": config.get("tou_overrides", []),
             "tou_schedule_enabled": config.get("tou_schedule_enabled", False),
+            # Change-mode rule windows the user cancelled by hand (rule key -> window end)
+            # and the control mode a parked climate_mode returns to.
+            "tou_mode_cancels": config.get("tou_mode_cancels", {}),
+            "climate_mode_return": config.get("climate_mode_return"),
             "follow_device_setpoint": config.get("follow_device_setpoint", False),
             "climate_mode": config.get("climate_mode", "auto"),
             "schedules": config.get("schedules", []),
@@ -372,6 +403,7 @@ class RoomMindStore:
 
         # Prevent overriding the area_id
         changes.pop("area_id", None)
+        _park_mode_bookkeeping(self._data[area_id], changes)
 
         self._data[area_id].update(changes)
         await self._async_save()

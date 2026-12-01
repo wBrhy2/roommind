@@ -47,6 +47,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from ..const import (
+    CLIMATE_MODES,
     DEFAULT_COMFORT_COOL,
     DEFAULT_COMFORT_HEAT,
     DEFAULT_COMFORT_WEIGHT,
@@ -64,6 +65,7 @@ from ..const import (
     TOU_ARRIVAL_EXPONENT_CAP,
     TOU_LAST_RATE_TIER_MAX_AGE_S,
     TOU_LEVEL_HOLD_S,
+    TOU_PARK_PRIORITY,
     TOU_PRICE_HISTORY_SAVE_MIN_INTERVAL_S,
     TOU_PRICE_HISTORY_WINDOW_S,
     TOU_RELATIVE_SAMPLE_S,
@@ -105,6 +107,32 @@ from ..utils.price_utils import (
 _LOGGER = logging.getLogger(__name__)
 
 AdjustFn = Callable[[float, TargetTemps], TargetTemps]
+
+
+class TouAdjuster:
+    """The per-room TOU shaping: call it to shape targets; ask it for the
+    active change-mode park. Acts as the plain adjust callable everywhere
+    the resolver composes it into the horizon."""
+
+    def __init__(
+        self,
+        adjust: AdjustFn,
+        park: Callable[[float], tuple[str, str, float] | None] | None = None,
+    ) -> None:
+        self._adjust = adjust
+        self._park = park
+
+    def __call__(self, ts: float, targets: TargetTemps) -> TargetTemps:
+        return self._adjust(ts, targets)
+
+    def park(self, ts: float) -> tuple[str, str, float] | None:
+        """Active change-mode hold at *ts*: (parked climate mode, rule key, window end).
+
+        Only the hold itself: the room is actually parked only when the shaped
+        targets are fully off (both sides stopped) — a kept side still runs.
+        """
+        return self._park(ts) if self._park is not None else None
+
 
 #: (alpha_per_hour, outdoor_temp_C) from the learned room model: enough to
 #: back-cast the temperature a coasting room needs *now* to land on target at
@@ -249,6 +277,13 @@ def _apply_tariff_windows(
         return shaped
     rec = active["rec"]
     value = rec.get("value")
+    if isinstance(value, dict) and str(value.get("mode")) == "to_mode":
+        # A change-mode record: the side keeps running only when the chosen
+        # climate mode still commands it (auto runs both, heat_only only heats,
+        # cool_only only cools); every parked mode stops its side.
+        to = str(value.get("to") or "")
+        keeps = to == "auto" or (to == "heat_only" if is_heat else to == "cool_only")
+        return shaped if keeps else None
     cand = _arrive_candidate(value, active, ts, decay, is_heat, comfort, eco)
     if cand is None:
         cand = _value_candidate(value, plain, comfort, eco)
@@ -1463,7 +1498,7 @@ class TouManager:
         boundary temperature.
         """
         action = str(rule.get("action") or "")
-        if action not in ("set", "raise", "lower", "arrive"):
+        if action not in ("set", "raise", "lower", "arrive", "change_mode"):
             return []
         until = str(rule.get("until") or "tier_window")
         edge = str(rule.get("edge") or "start")
@@ -1494,28 +1529,35 @@ class TouManager:
         out: list[dict[str, Any]] = []
         for side in ("heat", "cool"):
             temp = rule.get(side)
-            named = temp if isinstance(temp, str) and temp in ("comfort", "eco") else None
-            if named is not None:
-                # A named target tracks the room's own configured temperature
-                # (resolved at apply time, so settings changes heal next cycle).
-                if action == "set":
-                    value: dict[str, Any] = {"mode": named}
-                elif action == "arrive":
-                    value = {"mode": "arrive", "to": named}
-                else:
-                    continue  # raise/lower are deltas; a named value cannot express one
-            elif not isinstance(temp, (int, float)) or isinstance(temp, bool):
-                continue  # blank side: the rule skips this mode
-            elif action == "set":
-                value = {"mode": "set", "temp": float(temp)}
-            elif action == "arrive":
-                value = {"mode": "arrive", "temp": float(temp)}
+            if action == "change_mode":
+                # The side carries a climate mode to park (or keep) it in;
+                # anything else (blank, a number, a named preset) skips it.
+                if not isinstance(temp, str) or temp not in CLIMATE_MODES:
+                    continue
+                value: dict[str, Any] = {"mode": "to_mode", "to": temp}
             else:
-                value = {
-                    "mode": "shift",
-                    "direction": "raise" if action == "raise" else "lower",
-                    "delta": abs(float(temp)),
-                }
+                named = temp if isinstance(temp, str) and temp in ("comfort", "eco") else None
+                if named is not None:
+                    # A named target tracks the room's own configured temperature
+                    # (resolved at apply time, so settings changes heal next cycle).
+                    if action == "set":
+                        value = {"mode": named}
+                    elif action == "arrive":
+                        value = {"mode": "arrive", "to": named}
+                    else:
+                        continue  # raise/lower are deltas; a named value cannot express one
+                elif not isinstance(temp, (int, float)) or isinstance(temp, bool):
+                    continue  # blank side: the rule skips this mode
+                elif action == "set":
+                    value = {"mode": "set", "temp": float(temp)}
+                elif action == "arrive":
+                    value = {"mode": "arrive", "temp": float(temp)}
+                else:
+                    value = {
+                        "mode": "shift",
+                        "direction": "raise" if action == "raise" else "lower",
+                        "delta": abs(float(temp)),
+                    }
             out.append(
                 {
                     "id": f"{rid}-{side}",
@@ -1716,7 +1758,7 @@ class TouManager:
         presence_away: bool = False,
         mold_active: bool = False,
         decay: DecayFn | None = None,
-    ) -> AdjustFn | None:
+    ) -> TouAdjuster | None:
         """Build the per-room adjuster, or None when the room does not
         participate.
 
@@ -1743,6 +1785,26 @@ class TouManager:
         if timeline.current_tier == TOU_TIER_UNKNOWN and not self._has_tiered_events(timeline):
             return None
         tariff_windows = self._compile_schedules(area_id, settings, timeline, records)
+        # Rules the user cancelled by hand stay out of the way for the rest of
+        # the window they fired in: no shaping, no park.
+        cancels: dict[str, float] = {}
+        for key, value in (room.get("tou_mode_cancels") or {}).items():
+            try:
+                cancels[str(key)] = float(value)
+            except (TypeError, ValueError):
+                continue
+        if cancels:
+            for side_windows in tariff_windows.values():
+                side_windows[:] = [
+                    w
+                    for w in side_windows
+                    if not (
+                        isinstance(w["rec"].get("value"), dict)
+                        and str(w["rec"]["value"].get("mode")) == "to_mode"
+                        and cancels.get(str(w["rec"].get("id") or "r").rsplit("-", 1)[0], 0.0)
+                        >= float(w["end"]) - 0.001
+                    )
+                ]
 
         def _num(value: Any, fallback: float) -> float:
             if isinstance(value, bool) or not isinstance(value, (int, float, str)):
@@ -1976,7 +2038,50 @@ class TouManager:
             )
             return TargetTemps(heat=heat, cool=cool)
 
-        return adjust
+        has_to_mode = any(
+            isinstance(r.get("value"), dict) and str(r["value"].get("mode")) == "to_mode" for r in records
+        )
+
+        def park(ts: float) -> tuple[str, str, float] | None:
+            """The change-mode hold at *ts*: (parked mode, rule key, window end).
+
+            A manual override outranks the hold exactly like it outranks the
+            temperature records; a rule the user cancelled mid-window (mode or
+            temperature changed by hand) stays cancelled until that window's
+            end. When both sides parked, the mode keeping most airflow wins.
+            """
+            if not has_to_mode:
+                return None
+            if (override_heat is not None or override_cool is not None) and (
+                override_until is None or ts < override_until
+            ):
+                if not (presence_away and presence_clears):
+                    return None
+            chosen: tuple[int, str, str, float] | None = None
+            for side in ("heat", "cool"):
+                active = _active_window(tariff_windows[side], ts)
+                if active is None:
+                    continue
+                value = active["rec"].get("value")
+                if not isinstance(value, dict) or str(value.get("mode")) != "to_mode":
+                    continue
+                to = str(value.get("to") or "")
+                if to not in TOU_PARK_PRIORITY:
+                    continue
+                # Side-scoped record ids ("<rule>-heat"/"<rule>-cool") share
+                # one cancel key so a hand move ends both sides at once.
+                rid = str(active["rec"].get("id") or "r").rsplit("-", 1)[0]
+                end = float(active["end"])
+                if cancels.get(rid, 0.0) >= end - 0.001:
+                    continue
+                rank = TOU_PARK_PRIORITY.index(to)
+                if chosen is None or rank < chosen[0]:
+                    chosen = (rank, to, rid, end)
+            if chosen is None:
+                return None
+            return (chosen[1], chosen[2], chosen[3])
+
+        return TouAdjuster(adjust, park if has_to_mode else None)
 
     @staticmethod
     def _store_runs(

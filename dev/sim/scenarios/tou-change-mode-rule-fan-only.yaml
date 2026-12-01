@@ -1,0 +1,45 @@
+name: tou-change-mode-rule-fan-only
+description: >
+  A tariff rule (Peak · starts) (Change mode to: fan only) parks the AC room
+  for the peak: the unit stops heating and keeps circulating air until the
+  period ends, then control resumes (row 1). A room switched off by hand
+  during the park cancels the rule for the rest of that window (row 2).
+tags: [price, ac]
+extends: smoke-ac-compressor
+roommind:
+  settings:
+    tou_enabled: true
+    tou_period_entity: input_select.tarif
+    tou_rules:
+      - id: rl-fan
+        name: peak fan only
+        tier: peak
+        edge: start
+        action: change_mode
+        heat: fan_only
+        cool: fan_only
+        until: tier_window
+  rooms:
+    wohnzimmer:
+      tou_schedule_enabled: true
+      tou_overrides:
+        - {id: row-fan, rule_id: rl-fan, enabled: true}
+helpers:
+  input_select:
+    tarif: {name: Tarif, options: ["off-peak", "on-peak"], initial: "off-peak"}
+timeline:
+  # Day 1: a peak park runs its course
+  - {at: "+0d06h", do: ha.service, service: input_select.select_option, data: {entity_id: input_select.tarif, option: "on-peak"}}
+  - {at: "+0d10h", do: ha.service, service: input_select.select_option, data: {entity_id: input_select.tarif, option: "off-peak"}}
+  # Day 2: the user switches the room off mid-park
+  - {at: "+1d06h", do: ha.service, service: input_select.select_option, data: {entity_id: input_select.tarif, option: "on-peak"}}
+  - {at: "+1d07h", do: ha.service, service: climate.set_hvac_mode, data: {entity_id: climate.roommind_wohnzimmer, hvac_mode: "off"}}
+  - {at: "+1d10h", do: ha.service, service: input_select.select_option, data: {entity_id: input_select.tarif, option: "off-peak"}}
+expect:
+  - {check: "room.wohnzimmer.tou_hold == 'fan_only'", at: "+0d08h", label: the peak parks the room in fan only}
+  - {check: "dev('climate.wohnzimmer_ac').mode == 'fan_only'", at: "+0d08h", label: the unit circulates air instead of heating}
+  - {check: "room.wohnzimmer.tou_hold is None", at: "+0d12h", label: control returns when the period ends}
+  - {check: "room.wohnzimmer.tou_hold == 'fan_only'", at: "+1d06h30m", label: the rule parks again the next day}
+  - {check: "room.wohnzimmer.tou_hold is None", at: "+1d08h", label: the hand switch-off ends the hold for the window}
+  - {check: "dev('climate.wohnzimmer_ac').mode == 'off'", at: "+1d08h", label: the hand switch-off leaves the unit off}
+  - {invariant: no_rejected_commands}
