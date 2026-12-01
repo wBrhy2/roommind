@@ -1,15 +1,15 @@
 import en from "../locales/en.json";
-import de from "../locales/de.json";
-import fr from "../locales/fr.json";
-import it from "../locales/it.json";
 
 export type TranslationKey = keyof typeof en;
 
-const translations: Record<string, Record<string, string>> = { en, de, fr, it };
+const translations: Record<string, Record<string, string>> = { en };
 
 /**
  * HA profile language once the frontend is connected, else the browser language. For
  * components without `hass` (shared leaf elements, the card picker entry).
+ *
+ * Only English strings ship (2026-12): kept so callers and a future locale re-add
+ * need no churn; localize() falls back to English for every language.
  */
 export function uiLanguage(): string {
   const root = document.querySelector("home-assistant") as { hass?: { language?: string } } | null;

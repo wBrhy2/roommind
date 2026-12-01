@@ -28,17 +28,18 @@ describe("scheduleUsage", () => {
 
 describe("usageText", () => {
   test("overview: the rooms of its kind, the other kind named", () => {
+    // de/fr/it no longer ship: any other language falls back to English.
     expect(usageText(rooms, "schedule.a", "climate", name, "de")).toBe(
-      "KUECHE, BAD · Rollläden: WOHNZIMMER",
+      "KUECHE, BAD · Covers: WOHNZIMMER",
     );
     expect(usageText(rooms, "schedule.c", "cover", name, "en")).toBe("WOHNZIMMER");
   });
 
   test("a room's dialog leaves the room out and says who else uses it", () => {
-    expect(usageText(rooms, "schedule.a", "climate", name, "de", "bad")).toBe(
-      "Auch in KUECHE · Rollläden: WOHNZIMMER",
+    expect(usageText(rooms, "schedule.a", "climate", name, "en", "bad")).toBe(
+      "Also in KUECHE · Covers: WOHNZIMMER",
     );
-    expect(usageText(rooms, "schedule.b", "climate", name, "de", "bad")).toBe("");
+    expect(usageText(rooms, "schedule.b", "climate", name, "en", "bad")).toBe("");
     expect(usageText(rooms, "schedule.a", "cover", name, "en", "wohnzimmer")).toBe(
       "Temperature: KUECHE, BAD",
     );

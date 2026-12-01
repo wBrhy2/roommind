@@ -61,7 +61,7 @@ Further below, I kept the details of the original roommind, and here is what I h
 - **Analytics Dashboard** - Temperature chart with the target range and what set the target (schedule, override, absence, mould protection), humidity chart coloured by comfort level, drag-to-zoom, heating power, solar irradiance, and model predictions over 24h to 90 days, plus time on target, running hours, a daily rhythm view and the learned heat loss.
 - **Activity Log** - Optional. The last 24 hours of control decisions on one tab: every mode and target move with its reason, window and presence gates, tariff shifts, compressor, coil-drying and mould holds, and manual override changes, filterable by room and event type. Enable it in `Settings -> Control`.
 - **Mobile Ready** - Responsive layout with HA-native toolbar for the companion app.
-- **Multilingual** - auto-detected from your HA language setting.
+- **English UI** - the panel and card ship in English; other languages fall back to it.
 
 ## Installation
 
