@@ -42,12 +42,18 @@ The production build outputs to `custom_components/roommind/frontend/roommind-pa
 .venv/bin/pytest tests/test_coordinator.py::test_heating_mode -v
 ```
 
-Before opening a pull request, run everything CI checks (lint, mypy, tests with coverage, frontend checks and build, timezone sweep):
+This fork has no CI: GitHub Actions runs exactly one workflow, the release build, and only
+when a release is published. Everything the inherited CI used to check is run locally, and
+that is the gate:
 
 ```bash
 dev/check          # ~1 min
 dev/check --quick  # without the timezone sweep
 ```
+
+Never commit files with push, pull_request, schedule or issue triggers to `.github/workflows/` - the
+removed workflows and the dependabot config live in git history; restore one only when explicitly
+asked to.
 
 Tests are organized by module:
 ```
