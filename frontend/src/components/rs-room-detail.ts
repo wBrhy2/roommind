@@ -51,7 +51,11 @@ import { errorText } from "../utils/errors";
 import { showToast } from "../utils/toast";
 import { fireSaveStatus } from "../utils/events";
 import { deviceAbilities, modeFits, resolveHeatingSystemType } from "../utils/device-utils";
-import { DEFAULT_CO2_THRESHOLD, DEFAULT_OCCUPANCY_ECO_DELAY } from "../utils/constants";
+import {
+  DEFAULT_CO2_THRESHOLD,
+  DEFAULT_OCCUPANCY_ECO_DELAY,
+  DEFAULT_OCCUPANCY_MANUAL_RESUME_DELAY,
+} from "../utils/constants";
 import { NO_OVERRIDE, type EffectiveOverride } from "../utils/override";
 import { tokens } from "../styles/tokens";
 
@@ -113,6 +117,17 @@ const ROOM_FIELDS: [string, RoomFieldSync][] = [
   [
     "occupancy_eco_delay",
     plain("_occupancyEcoDelay", (c) => c?.occupancy_eco_delay ?? DEFAULT_OCCUPANCY_ECO_DELAY),
+  ],
+  [
+    "occupancy_manual_enabled",
+    plain("_occupancyManualEnabled", (c) => c?.occupancy_manual_enabled ?? false),
+  ],
+  [
+    "occupancy_manual_resume_delay",
+    plain(
+      "_occupancyManualResumeDelay",
+      (c) => c?.occupancy_manual_resume_delay ?? DEFAULT_OCCUPANCY_MANUAL_RESUME_DELAY,
+    ),
   ],
   ["co2_sensor", plain("_co2Sensor", (c) => c?.co2_sensor ?? "")],
   ["co2_threshold", plain("_co2Threshold", (c) => c?.co2_threshold ?? DEFAULT_CO2_THRESHOLD)],
@@ -285,6 +300,8 @@ export class RsRoomDetail extends LitElement {
   @state() private _touStoreGap: number | null = null;
   @state() private _heatSourcePriceAware = false;
   @state() private _occupancyEcoDelay = DEFAULT_OCCUPANCY_ECO_DELAY;
+  @state() private _occupancyManualEnabled = false;
+  @state() private _occupancyManualResumeDelay = DEFAULT_OCCUPANCY_MANUAL_RESUME_DELAY;
   @state() private _co2Sensor = "";
   @state() private _co2Threshold = DEFAULT_CO2_THRESHOLD;
   @state() private _vocSensor = "";
@@ -849,6 +866,8 @@ export class RsRoomDetail extends LitElement {
         .occupancySensors=${this._selectedOccupancySensors}
         .occupancyEcoEnabled=${this._occupancyEcoEnabled}
         .occupancyEcoDelay=${this._occupancyEcoDelay}
+        .occupancyManualEnabled=${this._occupancyManualEnabled}
+        .occupancyManualResumeDelay=${this._occupancyManualResumeDelay}
         .co2Sensor=${this._co2Sensor}
         .co2Threshold=${this._co2Threshold}
         .vocSensor=${this._vocSensor}
@@ -1074,6 +1093,8 @@ export class RsRoomDetail extends LitElement {
             .occupancySensors=${this._selectedOccupancySensors}
             .occupancyEcoEnabled=${this._occupancyEcoEnabled}
             .occupancyEcoDelay=${this._occupancyEcoDelay}
+            .occupancyManualEnabled=${this._occupancyManualEnabled}
+            .occupancyManualResumeDelay=${this._occupancyManualResumeDelay}
             .co2Sensor=${this._co2Sensor}
             .co2Threshold=${this._co2Threshold}
             .vocSensor=${this._vocSensor}
@@ -1420,6 +1441,10 @@ export class RsRoomDetail extends LitElement {
       this._occupancyEcoEnabled = value as boolean;
     } else if (key === "occupancy_eco_delay") {
       this._occupancyEcoDelay = value as number;
+    } else if (key === "occupancy_manual_enabled") {
+      this._occupancyManualEnabled = value as boolean;
+    } else if (key === "occupancy_manual_resume_delay") {
+      this._occupancyManualResumeDelay = value as number;
     } else if (key === "co2_sensor") {
       this._co2Sensor = value as string;
     } else if (key === "co2_threshold") {

@@ -10,6 +10,7 @@ from custom_components.roommind.const import MODE_HEATING, MODE_IDLE
 from custom_components.roommind.utils.activity_log import (
     KIND_MODE,
     KIND_OVERRIDE,
+    KIND_PRESENCE,
     KIND_TARGET,
     ActivityLog,
 )
@@ -94,6 +95,21 @@ def test_observe_records_override_and_gates(activity_coordinator) -> None:
     kinds = [e["kind"] for e in activity_coordinator.get_activity()["events"]]
     assert KIND_OVERRIDE in kinds
     assert "window" in kinds
+
+
+def test_observe_records_manual_hold(activity_coordinator) -> None:
+    """Entering and leaving the manual mode are presence events, newest first."""
+    area = SAMPLE_ROOM["area_id"]
+    now = time.time()
+    state = dict(_state())
+    state["manual_hold"] = False
+    activity_coordinator._activity_observe(area, state, now)
+    held = dict(state, manual_hold=True)
+    activity_coordinator._activity_observe(area, held, now + 1)
+    activity_coordinator._activity_observe(area, state, now + 2)
+    events = activity_coordinator.get_activity()["events"]
+    assert [e["kind"] for e in events] == [KIND_PRESENCE, KIND_PRESENCE]
+    assert [e["message"] for e in events] == ["control resumed", "manual control"]
 
 
 def test_serialize_mpc_plan_caps_the_horizon() -> None:

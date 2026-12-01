@@ -537,6 +537,7 @@ class RoomMindRoomClimate(CoordinatorEntity, ClimateEntity):
             "window_open": bool(live.get("window_open", False)),
             "presence_away": bool(live.get("presence_away", False)),
             "occupancy_vacant": bool(live.get("occupancy_vacant", False)),
+            "manual_hold": bool(live.get("manual_hold", False)),
             "vacation": vacation_until is not None and time.time() < vacation_until,
             # cheap / normal / expensive, None without a price source
             "price_level": live.get("price_level"),

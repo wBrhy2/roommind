@@ -163,6 +163,7 @@ export type RoomHintId =
   | "mold_risk"
   | "air_quality"
   | "window_open"
+  | "manual_hold"
   | "not_controlled"
   | "override"
   | "compressor"
@@ -245,6 +246,14 @@ export function roomHints(
       icon: "mdi:window-open-variant",
       severity: "info",
       key: "hero.window_open",
+    });
+  }
+  if (live.manual_hold) {
+    hints.push({
+      id: "manual_hold",
+      icon: "mdi:hand-back-right",
+      severity: "info",
+      key: "card.hint.manual_hold",
     });
   }
   if (!isRoomControlled(config, ctx.climateControlActive)) {

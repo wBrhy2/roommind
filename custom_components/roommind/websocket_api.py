@@ -31,6 +31,7 @@ from .const import (
     MAX_PRICE_SHIFT_K,
     MIN_CO2_THRESHOLD,
     MIN_OCCUPANCY_ECO_DELAY_MINUTES,
+    MIN_OCCUPANCY_MANUAL_RESUME_DELAY_MINUTES,
     OVERRIDE_CUSTOM,
     OVERRIDE_TYPES,
     PREHEAT_LEAD_MODE_AUTO,
@@ -153,6 +154,8 @@ _ROOM_SAVE_FIELDS = (
     "occupancy_sensors",
     "occupancy_eco_enabled",
     "occupancy_eco_delay",
+    "occupancy_manual_enabled",
+    "occupancy_manual_resume_delay",
     "preheat_enabled",
     "price_shift",
     "tou_store_enabled",
@@ -781,6 +784,10 @@ async def websocket_list_rooms(
         vol.Optional("occupancy_eco_enabled"): bool,
         vol.Optional("occupancy_eco_delay"): vol.All(
             vol.Coerce(int), vol.Range(min=MIN_OCCUPANCY_ECO_DELAY_MINUTES, max=240)
+        ),
+        vol.Optional("occupancy_manual_enabled"): bool,
+        vol.Optional("occupancy_manual_resume_delay"): vol.All(
+            vol.Coerce(int), vol.Range(min=MIN_OCCUPANCY_MANUAL_RESUME_DELAY_MINUTES, max=240)
         ),
         vol.Optional("preheat_enabled"): bool,
         vol.Optional("price_shift"): vol.All(vol.Coerce(float), vol.Range(min=0, max=MAX_PRICE_SHIFT_K)),

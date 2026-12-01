@@ -261,6 +261,7 @@ def test_extra_attributes(setup):
         "window_open": True,
         "presence_away": True,
         "occupancy_vacant": False,
+        "manual_hold": False,
         "vacation": True,
         "price_level": None,
     }

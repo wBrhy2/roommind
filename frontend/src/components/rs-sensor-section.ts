@@ -12,9 +12,11 @@ import { formStyles } from "../styles/form-styles";
 import {
   DEFAULT_CO2_THRESHOLD,
   DEFAULT_OCCUPANCY_ECO_DELAY,
+  DEFAULT_OCCUPANCY_MANUAL_RESUME_DELAY,
   MAX_CO2_THRESHOLD,
   MIN_CO2_THRESHOLD,
   MIN_OCCUPANCY_ECO_DELAY,
+  MIN_OCCUPANCY_MANUAL_RESUME_DELAY,
 } from "../utils/constants";
 import "./shared/rs-field";
 import "./shared/rs-number-field";
@@ -47,6 +49,10 @@ export class RsSensorSection extends LitElement {
   @property({ attribute: false }) public occupancySensors: Set<string> = new Set();
   @property({ type: Boolean }) public occupancyEcoEnabled = false;
   @property({ type: Number }) public occupancyEcoDelay = DEFAULT_OCCUPANCY_ECO_DELAY;
+  /** "Manual while occupied": sensors suspend control while the room is used (#590). */
+  @property({ type: Boolean }) public occupancyManualEnabled = false;
+  @property({ type: Number }) public occupancyManualResumeDelay =
+    DEFAULT_OCCUPANCY_MANUAL_RESUME_DELAY;
   @property({ attribute: false }) public windowSensors: Set<string> = new Set();
   @property({ type: Number }) public windowOpenDelay = 0;
   @property({ type: Number }) public windowCloseDelay = 0;
@@ -134,11 +140,17 @@ export class RsSensorSection extends LitElement {
         : "",
     ].filter(Boolean);
     const occupancyNote =
-      this.occupancyEcoEnabled && this.occupancySensors.size > 0
-        ? localize("devices.occupancy_eco_view", l, {
-            time: formatMinutes(this.occupancyEcoDelay, l),
-          })
-        : "";
+      this.occupancySensors.size === 0
+        ? ""
+        : this.occupancyManualEnabled
+          ? localize("devices.occupancy_manual_view", l, {
+              time: formatMinutes(this.occupancyManualResumeDelay, l),
+            })
+          : this.occupancyEcoEnabled
+            ? localize("devices.occupancy_eco_view", l, {
+                time: formatMinutes(this.occupancyEcoDelay, l),
+              })
+            : "";
 
     return html`
       ${
@@ -738,8 +750,7 @@ export class RsSensorSection extends LitElement {
         wrap
         .heading=${localize("devices.occupancy_eco", l)}
         .checked=${this.occupancyEcoEnabled}
-        @toggle-changed=${(e: CustomEvent<boolean>) =>
-          this._fireSensorChanged("occupancy_eco_enabled", e.detail)}
+        @toggle-changed=${(e: CustomEvent<boolean>) => this._onOccupancyModeToggle("eco", e.detail)}
       >
         <rs-info-icon slot="end" .text=${localize("sensors.occupancy_eco_info", l)}></rs-info-icon>
       </rs-list-row>
@@ -757,7 +768,49 @@ export class RsSensorSection extends LitElement {
             ></rs-number-field>`
           : nothing
       }
+      <rs-list-row
+        switch
+        wrap
+        .heading=${localize("devices.occupancy_manual", l)}
+        .checked=${this.occupancyManualEnabled}
+        @toggle-changed=${(e: CustomEvent<boolean>) =>
+          this._onOccupancyModeToggle("manual", e.detail)}
+      >
+        <rs-info-icon
+          slot="end"
+          .text=${localize("sensors.occupancy_manual_info", l)}
+        ></rs-info-icon>
+      </rs-list-row>
+      ${
+        this.occupancyManualEnabled
+          ? html`<rs-number-field
+              .label=${localize("devices.occupancy_manual_delay", l)}
+              .info=${localize("sensors.occupancy_manual_delay_info", l)}
+              suffix="min"
+              .min=${MIN_OCCUPANCY_MANUAL_RESUME_DELAY}
+              .max=${240}
+              .value=${this.occupancyManualResumeDelay}
+              @value-changed=${(e: CustomEvent<{ value: number }>) =>
+                this._fireSensorChanged("occupancy_manual_resume_delay", e.detail.value)}
+            ></rs-number-field>`
+          : nothing
+      }
     `;
+  }
+
+  /** The two occupancy behaviours take the same sensor input; switching one on switches the other off. */
+  private _onOccupancyModeToggle(mode: "eco" | "manual", on: boolean) {
+    if (mode === "eco") {
+      this._fireSensorChanged("occupancy_eco_enabled", on);
+      if (on && this.occupancyManualEnabled) {
+        this._fireSensorChanged("occupancy_manual_enabled", false);
+      }
+    } else {
+      this._fireSensorChanged("occupancy_manual_enabled", on);
+      if (on && this.occupancyEcoEnabled) {
+        this._fireSensorChanged("occupancy_eco_enabled", false);
+      }
+    }
   }
 
   /** Occupancy and window hold a list, every other kind one entity (a new one replaces it). */

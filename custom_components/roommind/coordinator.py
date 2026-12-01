@@ -129,7 +129,7 @@ from .utils.device_utils import (
     room_contributes_to_group,
 )
 from .utils.history_store import HistoryStore
-from .utils.presence_utils import is_room_vacant
+from .utils.presence_utils import is_room_vacant, room_manually_held
 from .utils.price_utils import PriceSignal
 from .utils.schedule_utils import (
     band_in_force,
@@ -837,13 +837,15 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             return room
         return {**room, "override_heat": None, "override_cool": None, "override_until": None, "override_type": None}
 
-    async def _async_adopt_device_setpoints(self, room: dict, settings: dict) -> dict:
+    async def _async_adopt_device_setpoints(self, room: dict, settings: dict, manual_hold: bool = False) -> dict:
         """Take a setpoint changed on a device over as the room target until the schedule changes next (#259).
 
         The value set on the device becomes the target, as with the room climate
         entity; a direct setpoint offset comes off again. Every device is observed,
         so its last setpoint is current when the room opts in. Returns the room
-        with the override applied.
+        with the override applied. While *manual_hold* is on the observation keeps
+        its baselines fresh, but nothing is adopted: the device is already doing
+        what the person set on it, and an adopted override would outlive the visit (#590).
         """
         area_id = room.get("area_id", "unknown")
         climate_mode = room.get("climate_mode", "auto")
@@ -870,7 +872,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 if size > chosen.get(side, (0.0, 0.0))[0]:
                     chosen[side] = (size, ha_temp_to_celsius(self.hass, after) - offset)
                 changed_on.append(eid)
-        if not changed_on or not room.get("follow_device_setpoint", False):
+        if not changed_on or manual_hold or not room.get("follow_device_setpoint", False):
             return room
         if not (settings.get("climate_control_active", True) and room.get("climate_control_enabled", True)):
             return room
@@ -917,8 +919,11 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         room = self._without_pending_override_seed(room)
         area_id = room.get("area_id", "unknown")
         self._model_inputs.pop(area_id, None)
+        # "Manual while occupied" (#590): the room is in someone's hands while its
+        # occupancy sensors say it is used; the schedule must not fight the remote.
+        manual_hold = room_manually_held(self.hass, room, time.time())
         if not room.get("is_outdoor", False):
-            room = await self._async_adopt_device_setpoints(room, settings)
+            room = await self._async_adopt_device_setpoints(room, settings, manual_hold=manual_hold)
 
         current_temp, current_temp_raw, current_humidity, has_external_sensor = self._read_room_sensors(room, area_id)
 
@@ -948,6 +953,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 "mpc_active": False,
                 "presence_away": False,
                 "occupancy_vacant": False,
+                "manual_hold": False,
                 "force_off": False,
                 "mold_risk_level": "ok",
                 "mold_surface_rh": None,
@@ -1244,6 +1250,10 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             power_fraction = 0.0
 
         climate_active = settings.get("climate_control_active", True) and room.get("climate_control_enabled", True)
+        # #590: while the room is in someone's hands, send no comfort commands. Mold
+        # prevention is the exception — a structural risk takes the room back.
+        manual_control = manual_hold and not (mold_prevention_active_room and mold_prevention_temp_delta > 0)
+        climate_active = climate_active and not manual_control
         # Startup guard: Full Control room without any temperature reading yet —
         # leave devices in their current state instead of idling them.
         waiting_for_temp = has_external_sensor and self._waiting_for_first_reading(area_id)
@@ -1657,6 +1667,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             window_open=window_open,
             presence_away=presence_away,
             occupancy_vacant=occupancy_vacant,
+            manual_hold=manual_control,
             force_off=force_off,
             mode=mode,
             power_fraction=power_fraction,
@@ -1976,6 +1987,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             "force_off": bool(state.get("force_off")),
             "presence_away": bool(state.get("presence_away")),
             "occupancy_vacant": bool(state.get("occupancy_vacant")),
+            "manual_hold": bool(state.get("manual_hold")),
             "compressor_active": bool(state.get("compressor_protection_active")),
             "compressor_reason": state.get("compressor_protection_reason"),
             "coil_dry_phase": state.get("coil_dry_phase") if state.get("coil_dry_active") else None,
@@ -2059,6 +2071,13 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             log.record(area_id, now, KIND_PRESENCE, "away" if cur["presence_away"] else "home")
         if cur["occupancy_vacant"] != prev["occupancy_vacant"]:
             log.record(area_id, now, KIND_PRESENCE, "vacant" if cur["occupancy_vacant"] else "occupied")
+        if cur["manual_hold"] != prev["manual_hold"]:
+            log.record(
+                area_id,
+                now,
+                KIND_PRESENCE,
+                "manual control" if cur["manual_hold"] else "control resumed",
+            )
         if cur["mold_active"] != prev["mold_active"]:
             log.record(area_id, now, KIND_MOLD, "prevention on" if cur["mold_active"] else "prevention off")
         if cur["override_active"] != prev["override_active"] or cur["override_type"] != prev["override_type"]:
@@ -2134,6 +2153,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         window_open: bool,
         presence_away: bool,
         occupancy_vacant: bool,
+        manual_hold: bool,
         force_off: bool,
         mode: str,
         power_fraction: float,
@@ -2247,6 +2267,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             "setback": setback,
             "presence_away": presence_away,
             "occupancy_vacant": occupancy_vacant,
+            "manual_hold": manual_hold,
             "force_off": force_off,
             "mold_risk_level": mold_risk_level,
             "mold_surface_rh": (round(mold_surface_rh, 1) if mold_surface_rh is not None else None),

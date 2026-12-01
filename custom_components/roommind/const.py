@@ -81,6 +81,11 @@ DEFAULT_OCCUPANCY_ECO_DELAY_MINUTES = 15
 # Shorter delays flip the target on every motion-sensor edge and flood battery TRVs with setpoints
 MIN_OCCUPANCY_ECO_DELAY_MINUTES = 5
 
+# "Manual while occupied": minutes the room must stay empty before it returns to RoomMind;
+# the floor is 1, a room that just emptied should come back promptly (#590)
+DEFAULT_OCCUPANCY_MANUAL_RESUME_DELAY_MINUTES = 15
+MIN_OCCUPANCY_MANUAL_RESUME_DELAY_MINUTES = 1
+
 # Air quality (#267). CO2: UBA rates < 1000 ppm harmless, 1000-2000 ppm ventilate more
 DEFAULT_CO2_THRESHOLD = 1000
 MIN_CO2_THRESHOLD = 800

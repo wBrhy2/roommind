@@ -44,6 +44,8 @@ export interface RoomLiveData {
   mpc_active: boolean;
   presence_away: boolean;
   occupancy_vacant?: boolean;
+  /** True while "manual while occupied" keeps the room out of RoomMind's hands (#590). */
+  manual_hold?: boolean;
   /** Air quality readings (#267), null without sensor or reading. */
   co2?: number | null;
   voc?: number | null;
@@ -183,6 +185,9 @@ export interface RoomConfig {
   occupancy_sensors?: string[];
   occupancy_eco_enabled?: boolean;
   occupancy_eco_delay?: number;
+  /** "Manual while occupied": sensors suspend control while the room is used (#590). */
+  occupancy_manual_enabled?: boolean;
+  occupancy_manual_resume_delay?: number;
   co2_sensor?: string;
   /** ppm; good again below 80 % of it. */
   co2_threshold?: number;

@@ -7,7 +7,10 @@ from typing import TYPE_CHECKING
 from homeassistant.core import State
 from homeassistant.helpers import entity_registry as er
 
-from ..const import DEFAULT_OCCUPANCY_ECO_DELAY_MINUTES
+from ..const import (
+    DEFAULT_OCCUPANCY_ECO_DELAY_MINUTES,
+    DEFAULT_OCCUPANCY_MANUAL_RESUME_DELAY_MINUTES,
+)
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -94,3 +97,23 @@ def is_room_vacant(hass: HomeAssistant, room: dict, now: float) -> bool:
         last_change = max(last_change, state.last_changed.timestamp())
     delay_minutes = float(room.get("occupancy_eco_delay", DEFAULT_OCCUPANCY_ECO_DELAY_MINUTES))
     return now - last_change >= delay_minutes * 60
+
+
+def room_manually_held(hass: HomeAssistant, room: dict, now: float) -> bool:
+    """Return True while an occupancy-manual room is in the hands of whoever uses it (#590).
+
+    The mirror of :func:`is_room_vacant`: motion on any sensor holds immediately, and the
+    hold lingers until every sensor has stayed off for the resume delay. Unavailable,
+    unknown or missing sensors count as occupied — with this mode on, manual wins.
+    """
+    sensors = room.get("occupancy_sensors", [])
+    if not room.get("occupancy_manual_enabled", False) or not sensors:
+        return False
+    last_change = 0.0
+    for eid in sensors:
+        state = hass.states.get(eid)
+        if state is None or state.state != "off":
+            return True
+        last_change = max(last_change, state.last_changed.timestamp())
+    delay_minutes = float(room.get("occupancy_manual_resume_delay", DEFAULT_OCCUPANCY_MANUAL_RESUME_DELAY_MINUTES))
+    return now - last_change < delay_minutes * 60
