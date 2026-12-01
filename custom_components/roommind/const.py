@@ -56,6 +56,10 @@ OVERRIDE_TURN_ON_REFRESH_DELAY_S = 3.0
 # A hold "until the schedule changes" while the schedule cannot be read ends after this
 # (h, same as the dashboard card's fallback without a schedule) instead of never
 SCHEDULE_UNREADABLE_HOLD_HOURS = 4
+# Device overrides stick for a room-set hold: 30-minute steps up to a day.
+# Stored as minutes; None = until the next schedule change, 0 = until changed back.
+DEVICE_OVERRIDE_HOLD_STEP_MINUTES = 30
+DEVICE_OVERRIDE_HOLD_MAX_MINUTES = 1440
 
 # Room modes
 MODE_IDLE = "idle"

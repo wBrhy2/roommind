@@ -314,6 +314,9 @@ class RoomMindStore:
             "tou_mode_cancels": config.get("tou_mode_cancels", {}),
             "climate_mode_return": config.get("climate_mode_return"),
             "follow_device_setpoint": config.get("follow_device_setpoint", False),
+            # How long overrides taken from a device stick: minutes in half-hour steps,
+            # 0 = until changed back, None = until the next schedule change.
+            "device_override_hold_minutes": config.get("device_override_hold_minutes", None),
             "climate_mode": config.get("climate_mode", "auto"),
             "schedules": config.get("schedules", []),
             "schedule_selector_entity": config.get("schedule_selector_entity", ""),

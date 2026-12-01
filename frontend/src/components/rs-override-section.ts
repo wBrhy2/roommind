@@ -11,11 +11,14 @@ import {
   OVERRIDE_DURATIONS_H,
   OVERRIDE_PERMANENT_H,
   QUICK_OVERRIDE_FALLBACK_H,
+  holdChoice,
+  holdMinutes,
   isInvalidBand,
   liveOverride,
   overrideBand,
   overrideSetMessage,
   type EffectiveOverride,
+  type HoldChoice,
 } from "../utils/override";
 import { formatClock, scheduleNextChange } from "../utils/room-state";
 import { formatHours } from "../utils/format";
@@ -24,17 +27,19 @@ import type { RsSegmentOption } from "./shared/rs-segmented";
 import "./shared/rs-segmented";
 
 type Choice = "schedule" | OverrideType;
-const UNTIL_CHANGE = "next";
+const AUTO = "auto";
 const PERMANENT = "perm";
 /** How long an optimistic state waits for the poll to confirm it. */
 const OPTIMISTIC_TIMEOUT_MS = 15000;
 
 /**
  * Temporary override of a room: schedule (no override), comfort, eco or a custom band, then
- * how long. Picking a type only arms it; the duration sends it. Tapping the type of a running
- * override arms it again (new duration), tapping the armed type again puts it away. Shows the user's choice at
- * once (optimistic) and fires `override-state` with the effective override whenever that
- * changes, so the hero can show it before the poll confirms.
+ * how long. Picking a type arms it; the "For how long?" row is always visible and holds the
+ * room's default stickiness (`device_override_hold_minutes`), which also governs how long a
+ * change made on the device or its remote sticks. Changing a duration saves it as the default;
+ * the confirm button sends the armed override with it. Tapping the armed type again puts it
+ * away. Shows the user's choice at once (optimistic) and fires `override-state` with the
+ * effective override whenever that changes, so the hero can show it before the poll confirms.
  */
 @customElement("rs-override-section")
 export class RsOverrideSection extends LitElement {
@@ -48,11 +53,15 @@ export class RsOverrideSection extends LitElement {
   @property() public language = "en";
   /** Climate control is off for this room: RoomMind sends nothing, an override would not act. */
   @property({ type: Boolean }) public disabled = false;
+  /** Stored default hold (minutes; null = until the next schedule change, 0 = permanent). */
+  @property({ type: Number }) public deviceOverrideHold: number | null = null;
 
   @state() private _overridePending: OverrideType | null = null;
   @state() private _overrideCustomHeat = 21;
   @state() private _overrideCustomCool = 24;
   @state() private _overrideError = "";
+  /** Local hold choice awaiting the save confirmation; null = follow the stored value. */
+  @state() private _holdSel: HoldChoice | null = null;
   @state() private _optimisticOverride: Omit<EffectiveOverride, "active"> | null = null;
   @state() private _optimisticClear = false;
   private _optimisticSince = 0;
@@ -91,10 +100,41 @@ export class RsOverrideSection extends LitElement {
         font-size: var(--rs-font-sm);
         margin-top: var(--rs-space-2);
       }
+
+      .actions {
+        margin-top: var(--rs-space-3);
+      }
+
+      .apply {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--rs-space-2);
+        min-height: var(--rs-touch);
+        background: var(--primary-color);
+        color: var(--text-primary-color, #fff);
+        border: none;
+        border-radius: var(--rs-radius-sm);
+        padding: var(--rs-space-2) var(--rs-space-5);
+        font-size: var(--rs-font-md);
+        cursor: pointer;
+      }
+
+      .apply:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
     `,
   ];
 
   updated(changedProps: Map<string, unknown>) {
+    // The save landed: the stored value is the selection now.
+    if (
+      changedProps.has("deviceOverrideHold") &&
+      this._holdSel !== null &&
+      holdChoice(this.deviceOverrideHold) === this._holdSel
+    ) {
+      this._holdSel = null;
+    }
     // Clear optimistic state once server data catches up (or never will).
     if (changedProps.has("config") && this.config?.live) {
       const live = this.config.live;
@@ -159,37 +199,61 @@ export class RsOverrideSection extends LitElement {
         @value-changed=${this._onChoice}
       ></rs-segmented>
       ${disabled ? html`<div class="note">${localize("detail.override.control_off", l)}</div>` : nothing}
-      ${this._overridePending ? this._renderPending(this._overridePending) : nothing}
+      ${this._overridePending === "custom" ? this._renderCustomInputs() : nothing}
+      ${this._renderHold()}
+      ${
+        this._overridePending
+          ? html`<div class="actions">
+              <button
+                class="apply"
+                ?disabled=${this.disabled}
+                @click=${this._onConfirm}
+              >
+                ${localize("detail.override.apply", l)}
+              </button>
+            </div>`
+          : nothing
+      }
       <div class="error" role="alert">${this._overrideError}</div>
     `;
   }
 
-  private _renderPending(type: OverrideType) {
+  /**
+   * The always-visible "For how long?" row: the room's default stickiness. It sends armed
+   * overrides and decides how long a change made on the device or its remote holds.
+   * Picking a duration saves it.
+   */
+  private _renderHold() {
     const l = this.language;
-    const options: RsSegmentOption[] = OVERRIDE_DURATIONS_H.map((h) => ({
-      value: String(h),
-      label: formatHours(h, l),
-    }));
     const next = this._nextChange();
+    const sel = this._holdChoice();
+    const options: RsSegmentOption[] = [];
     if (next != null) {
       options.push({
-        value: UNTIL_CHANGE,
+        value: AUTO,
         label: localize("detail.override.until_change", l, { time: formatClock(next, l) }),
       });
     }
+    for (const h of OVERRIDE_DURATIONS_H) {
+      options.push({ value: String(h), label: formatHours(h, l) });
+    }
     options.push({ value: PERMANENT, label: localize("hero.permanent", l) });
     return html`
-      ${type === "custom" ? this._renderCustomInputs() : nothing}
       <div class="qlabel">${localize("detail.override.duration", l)}</div>
       <rs-segmented
         size="sm"
         wrap
         .label=${localize("detail.override.duration", l)}
         .options=${options}
-        .value=${null}
-        @value-changed=${this._onDuration}
+        .value=${String(sel)}
+        @value-changed=${this._onHoldPick}
       ></rs-segmented>
     `;
+  }
+
+  /** The selection shown: an unsaved pick, else the stored default. */
+  private _holdChoice(): HoldChoice {
+    return this._holdSel ?? holdChoice(this.deviceOverrideHold);
   }
 
   private _renderCustomInputs() {
@@ -246,12 +310,30 @@ export class RsOverrideSection extends LitElement {
     }
   }
 
-  private _onDuration(e: CustomEvent<{ value: string }>): void {
+  /** Picking a duration saves it as the room's default hold and selects it for confirmation. */
+  private _onHoldPick(e: CustomEvent<{ value: string }>): void {
     e.stopPropagation();
     const v = e.detail.value;
-    if (v === UNTIL_CHANGE) this._onOverrideActivate(QUICK_OVERRIDE_FALLBACK_H, true);
-    else if (v === PERMANENT) this._onOverrideActivate(OVERRIDE_PERMANENT_H);
-    else this._onOverrideActivate(Number(v));
+    const choice: HoldChoice = v === AUTO || v === PERMANENT ? (v as HoldChoice) : Number(v);
+    if (choice === this._holdChoice()) return;
+    this._holdSel = choice;
+    this._overrideError = "";
+    this.dispatchEvent(
+      new CustomEvent("hold-changed", {
+        detail: { value: holdMinutes(choice) },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  /** The armed override goes out with the selected hold. */
+  private _onConfirm(): void {
+    if (!this._overridePending) return;
+    const sel = this._holdChoice();
+    if (sel === AUTO) this._onOverrideActivate(QUICK_OVERRIDE_FALLBACK_H, true);
+    else if (sel === PERMANENT) this._onOverrideActivate(OVERRIDE_PERMANENT_H);
+    else this._onOverrideActivate(sel);
   }
 
   private async _onOverrideActivate(hours: number, untilScheduleChange = false): Promise<void> {

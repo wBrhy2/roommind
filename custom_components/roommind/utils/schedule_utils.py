@@ -430,17 +430,47 @@ def _next_event(state: Any) -> float | None:
     return raw.timestamp()
 
 
-def override_hold_until(hass: HomeAssistant, room: dict, now: float | None = None) -> float | None:
-    """End of an override held until the schedule changes; None holds until changed.
+def device_override_hold_minutes(room: dict) -> int | None:
+    """The room's device-override hold in minutes; None = follow the schedule (unset).
 
-    None without a schedule and under a schedule without blocks (it never changes).
+    0 means hold until changed, a positive value is the fixed hold. Negative or
+    malformed stored values fall back to the schedule hold.
+    """
+    value = room.get("device_override_hold_minutes")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+        return None
+    return int(value)
+
+
+def device_override_hold_label(room: dict) -> str:
+    """Short log text for how long an override taken over from a device holds."""
+    minutes = device_override_hold_minutes(room)
+    if minutes is None:
+        return "until the schedule changes"
+    if minutes == 0:
+        return "until it is changed back"
+    if minutes % 60 == 0:
+        hours = minutes // 60
+        return f"for {hours} hour{'s' if hours != 1 else ''}"
+    return f"for {minutes} minutes"
+
+
+def override_hold_until(hass: HomeAssistant, room: dict, now: float | None = None) -> float | None:
+    """End of an override taken over from a device; None holds until changed.
+
+    A room with `device_override_hold_minutes` set decides its own hold: minutes > 0 end
+    the hold that many minutes later, 0 holds until changed. Unset keeps the schedule
+    hold: None without a schedule and under a schedule without blocks (it never changes).
     A schedule that cannot be read (missing, unavailable, a past `next_event`) ends
     the hold after `SCHEDULE_UNREADABLE_HOLD_HOURS`, else it would never end.
     """
+    now = time.time() if now is None else now
+    minutes = device_override_hold_minutes(room)
+    if minutes is not None:
+        return None if minutes <= 0 else now + minutes * 60
     entity_id = get_active_schedule_entity(hass, room)
     if not entity_id:
         return None
-    now = time.time() if now is None else now
     state = hass.states.get(entity_id)
     if state is not None and state.state not in ("unavailable", "unknown"):
         nxt = _next_event(state)

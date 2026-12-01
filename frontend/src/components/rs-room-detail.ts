@@ -139,6 +139,10 @@ const ROOM_FIELDS: [string, RoomFieldSync][] = [
     "follow_device_setpoint",
     plain("_followDeviceSetpoint", (c) => c?.follow_device_setpoint ?? false),
   ],
+  [
+    "device_override_hold_minutes",
+    plain("_deviceOverrideHoldMinutes", (c) => c?.device_override_hold_minutes ?? null),
+  ],
   ["price_shift", plain("_priceShift", (c) => c?.price_shift ?? 0)],
   ["tou_store_enabled", plain("_touStoreEnabled", (c) => c?.tou_store_enabled ?? false)],
   ["tou_overrides", plain("_touOverrides", (c) => c?.tou_overrides ?? [])],
@@ -288,6 +292,7 @@ export class RsRoomDetail extends LitElement {
   @state() private _occupancyEcoEnabled = false;
   @state() private _preheatEnabled = true;
   @state() private _followDeviceSetpoint = false;
+  @state() private _deviceOverrideHoldMinutes: number | null = null;
   @state() private _priceShift = 0;
   @state() private _touStoreEnabled = false;
   @state() private _touOverrides: TouOverrideRow[] = [];
@@ -614,7 +619,9 @@ export class RsRoomDetail extends LitElement {
                     .ecoCool=${this._ecoCool}
                     .language=${l}
                     .disabled=${!(this.climateControlActive && this._climateControlEnabled)}
+                    .deviceOverrideHold=${this._deviceOverrideHoldMinutes}
                     @override-state=${this._onOverrideState}
+                    @hold-changed=${this._onHoldChanged}
                   ></rs-override-section>`
                 : nothing
             }
@@ -753,6 +760,7 @@ export class RsRoomDetail extends LitElement {
           .scheduleTempWarnings=${live?.schedule_temp_warnings ?? []}
           .preheatEnabled=${this._preheatEnabled}
           .followDeviceSetpoint=${this._followDeviceSetpoint}
+          .deviceOverrideHold=${this._deviceOverrideHoldMinutes}
           .priceShift=${this._priceShift}
           .priceConfigured=${this.priceConfigured}
           .touEnabled=${this.touEnabled}
@@ -1420,6 +1428,11 @@ export class RsRoomDetail extends LitElement {
 
   private _onFollowDeviceSetpointChanged(e: CustomEvent<{ value: boolean }>) {
     this._followDeviceSetpoint = e.detail.value;
+    this._autoSave();
+  }
+
+  private _onHoldChanged(e: CustomEvent<{ value: number | null }>) {
+    this._deviceOverrideHoldMinutes = e.detail.value;
     this._autoSave();
   }
 

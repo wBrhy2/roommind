@@ -222,6 +222,8 @@ export interface RoomConfig {
   /** K the schedule target may move with the electricity price, 0 = off. */
   price_shift?: number;
   follow_device_setpoint?: boolean;
+  /** How long device overrides stick: 30-minute steps, 0 = until changed back, null = until next schedule change. */
+  device_override_hold_minutes?: number | null;
   window_sensors: string[];
   window_open_delay: number;
   window_close_delay: number;

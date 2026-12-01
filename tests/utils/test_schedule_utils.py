@@ -15,6 +15,7 @@ from homeassistant.util import dt as dt_util
 from custom_components.roommind.const import SCHEDULE_UNREADABLE_HOLD_HOURS, TargetTemps
 from custom_components.roommind.utils.schedule_utils import (
     band_in_force,
+    device_override_hold_label,
     find_active_block,
     get_active_schedule_entity,
     make_target_resolver,
@@ -1972,6 +1973,61 @@ def test_hold_under_an_unreadable_schedule_ends_after_the_fallback(hass):
     now = time.time()
     until = override_hold_until(hass, _HOLD_ROOM, now=now)
     assert until == now + SCHEDULE_UNREADABLE_HOLD_HOURS * 3600
+
+
+# ---------------------------------------------------------------------------
+# override_hold_until with the configured device-override hold
+# ---------------------------------------------------------------------------
+
+
+def test_configured_hold_ends_after_the_set_minutes():
+    """A room-set hold beats the schedule boundary, half-hour steps included."""
+    room = {**_HOLD_ROOM, "device_override_hold_minutes": 90}
+    nxt = datetime.fromtimestamp(time.time() + 7200, UTC)
+    now = time.time()
+    assert override_hold_until(_hold_hass("on", nxt), room, now=now) == now + 90 * 60
+
+
+def test_configured_hold_ends_after_the_set_minutes_without_a_schedule():
+    """Even a schedule-less room expires the hold; only the unset field holds forever."""
+    room = {"schedules": [], "device_override_hold_minutes": 30}
+    now = time.time()
+    assert override_hold_until(_hold_hass(None), room, now=now) == now + 30 * 60
+
+
+def test_configured_hold_zero_holds_until_changed():
+    room = {**_HOLD_ROOM, "device_override_hold_minutes": 0}
+    nxt = datetime.fromtimestamp(time.time() + 7200, UTC)
+    assert override_hold_until(_hold_hass("on", nxt), room) is None
+
+
+def test_configured_hold_zero_holds_forever_without_a_schedule():
+    """0 = permanent reads the same as the old schedule-less default."""
+    room = {"schedules": [], "device_override_hold_minutes": 0}
+    assert override_hold_until(_hold_hass(None), room) is None
+
+
+def test_unset_hold_keeps_the_schedule_boundary():
+    """None leaves the pre-existing behaviour untouched."""
+    room = {**_HOLD_ROOM, "device_override_hold_minutes": None}
+    nxt = datetime.fromtimestamp(time.time() + 1800, UTC)
+    assert override_hold_until(_hold_hass("on", nxt), room) == nxt.timestamp()
+
+
+def test_malformed_hold_falls_back_to_the_schedule_boundary():
+    """Stored junk (negative, bool, string) reads as "unset", never as a crash."""
+    nxt = datetime.fromtimestamp(time.time() + 1800, UTC)
+    for junk in (-30, True, "90"):
+        room = {**_HOLD_ROOM, "device_override_hold_minutes": junk}
+        assert override_hold_until(_hold_hass("on", nxt), room) == nxt.timestamp()
+
+
+def test_hold_label_describes_the_stored_choice():
+    assert device_override_hold_label(_HOLD_ROOM) == "until the schedule changes"
+    assert device_override_hold_label({"device_override_hold_minutes": 0}) == "until it is changed back"
+    assert device_override_hold_label({"device_override_hold_minutes": 120}) == "for 2 hours"
+    assert device_override_hold_label({"device_override_hold_minutes": 60}) == "for 1 hour"
+    assert device_override_hold_label({"device_override_hold_minutes": 90}) == "for 90 minutes"
 
 
 def test_make_target_resolver_composes_tou_adjust_before_mold_and_cap():

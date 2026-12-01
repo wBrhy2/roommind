@@ -140,6 +140,7 @@ from .utils.price_utils import PriceSignal
 from .utils.schedule_utils import (
     band_in_force,
     cap_to_eco,
+    device_override_hold_label,
     override_hold_until,
     price_shifted,
     resolve_schedule_index,
@@ -847,14 +848,16 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         return {**room, "override_heat": None, "override_cool": None, "override_until": None, "override_type": None}
 
     async def _async_adopt_device_setpoints(self, room: dict, settings: dict, manual_hold: bool = False) -> dict:
-        """Take a setpoint changed on a device over as the room target until the schedule changes next (#259).
+        """Take a setpoint changed on a device over as the room target; how long it sticks is configurable (#259).
 
         The value set on the device becomes the target, as with the room climate
-        entity; a direct setpoint offset comes off again. Every device is observed,
-        so its last setpoint is current when the room opts in. Returns the room
-        with the override applied. While *manual_hold* is on the observation keeps
-        its baselines fresh, but nothing is adopted: the device is already doing
-        what the person set on it, and an adopted override would outlive the visit (#590).
+        entity; a direct setpoint offset comes off again. The hold is the room's
+        `device_override_hold_minutes` when set, else the schedule changes next.
+        Every device is observed, so its last setpoint is current when the room
+        opts in. Returns the room with the override applied. While *manual_hold* is
+        on the observation keeps its baselines fresh, but nothing is adopted: the
+        device is already doing what the person set on it, and an adopted override
+        would outlive the visit (#590).
         """
         area_id = room.get("area_id", "unknown")
         climate_mode = room.get("climate_mode", "auto")
@@ -897,11 +900,12 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             "override_type": OVERRIDE_CUSTOM,
         }
         _LOGGER.info(
-            "Room '%s': setpoint changed on %s, holding %s/%s until the schedule changes",
+            "Room '%s': setpoint changed on %s, holding %s/%s %s",
             area_id,
             ", ".join(sorted(set(changed_on))),
             band[0],
             band[1],
+            device_override_hold_label(room),
         )
         await self.hass.data[DOMAIN]["store"].async_update_room(area_id, override)
         self.clear_override_seed(area_id)

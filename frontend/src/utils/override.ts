@@ -6,13 +6,31 @@
 import type { ClimateMode, OverrideType, RoomConfig, RoomLiveData } from "../types";
 import { localize } from "./localize";
 
-export const OVERRIDE_DURATIONS_H = [1, 2, 4];
+/** Override durations offered in the UI, in hours (half-hour steps up to a day). */
+export const OVERRIDE_DURATIONS_H = [0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 24];
 
 /** `duration` for an override without end (the backend stores no `override_until`). */
 export const OVERRIDE_PERMANENT_H = 0;
 
 /** Fallback duration of a dashboard quick override in a room without schedule (h). */
 export const QUICK_OVERRIDE_FALLBACK_H = 4;
+
+/** Chip values of the always-visible hold row: the schedule hold, a fixed duration, permanent. */
+export type HoldChoice = "auto" | "perm" | number;
+
+/** `device_override_hold_minutes` -> hold chip value (durations are chips in hours). */
+export function holdChoice(minutes: number | null | undefined): HoldChoice {
+  if (minutes === 0) return "perm";
+  if (minutes == null || minutes < 0) return "auto";
+  return minutes / 60;
+}
+
+/** Hold chip value -> `device_override_hold_minutes` (null = until the next schedule change). */
+export function holdMinutes(choice: HoldChoice): number | null {
+  if (choice === "auto") return null;
+  if (choice === "perm") return 0;
+  return Math.round(choice * 60);
+}
 
 /** Override as the UI shows it: live data, or what the user just set before the poll confirms it. */
 export interface EffectiveOverride {
@@ -136,15 +154,47 @@ export function quickOptions(
   ];
 }
 
-/** WS message for a quick choice: clear, or comfort/eco until the next schedule change. */
+/** WS message for a quick choice: clear, or comfort/eco for the room's configured hold. */
 export function quickMessage(config: RoomConfig, value: QuickValue): Record<string, unknown> {
   if (value === "schedule") return { type: "roommind/override/clear", area_id: config.area_id };
-  return overrideSetMessage(
+  return holdMessage(
     config.area_id,
     value === "comfort" ? "boost" : "eco",
-    QUICK_OVERRIDE_FALLBACK_H,
+    config.device_override_hold_minutes,
     config.climate_mode ?? "auto",
     { heat: 0, cool: 0 },
+  );
+}
+
+/**
+ * WS `roommind/override/set` message honoring the room's stored hold: fixed minutes
+ * (0 = permanent), else until the next schedule change with the usual fallback.
+ */
+export function holdMessage(
+  areaId: string,
+  type: OverrideType,
+  minutes: number | null | undefined,
+  climateMode: ClimateMode,
+  custom: { heat: number; cool: number },
+): Record<string, unknown> {
+  if (minutes != null && minutes >= 0)
+    return overrideSetMessage(areaId, type, minutes / 60, climateMode, custom);
+  return overrideSetMessage(
+    areaId,
+    type,
+    QUICK_OVERRIDE_FALLBACK_H,
+    climateMode,
+    custom,
     true,
   );
+}
+
+/** Optimistic `until` for an override started now: mirrors `holdMessage` server-side. */
+export function holdUntil(
+  minutes: number | null | undefined,
+  nextChange: number | null,
+  nowS: number,
+): number | null {
+  if (minutes != null && minutes >= 0) return minutes === 0 ? null : nowS + minutes * 60;
+  return nextChange != null && nextChange > nowS ? nextChange : nowS + QUICK_OVERRIDE_FALLBACK_H * 3600;
 }

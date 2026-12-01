@@ -10,7 +10,7 @@ import {
   MAX_TARGET_TEMP_C,
   tempRange,
 } from "../utils/temperature";
-import { formatNumber } from "../utils/format";
+import { formatHours, formatNumber } from "../utils/format";
 import { RsScheduleBase } from "./shared/rs-schedule-base";
 import { inputStyles } from "../styles/input-styles";
 import { priceShiftLabel } from "./room-detail/rs-price-shift";
@@ -79,6 +79,8 @@ export class RsScheduleSettings extends RsScheduleBase {
   /** Which lead the pre-heat switch controls here ("" hides it). */
   @property({ type: String }) public preheatSides: "" | "heat" | "cool" | "both" = "";
   @property({ type: Boolean }) public followDeviceSetpoint = false;
+  /** Stored device-override hold: null = until the next schedule change, 0 = until changed back. */
+  @property({ type: Number }) public deviceOverrideHold: number | null = null;
   /** K the schedule target may move with the electricity price (0 = off). */
   @property({ type: Number }) public priceShift = 0;
   /** A price source is set in the settings; without one the option is hidden. */
@@ -295,12 +297,7 @@ export class RsScheduleSettings extends RsScheduleBase {
         wrap
         icon="mdi:gesture-tap"
         .heading=${localize("schedule.follow_device_setpoint_label", l)}
-        .secondary=${localize(
-          this.schedules.length
-            ? "detail.schedule.follow_sub"
-            : "detail.schedule.follow_sub_no_schedule",
-          l,
-        )}
+        .secondary=${this._followSub(l)}
         .checked=${this.followDeviceSetpoint}
         @toggle-changed=${(e: CustomEvent<boolean>) =>
           this._fireValue("follow-device-setpoint-changed", e.detail)}
@@ -378,6 +375,22 @@ export class RsScheduleSettings extends RsScheduleBase {
     if (!when.length) return localize("detail.schedule.eco_sub_manual", l);
     const list = new Intl.ListFormat(l, { type: "disjunction" }).format(when);
     return localize("detail.schedule.eco_sub", l, { when: list });
+  }
+
+  /** Follow-device-setpoint row text: the configured hold decides how long it sticks. */
+  private _followSub(l: string): string {
+    if (this.deviceOverrideHold == null) {
+      return localize(
+        this.schedules.length
+          ? "detail.schedule.follow_sub"
+          : "detail.schedule.follow_sub_no_schedule",
+        l,
+      );
+    }
+    if (this.deviceOverrideHold === 0) return localize("detail.schedule.follow_sub_perm", l);
+    return localize("detail.schedule.follow_sub_hold", l, {
+      time: formatHours(this.deviceOverrideHold / 60, l),
+    });
   }
 
   private _onEditClick(e: Event, part: ScheduleCardPart) {

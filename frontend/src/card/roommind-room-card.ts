@@ -5,6 +5,7 @@ import { localize, uiLanguage, type TranslationKey } from "../utils/localize";
 import { errorText } from "../utils/errors";
 import { deviceAbilities, modeFits } from "../utils/device-utils";
 import {
+  formatClock,
   getModeClass,
   hintText,
   roomKind,
@@ -25,8 +26,9 @@ import {
 import { MAX_TARGET_TEMP_C, MIN_TARGET_TEMP_C } from "../utils/temperature";
 import { serverNow } from "../utils/server-clock";
 import {
-  OVERRIDE_DURATIONS_H,
+  OVERRIDE_PERMANENT_H,
   QUICK_OVERRIDE_FALLBACK_H,
+  holdUntil,
   isInvalidBand,
   overrideBand,
   overrideSetMessage,
@@ -552,10 +554,10 @@ export class RoomMindRoomCard extends LitElement {
                 </div>
                 <div class="duration">
                   <span>${localize("detail.override.duration", l)}</span>
-                  ${OVERRIDE_DURATIONS_H.map(
-                    (hours) =>
-                      html`<button class="chip" @click=${() => this._activate(room, hours)}>
-                        ${formatHours(hours, l)}
+                  ${this._holdChips(room).map(
+                    (chip) =>
+                      html`<button class="chip" @click=${() => this._activate(room, chip)}>
+                        ${chip.label}
                       </button>`,
                   )}
                 </div>
@@ -777,7 +779,7 @@ export class RoomMindRoomCard extends LitElement {
         ? { type: null, until: null }
         : {
             type: value === "comfort" ? "boost" : "eco",
-            until: next != null && next > now ? next : now + QUICK_OVERRIDE_FALLBACK_H * 3600,
+            until: holdUntil(room.device_override_hold_minutes, next, now),
           };
     try {
       // Comfort/eco take the stored targets on the server: flush a pending stepper edit first
@@ -796,7 +798,29 @@ export class RoomMindRoomCard extends LitElement {
     this._optimisticOverride = null;
   }
 
-  private async _activate(room: RoomConfig, hours: number): Promise<void> {
+  /** A duration chip of the card's compact hold picker; 0 = permanent, "until" = next change. */
+  private _holdChips(room: RoomConfig): { label: string; hours: number | "until" }[] {
+    const l = this._lang;
+    const chips: { label: string; hours: number | "until" }[] = [];
+    const now = serverNow() / 1000;
+    const next = scheduleNextChange(room, this.hass.states);
+    if (next != null && next > now) {
+      chips.push({
+        label: localize("detail.override.until_change", l, { time: formatClock(next, l) }),
+        hours: "until",
+      });
+    }
+    const common = [0.5, 1, 2, 4];
+    const hold = room.device_override_hold_minutes;
+    if (hold != null && hold > 0 && !common.includes(hold / 60)) {
+      chips.push({ label: formatHours(hold / 60, l), hours: hold / 60 });
+    }
+    for (const h of common) chips.push({ label: formatHours(h, l), hours: h });
+    chips.push({ label: localize("hero.permanent", l), hours: OVERRIDE_PERMANENT_H });
+    return chips;
+  }
+
+  private async _activate(room: RoomConfig, chip: { hours: number | "until" }): Promise<void> {
     const type = this._pending;
     if (!type) return;
     const mode = this._climateMode(room);
@@ -806,9 +830,23 @@ export class RoomMindRoomCard extends LitElement {
       this._error = localize("override.invalid_band", this._lang);
       return;
     }
+    const now = serverNow() / 1000;
+    const next = scheduleNextChange(room, this.hass.states);
+    const picked = chip.hours;
+    const untilChange = picked === "until";
+    const hours = untilChange ? QUICK_OVERRIDE_FALLBACK_H : picked;
     this._pending = null;
     this._error = "";
-    this._optimisticOverride = { type, until: serverNow() / 1000 + hours * 3600 };
+    this._optimisticOverride = {
+      type,
+      until: untilChange
+        ? next != null && next > now
+          ? next
+          : now + QUICK_OVERRIDE_FALLBACK_H * 3600
+        : hours === 0
+          ? null
+          : now + hours * 3600,
+    };
     void this._refocusPreset(type);
     try {
       // Comfort/eco take the stored targets on the server: a stepper edit still waiting
@@ -817,7 +855,9 @@ export class RoomMindRoomCard extends LitElement {
         clearTimeout(this._tempsTimer);
         await this._saveTemps();
       }
-      await this.hass.callWS(overrideSetMessage(room.area_id, type, hours, mode, custom));
+      await this.hass.callWS(
+        overrideSetMessage(room.area_id, type, hours, mode, custom, untilChange),
+      );
       await refreshRooms(true);
     } catch (err) {
       this._error = this._message(err, "override.error_set");

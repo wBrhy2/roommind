@@ -26,6 +26,8 @@ from .const import (
     DEFAULT_TOU_HEAT_MIN,
     DEFAULT_TOU_STORE_GAP,
     DEFAULT_TOU_SWING,
+    DEVICE_OVERRIDE_HOLD_MAX_MINUTES,
+    DEVICE_OVERRIDE_HOLD_STEP_MINUTES,
     DOMAIN,
     MAX_CO2_THRESHOLD,
     MAX_PRICE_SHIFT_K,
@@ -122,6 +124,15 @@ def _number_entity_or_empty(value: object) -> str:
     return value
 
 
+def _device_override_hold_minutes(value: object) -> int:
+    """How long device overrides stick (None = until the schedule changes, 0 = until changed back)."""
+    minutes = vol.Coerce(int)(value)
+    vol.Range(min=0, max=DEVICE_OVERRIDE_HOLD_MAX_MINUTES)(minutes)
+    if minutes % DEVICE_OVERRIDE_HOLD_STEP_MINUTES:
+        raise vol.Invalid("must be in half-hour steps")
+    return minutes
+
+
 def _validate_device_valve(device: dict) -> dict:
     """Direct valve control (#413) is for TRVs; it takes effect once both degree entities are set."""
     opening, closing = device.get("valve_opening_entity"), device.get("valve_closing_entity")
@@ -168,6 +179,7 @@ _ROOM_SAVE_FIELDS = (
     "tou_overrides",
     "tou_schedule_enabled",
     "follow_device_setpoint",
+    "device_override_hold_minutes",
     "climate_mode",
     "schedules",
     "schedule_selector_entity",
@@ -830,6 +842,9 @@ async def websocket_list_rooms(
             }
         ],
         vol.Optional("follow_device_setpoint"): bool,
+        vol.Optional("device_override_hold_minutes"): vol.Any(
+            None, _device_override_hold_minutes
+        ),
         vol.Optional("climate_mode"): vol.In(CLIMATE_MODES),
         vol.Optional("schedules"): [{vol.Required("entity_id"): str}],
         vol.Optional("schedule_selector_entity"): str,
