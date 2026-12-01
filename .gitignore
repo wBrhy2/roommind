@@ -228,3 +228,6 @@ docs/plans/
 # Worktrees
 .worktrees/
 
+
+# Installed dependency copies (build artifacts, never belong in git)
+.pydeps/
