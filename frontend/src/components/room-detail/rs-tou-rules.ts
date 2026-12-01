@@ -105,6 +105,10 @@ export class RsTouRules extends LitElement {
     css`
       .view-body {
         cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 4px 12px 8px;
       }
 
       .hint {
@@ -128,12 +132,17 @@ export class RsTouRules extends LitElement {
         min-width: 0;
         cursor: pointer;
         overflow-wrap: anywhere;
+        line-height: 1.45;
       }
       .row-name {
         font-weight: 500;
       }
       .row-item {
-        padding: 2px 0;
+        padding: 6px 10px;
+        border-radius: 10px;
+      }
+      .row-item:hover {
+        background: var(--rs-fill);
       }
       .row-item.off .row-summary {
         opacity: 0.5;
