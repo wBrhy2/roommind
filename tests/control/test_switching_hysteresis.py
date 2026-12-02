@@ -454,7 +454,8 @@ async def test_bangbang_min_run_continues_up_to_the_ceiling(temp, expected):
 )
 @pytest.mark.asyncio
 async def test_bangbang_cooling_min_run_continues_up_to_the_ceiling(temp, expected):
-    ctrl = _controller(COOL_ROOM, outdoor_temp=30.0, **_within_min_run(MODE_COOLING))
+    # Pins the bang-bang ceiling: prior-MPC stand-in control would plan this on the model.
+    ctrl = _controller({**COOL_ROOM, "prior_mpc_enabled": False}, outdoor_temp=30.0, **_within_min_run(MODE_COOLING))
     assert await ctrl.async_evaluate(temp, TargetTemps(heat=None, cool=24.0)) == expected
 
 

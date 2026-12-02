@@ -602,7 +602,7 @@ async def test_bangbang_heats_with_split_below_heat():
 async def test_bangbang_cools_with_split_above_cool():
     """Above cool target with split targets, bangbang cools."""
     hass = build_hass()
-    room = make_room(thermostats=[], acs=["climate.ac"])
+    room = make_room(thermostats=[], acs=["climate.ac"], prior_mpc_enabled=False)
     model_mgr = RoomModelManager()
     ctrl = MPCController(
         hass,
@@ -646,7 +646,7 @@ async def test_bangbang_heat_only_none_cool():
 async def test_bangbang_cool_only_none_heat():
     """TargetTemps(heat=None, cool=24.0) above cool target cools."""
     hass = build_hass()
-    room = make_room(thermostats=[], acs=["climate.ac"])
+    room = make_room(thermostats=[], acs=["climate.ac"], prior_mpc_enabled=False)
     model_mgr = RoomModelManager()
     ctrl = MPCController(
         hass,
@@ -717,7 +717,7 @@ async def test_async_evaluate_split_heats_below_heat():
 async def test_async_evaluate_split_cools_above_cool():
     """Full async_evaluate: temp above cool target → COOLING."""
     hass = build_hass()
-    room = make_room(thermostats=[], acs=["climate.ac"])
+    room = make_room(thermostats=[], acs=["climate.ac"], prior_mpc_enabled=False)
     model_mgr = RoomModelManager()
     ctrl = MPCController(
         hass,

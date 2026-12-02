@@ -31,6 +31,8 @@ from .const import (
     DOMAIN,
     MAX_CO2_THRESHOLD,
     MAX_PRICE_SHIFT_K,
+    PRIOR_MPC_Q_MAX_W,
+    PRIOR_MPC_Q_MIN_W,
     MIN_CO2_THRESHOLD,
     MIN_OCCUPANCY_ECO_DELAY_MINUTES,
     MIN_OCCUPANCY_MANUAL_RESUME_DELAY_MINUTES,
@@ -168,6 +170,8 @@ _ROOM_SAVE_FIELDS = (
     "occupancy_manual_enabled",
     "occupancy_manual_resume_delay",
     "preheat_enabled",
+    "prior_mpc_enabled",
+    "prior_mpc_q_heat",
     "price_shift",
     "tou_store_enabled",
     "tou_heat_min",
@@ -811,6 +815,13 @@ async def websocket_list_rooms(
         ),
         vol.Optional("preheat_enabled"): bool,
         vol.Optional("price_shift"): vol.All(vol.Coerce(float), vol.Range(min=0, max=MAX_PRICE_SHIFT_K)),
+        # MPC on stand-in priors during the learning phase. blank/None = auto:
+        # on for rooms with a compressor (AC-type device or compressor-protection
+        # group member), off elsewhere. The assumed heater size is watts.
+        vol.Optional("prior_mpc_enabled"): vol.Any(None, bool),
+        vol.Optional("prior_mpc_q_heat"): vol.Any(
+            None, vol.All(vol.Coerce(float), vol.Range(min=PRIOR_MPC_Q_MIN_W, max=PRIOR_MPC_Q_MAX_W))
+        ),
         # Time-of-Use store layer: per-room participation and consent limits
         # (blank/None = inherit the global limits from settings).
         vol.Optional("tou_store_enabled"): bool,

@@ -31,6 +31,7 @@ import math
 import time
 
 from ..const import (
+    PRIOR_MPC_LEGACY_HEATER_W,
     RESIDUAL_SCALE_EMA_ALPHA,
     RESIDUAL_SCALE_MAX,
     RESIDUAL_SCALE_MIN,
@@ -722,6 +723,32 @@ class ThermalEKF:
         self._x[0] = T_measured
         self._initialized = True
 
+    def seed_priors(self, q_heat_w: float | None, q_cool_w: float | None) -> bool:
+        """Seed the heater-size prior, as long as no observation has come in.
+
+        The MPC plans from these betas while the model is still uncalibrated, so
+        a compressor room can run gentle stand-in control instead of bang-bang.
+        Watts map through the same implicit room capacity as the default prior
+        (beta_h 3.0 °C/h ↔ 800 W), keeping rooms that set nothing unchanged.
+        Once real observations have trained the filter, this is a no-op: the
+        learned value is the truth.
+        """
+        if self._n_updates:
+            return False
+        per_w = self._DEFAULT_BETA_H / PRIOR_MPC_LEGACY_HEATER_W
+        changed = False
+        for idx, q_w, lo, hi in (
+            (2, q_heat_w, self._BETA_H_MIN, self._BETA_H_MAX),
+            (3, q_cool_w, self._BETA_C_MIN, self._BETA_C_MAX),
+        ):
+            if q_w is None:
+                continue
+            beta = float(min(max(float(q_w) * per_w, lo), hi))
+            if abs(self._x[idx] - beta) > 1e-9:
+                self._x[idx] = beta
+                changed = True
+        return changed
+
     def get_model(self) -> RCModel:
         """Extract an RCModel (C=1 normalization) for the MPC optimizer.
 
@@ -1272,6 +1299,14 @@ class RoomModelManager:
         if area_id not in self._estimators:
             return 0.0
         return self._estimators[area_id].confidence
+
+    def ensure_priors(self, area_id: str, q_heat_w: float | None, q_cool_w: float | None) -> bool:
+        """Seed stand-in heater sizes into a room model that has learned nothing yet.
+
+        Returns True when the seed changed the model. Rooms past their first
+        observation keep what they learned.
+        """
+        return self.get_estimator(area_id).seed_priors(q_heat_w, q_cool_w)
 
     def get_prediction_std(
         self,

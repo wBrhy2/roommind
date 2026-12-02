@@ -32,6 +32,18 @@ This setting does **not** change your schedule targets, overrides, comfort tempe
 
 The per-room `Pre-heat before schedule blocks` switch beats both modes: switched off, no lead, whatever the mode says.
 
+### While the model learns (stand-in values)
+
+A room's thermal model needs roughly 60 idle and 20 heating observations before the MPC is trusted. What happens until then depends on the room:
+
+- **Rooms with a compressor** - an AC-type device, or a device listed in a compressor-protection group - run the MPC on the model's **stand-in priors** instead of on/off control. The room is assumed to have a 2.5 kW heater until the filter learns the truth, so a cold room is pushed with gentle mid-band power rather than slammed to the device's boost ceiling every cycle - the worst-COP corner for a variable-speed compressor.
+- **Clamps during this phase**: the power fraction stays at or below 50 % (rising toward 100 % as calibration progresses), and proportional setpoints stay within 2 °C of the target (above it for heating, below for cooling).
+- **Other rooms** keep the classic behavior: plain on/off control with hysteresis until the model calibrates, then MPC.
+
+Two per-room fields tune this (set them through the room API, `roommind/rooms/save`, until a UI control lands): `prior_mpc_enabled` - blank = auto per the rules above, on/off forces either - and `prior_mpc_q_heat` in watts, the heater size assumed while learning; blank = 2500 W.
+
+The Activity tab labels this phase **"MPC (training stand-in values)"** and drops to plain **"MPC"** once calibrated, so a new room's first days explain themselves.
+
 ## Thermostat vs Climate Device
 
 Both options are Home Assistant `climate.*` entities, but RoomMind treats them differently:

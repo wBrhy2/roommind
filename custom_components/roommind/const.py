@@ -177,6 +177,17 @@ DEFAULT_PREHEAT_LEAD_MODE = PREHEAT_LEAD_MODE_MANUAL
 APPROACH_RATE_MIN = 0.2  # Gentlest gap fraction closed per block, at comfort_weight=0 (full efficiency)
 AC_BOOST_DELTA_MIN = 3.0  # Tightest AC setpoint cap (°C above/below target) at comfort_weight=0
 AC_BOOST_DELTA_MAX = 50.0  # Comfort-end AC cap (°C); finite value above any real device range so the cap never binds (inf would break the linear slider interpolation)
+
+# MPC with stand-in priors during the learning phase.
+# Rooms with variable-speed compressors should not ride the bang-bang fallback:
+# full-power setpoints are their worst-COP corner. While the thermal model is
+# uncalibrated, the MPC plans from the seed model with a clamped output instead.
+PRIOR_MPC_SETPOINT_DELTA_C = 2.0  # Proportional setpoints stay within ±2 °C of the target while learning
+PRIOR_MPC_PF_FLOOR = 0.5  # Power-fraction ceiling at confidence 0, rising to 1.0 as the model calibrates
+PRIOR_MPC_ASSUMED_CAPACITY_W = 2500.0  # Heater size assumed for an uncalibrated compressor room (W), when the room sets none
+PRIOR_MPC_LEGACY_HEATER_W = 800.0  # The size the EKF default prior already implies (beta_h 3.0 °C/h ↔ 800 W), so the W→β map keeps legacy rooms unchanged
+PRIOR_MPC_Q_MIN_W = 100.0
+PRIOR_MPC_Q_MAX_W = 20000.0
 PROPORTIONAL_DEADBAND_C = 0.5  # Minimum proportional setpoint change (°C) to resend, in the gentle regime
 PROPORTIONAL_DEADBAND_NEAR_TARGET_C = 0.2  # Finer proportional deadband (°C) within 1°C of target
 PROPORTIONAL_SETPOINT_DWELL_SECONDS = 300  # Minimum time a proportional setpoint stays on the device before a recomputed one replaces it (one MPC block, #317)

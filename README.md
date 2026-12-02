@@ -31,7 +31,7 @@ Further below, I kept the details of the original roommind, and here is what I h
 
 ![Dashboard](docs/images/page-dashboard.png)
 
-- **Self-Learning MPC** - Per-room thermal model (Extended Kalman Filter) that learns your home's heating/cooling behavior over time. Automatic fallback to on/off control while learning.
+- **Self-Learning MPC** - Per-room thermal model (Extended Kalman Filter) that learns your home's heating/cooling behavior over time. Rooms with a compressor run MPC on conservative stand-in values while the model learns - clamped power, setpoints kept near the target - instead of the on/off fallback other rooms get.
 - **Proportional Valve Control** - TRVs receive calculated setpoints instead of simple on/off, producing smoother temperature curves with less overshoot.
 - **Solar Gain Awareness** - Estimates solar irradiance from sun position and weather data. The model learns each room's solar response and reduces unnecessary heating.
 - **Multi-Scheduler** - Multiple `schedule.*` entities per room with selector switching via `input_boolean` or `input_number`.

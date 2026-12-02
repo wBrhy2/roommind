@@ -517,3 +517,125 @@ class TestResidualHeatLearning:
             await coordinator._async_update_data()
         take.assert_not_called()
         assert coordinator._model_manager.get_residual_tau(aid) is None
+
+
+AC_STANDIN_CLIMATE = {
+    "climate.living_room": (
+        "heat",
+        {
+            "hvac_modes": ["heat", "off", "fan_only"],
+            "min_temp": 16,
+            "max_temp": 31,
+            "target_temp_step": 0.5,
+            "temperature": 21,
+            "current_temperature": 18.0,
+            "hvac_action": "idle",
+        },
+    )
+}
+
+
+class TestPriorMpcStandIn:
+    """Compressor rooms run stand-in-prior MPC instead of bang-bang while calibrating."""
+
+    def _ac_room(self, **extra_cfg):
+        return {
+            **SAMPLE_ROOM,
+            "area_id": "standin_room",
+            "thermostats": [],
+            "acs": ["climate.living_room"],
+            "devices": [{"entity_id": "climate.living_room", "type": "ac", "role": "auto"}],
+            **extra_cfg,
+        }
+
+    def test_seed_priors_maps_watts_and_yields_after_learning(self):
+        from custom_components.roommind.control.thermal_model import RoomModelManager
+
+        mgr = RoomModelManager()
+        assert mgr.ensure_priors("seed_room", 2500.0, 2500.0)
+        # Same implicit capacity as the default prior: 800 W ↔ 3.0 °C/h
+        assert mgr.get_model("seed_room").Q_heat == pytest.approx(2500.0 * 3.0 / 800.0, rel=1e-6)
+        assert mgr.get_model("seed_room").Q_cool == pytest.approx(2500.0 * 3.0 / 800.0, rel=1e-6)
+        # The first update only seeds the filter; the first learned observation closes the door.
+        mgr.update("seed_room", 20.1, 5.0, "heating", 5.0)
+        mgr.update("seed_room", 20.4, 5.0, "heating", 5.0)
+        learned = mgr.get_model("seed_room").Q_heat
+        assert not mgr.ensure_priors("seed_room", 9000.0, 9000.0)
+        assert mgr.get_model("seed_room").Q_heat == pytest.approx(learned, rel=1e-9)
+
+    def test_auto_enable_rules(self):
+        from custom_components.roommind.control.mpc_controller import is_prior_mpc_enabled
+
+        ac_room = {"devices": [{"entity_id": "climate.split", "type": "ac"}]}
+        trv_room = {"devices": [{"entity_id": "climate.trv", "type": "trv"}]}
+        assert is_prior_mpc_enabled(ac_room, {})
+        assert not is_prior_mpc_enabled(trv_room, {})
+        assert is_prior_mpc_enabled(trv_room, {"compressor_groups": [{"members": ["climate.trv"]}]})
+        assert is_prior_mpc_enabled({"devices": [], "acs": ["climate.old"]}, {})
+        assert not is_prior_mpc_enabled({**ac_room, "prior_mpc_enabled": False}, {})
+        assert is_prior_mpc_enabled({**trv_room, "prior_mpc_enabled": True}, {})
+
+    @pytest.mark.asyncio
+    async def test_uncalibrated_ac_room_runs_capped_mpc(self, hass, mock_config_entry):
+        room = self._ac_room()
+        store = _make_store_mock({"standin_room": room})
+        hass.data = {"roommind": {"store": store}}
+        hass.states.get = MagicMock(
+            side_effect=make_mock_states_get(temp="16.0", humidity="50.0", extra=AC_STANDIN_CLIMATE)
+        )
+        hass.services.async_call = AsyncMock()
+
+        coordinator = _create_coordinator(hass, mock_config_entry)
+        data = await coordinator._async_update_data()
+        state = data["rooms"]["standin_room"]
+
+        # A fresh model would have made bang-bang report a flat 100 % power.
+        assert state["mode"] == "heating"
+        assert state["prior_mpc_active"] is True
+        assert state["mpc_active"] is True
+        assert 0 < state["heating_power"] <= 50
+        # The stand-in heater size (2.5 kW) replaced the legacy 800 W default prior.
+        assert coordinator._model_manager.get_model("standin_room").Q_heat > 5.0
+        # Sent setpoints never ride the boost cap: target + 2 K, plus the 0.5 step snap.
+        sp_calls = [
+            c.args[2]["temperature"]
+            for c in hass.services.async_call.call_args_list
+            if c.args[:2] == ("climate", "set_temperature") and "temperature" in (c.args[2] or {})
+        ]
+        assert sp_calls, "expected a setpoint command"
+        assert max(sp_calls) <= 21.0 + 2.0 + 0.5 + 1e-9
+        assert state["device_setpoint"] is not None and state["device_setpoint"] <= 23.5 + 1e-9
+
+    @pytest.mark.asyncio
+    async def test_prior_off_keeps_bangbang(self, hass, mock_config_entry):
+        room = self._ac_room(prior_mpc_enabled=False)
+        store = _make_store_mock({"standin_room": room})
+        hass.data = {"roommind": {"store": store}}
+        hass.states.get = MagicMock(
+            side_effect=make_mock_states_get(temp="16.0", humidity="50.0", extra=AC_STANDIN_CLIMATE)
+        )
+        hass.services.async_call = AsyncMock()
+
+        coordinator = _create_coordinator(hass, mock_config_entry)
+        data = await coordinator._async_update_data()
+        state = data["rooms"]["standin_room"]
+
+        assert state["mode"] == "heating"
+        assert state["prior_mpc_active"] is False
+        assert state["heating_power"] == 100
+
+    @pytest.mark.asyncio
+    async def test_trv_room_stays_bangbang_by_default(self, hass, mock_config_entry):
+        room = {**SAMPLE_ROOM, "area_id": "trv_room"}
+        store = _make_store_mock({"trv_room": room})
+        hass.data = {"roommind": {"store": store}}
+        hass.states.get = MagicMock(side_effect=make_mock_states_get(temp="16.0", humidity="50.0"))
+        hass.services.async_call = AsyncMock()
+
+        coordinator = _create_coordinator(hass, mock_config_entry)
+        data = await coordinator._async_update_data()
+        state = data["rooms"]["trv_room"]
+
+        assert state["mode"] == "heating"
+        assert state["prior_mpc_active"] is False
+        assert state["heating_power"] == 100

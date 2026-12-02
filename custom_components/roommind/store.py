@@ -296,6 +296,10 @@ class RoomMindStore:
             "occupancy_eco_enabled": config.get("occupancy_eco_enabled", False),
             "occupancy_eco_delay": config.get("occupancy_eco_delay", DEFAULT_OCCUPANCY_ECO_DELAY_MINUTES),
             "preheat_enabled": config.get("preheat_enabled", True),
+            # MPC on stand-in priors while the thermal model learns (None = auto:
+            # on for compressor rooms) and the heater size (W) it assumes.
+            "prior_mpc_enabled": config.get("prior_mpc_enabled", None),
+            "prior_mpc_q_heat": config.get("prior_mpc_q_heat", None),
             "price_shift": config.get("price_shift", 0.0),
             # Time-of-Use participation and consent limits (blank = inherit global)
             "tou_store_enabled": config.get("tou_store_enabled", False),

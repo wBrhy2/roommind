@@ -592,6 +592,9 @@ class TestFahrenheitConversion:
             "thermostats": [],
             "acs": ["climate.living_room"],
             "devices": [{"entity_id": "climate.living_room", "type": "ac", "role": "auto", "heating_system_type": ""}],
+            # Pins the bang-bang boost ceiling display: an uncalibrated compressor
+            # room now plans gentle stand-in MPC instead.
+            "prior_mpc_enabled": False,
         }
         store = _make_store_mock({"living_room_abc12345": room})
         hass.data = {"roommind": {"store": store}}

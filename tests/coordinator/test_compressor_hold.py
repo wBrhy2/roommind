@@ -27,6 +27,9 @@ AC_ROOM = {
     "acs": [AC],
     "devices": [{"entity_id": AC, "type": "ac", "role": "auto", "heating_system_type": ""}],
     "climate_mode": "heat_only",
+    # These tests pin the bang-bang hold semantics; compressor rooms with an
+    # uncalibrated model now run stand-in prior MPC by default instead.
+    "prior_mpc_enabled": False,
 }
 
 GROUP = {

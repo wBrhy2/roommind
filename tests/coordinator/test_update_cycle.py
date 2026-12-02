@@ -712,6 +712,9 @@ class TestCoverageGaps:
             "acs": ["climate.office_ac"],
             "devices": ([] if climate_mode == "cool_only" else SAMPLE_ROOM["devices"])
             + [{"entity_id": "climate.office_ac", "type": "ac", "role": "auto", "heating_system_type": ""}],
+            # Pins the strict MPC gate: stand-in prior control would keep this
+            # room planning gently while the cooling side is still unlearned.
+            "prior_mpc_enabled": False,
         }
         store = _make_store_mock({"office": room})
         store.get_settings.return_value = {"outdoor_temp_sensor": "sensor.outdoor_temp", **settings}

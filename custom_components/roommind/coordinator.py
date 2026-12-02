@@ -47,6 +47,7 @@ from .const import (
     MAX_SENSOR_STALENESS,
     MAX_TARGET_TEMP,
     MIN_POWER_FRACTION,
+    PRIOR_MPC_SETPOINT_DELTA_C,
     MIN_TARGET_TEMP,
     MODE_COOLING,
     MODE_FAN,
@@ -964,6 +965,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 "active_schedule_index": -1,
                 "confidence": None,
                 "mpc_active": False,
+                "prior_mpc_active": False,
                 "presence_away": False,
                 "occupancy_vacant": False,
                 "manual_hold": False,
@@ -1262,6 +1264,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             price_level=self._price_level_for(room),
         )
         mode, power_fraction = await controller.async_evaluate(current_temp, targets)
+        prior_mpc = bool(controller.prior_path_used)
 
         # Compute effective single target_temp for display/history (mode + climate_mode aware)
         climate_mode = room.get("climate_mode", "auto")
@@ -1779,7 +1782,8 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             ),
             cover_eids=cover_eids,
             cover_result=cover_result,
-            mpc_active=mpc_active,
+            mpc_active=mpc_active or prior_mpc,
+            prior_mpc_active=prior_mpc,
             compressor_protection_reason=compressor_protection_reason,
             compressor_protection_until=compressor_protection_until,
             coil_dry=coil_dry,
@@ -2071,6 +2075,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             "target_reason": state.get("target_reason") or "",
             "price_level": state.get("price_level"),
             "mpc_active": bool(state.get("mpc_active")),
+            "prior_mpc_active": bool(state.get("prior_mpc_active")),
             "window_open": bool(state.get("window_open")),
             "force_off": bool(state.get("force_off")),
             "presence_away": bool(state.get("presence_away")),
@@ -2146,8 +2151,12 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 KIND_MODE,
                 f"parked: {cur['parked_mode']}" if cur["parked_mode"] else "parked mode released",
             )
-        if cur["mpc_active"] != prev["mpc_active"]:
-            log.record(area_id, now, KIND_MPC, "MPC" if cur["mpc_active"] else "on/off fallback")
+        if cur["mpc_active"] != prev["mpc_active"] or cur["prior_mpc_active"] != prev["prior_mpc_active"]:
+            if cur["prior_mpc_active"]:
+                mpc_label = "MPC (training stand-in values)"
+            else:
+                mpc_label = "MPC" if cur["mpc_active"] else "on/off fallback"
+            log.record(area_id, now, KIND_MPC, mpc_label)
         if cur["compressor_active"] != prev["compressor_active"] or (
             cur["compressor_active"] and cur["compressor_reason"] != prev["compressor_reason"]
         ):
@@ -2275,6 +2284,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         q_residual: float = 0.0,
         cover_result: CoverResult,
         mpc_active: bool,
+        prior_mpc_active: bool = False,
         compressor_protection_reason: str | None = None,
         compressor_protection_until: float | None = None,
         coil_dry: CoilDryRoomResult | None = None,
@@ -2358,6 +2368,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 direct_target=direct_target,
                 head_offset=_head_shift,
                 boost_caps=boost_caps,
+                prior_delta=PRIOR_MPC_SETPOINT_DELTA_C if prior_mpc_active else None,
             ),
             "window_open": window_open,
             **build_override_live(
@@ -2367,6 +2378,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             "active_schedule_index": self._get_active_schedule_index(room),
             "confidence": self._model_manager.get_confidence(area_id),
             "mpc_active": mpc_active,
+            "prior_mpc_active": prior_mpc_active,
             "preheat": preheat,
             "setback": setback,
             "presence_away": presence_away,
@@ -2465,6 +2477,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         direct_target: float | None = None,
         head_offset: float = 0.0,
         boost_caps: tuple[float | None, float | None] = (None, None),
+        prior_delta: float | None = None,
     ) -> float | None:
         """Compute the device setpoint for UI display (Full Control only).
 
@@ -2488,6 +2501,9 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             sp = round(current_temp + power_fraction * (boost - current_temp), 1)
             sp = max(target_temp, sp)
             sp = min(boost, sp)
+            if prior_delta is not None:
+                # Stand-in phase mirrors async_apply(): the sent value never rides the cap.
+                sp = min(sp, target_temp + prior_delta)
             if has_thermostats:
                 return _within_boost_cap(sp, boost_caps[0], target_temp)
             sp = min(boost, round(sp + head_offset, 1))
@@ -2498,6 +2514,8 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             sp = round(current_temp - power_fraction * (current_temp - boost), 1)
             sp = max(boost, sp)
             sp = min(target_temp, sp)
+            if prior_delta is not None:
+                sp = max(sp, target_temp - prior_delta)
             return max(boost, round(sp + head_offset, 1))
 
         return None

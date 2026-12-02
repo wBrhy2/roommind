@@ -39,6 +39,9 @@ from ..const import (
     MODE_HEATING,
     MODE_IDLE,
     PREHEAT_LEAD_MODE_AUTO,
+    PRIOR_MPC_ASSUMED_CAPACITY_W,
+    PRIOR_MPC_PF_FLOOR,
+    PRIOR_MPC_SETPOINT_DELTA_C,
     PROPORTIONAL_DEADBAND_C,
     PROPORTIONAL_DEADBAND_NEAR_TARGET_C,
     PROPORTIONAL_SETPOINT_DWELL_SECONDS,
@@ -1387,6 +1390,36 @@ def is_mpc_active(
     return True
 
 
+def is_prior_mpc_enabled(room_config: dict, settings: dict | None) -> bool:
+    """Whether an uncalibrated room runs MPC on stand-in priors instead of bang-bang.
+
+    Bang-bang is binary and rides the full boost cap — the worst-COP corner for a
+    variable-speed compressor. The stand-in path keeps the MPC running off the seed
+    model with a clamped output. A per-room switch wins; otherwise it auto-enables
+    for rooms with a compressor: an AC-type device, or a device listed in the
+    compressor-protection groups (whose min-run gating is exactly what gentle power
+    commands want to steer).
+    """
+    explicit = room_config.get("prior_mpc_enabled")
+    if explicit is not None:
+        return bool(explicit)
+    devices = room_config.get("devices") or []
+    eids: set[str] = set()
+    for dev in devices:
+        if isinstance(dev, dict):
+            eid = str(dev.get("entity_id") or "")
+            if eid:
+                eids.add(eid)
+            if str(dev.get("type") or "").lower() == "ac":
+                return True
+    if room_config.get("acs"):
+        return True
+    for group in (settings or {}).get("compressor_groups") or []:
+        if eids & {str(m) for m in group.get("members", [])}:
+            return True
+    return False
+
+
 class MPCController:
     """MPC-based climate controller for a single room.
 
@@ -1514,6 +1547,14 @@ class MPCController:
             AC_BOOST_DELTA_MAX,
             AC_BOOST_DELTA_MIN + (AC_BOOST_DELTA_MAX - AC_BOOST_DELTA_MIN) * weight / DEFAULT_COMFORT_WEIGHT,
         )
+        # Stand-in-prior MPC for compressor rooms while the thermal model calibrates.
+        self._prior_mpc_allowed = is_prior_mpc_enabled(room_config, s)
+        self.prior_path_used = False
+        self._prior_path = False
+        if self._prior_mpc_allowed:
+            q_w = room_config.get("prior_mpc_q_heat")
+            q_w = float(q_w) if q_w is not None else PRIOR_MPC_ASSUMED_CAPACITY_W
+            model_manager.ensure_priors(self._area_id, q_w, q_w)
 
     async def async_evaluate(
         self,
@@ -1566,8 +1607,22 @@ class MPCController:
             q_occupancy=self.q_occupancy,
         )
         if pred_std < MPC_MAX_PREDICTION_STD and self._has_enough_data(can_heat, can_cool):
+            self._prior_path = False
+            self.prior_path_used = False
             return self._evaluate_mpc(current_temp, targets)
+        if self._prior_mpc_allowed:
+            # Learning phase for a compressor room: MPC on the seed model with a
+            # clamped output, not bang-bang. The cap lifts with model confidence,
+            # so the path meets calibrated MPC without a mode cliff.
+            mode, pf = self._evaluate_mpc(current_temp, targets)
+            conf = max(0.0, min(1.0, self._model_manager.get_confidence(self._area_id)))
+            cap = PRIOR_MPC_PF_FLOOR + (1.0 - PRIOR_MPC_PF_FLOOR) * conf
+            self._prior_path = mode != MODE_IDLE
+            self.prior_path_used = mode != MODE_IDLE
+            return mode, min(pf, cap) if mode != MODE_IDLE else 0.0
         # Bang-bang fallback: binary control (1.0 power) for fast EKF learning
+        self._prior_path = False
+        self.prior_path_used = False
         mode = self._evaluate_bangbang(current_temp, targets)
         return mode, 1.0 if mode != MODE_IDLE else 0.0
 
@@ -2458,6 +2513,8 @@ class MPCController:
                             )
                             t = max(effective_target, t)
                             t = min(trv_heat_boost, t)
+                            if self._prior_path:
+                                t = min(t, effective_target + PRIOR_MPC_SETPOINT_DELTA_C)
                         else:
                             t = trv_heat_boost if self.has_external_sensor else effective_target
                         ha_t = self._heating_setpoint_ha(cmd.entity_id, t, effective_target, direct_target)
@@ -2477,6 +2534,8 @@ class MPCController:
                             )
                             t = max(effective_target, t)
                             t = min(ac_heat_boost, effective_target + self._ac_boost_delta, t)
+                            if self._prior_path:
+                                t = min(t, effective_target + PRIOR_MPC_SETPOINT_DELTA_C)
                         else:
                             t = effective_target
                         shift = self._head_offset(cmd.entity_id, "heat")
@@ -2538,6 +2597,9 @@ class MPCController:
                 trv_target = max(effective_target, trv_target)
                 # Ceiling: never above boost target
                 trv_target = min(trv_heat_boost, trv_target)
+                if self._prior_path:
+                    # Stand-in phase: a proportional push beyond this is a guess, not a plan.
+                    trv_target = min(trv_target, effective_target + PRIOR_MPC_SETPOINT_DELTA_C)
             else:
                 trv_target = trv_heat_boost if self.has_external_sensor else effective_target
             for eid in thermostats:
@@ -2570,6 +2632,8 @@ class MPCController:
                 )
                 ac_heat_target = max(effective_target, ac_heat_target)
                 ac_heat_target = min(ac_heat_boost, effective_target + self._ac_boost_delta, ac_heat_target)
+                if self._prior_path:
+                    ac_heat_target = min(ac_heat_target, effective_target + PRIOR_MPC_SETPOINT_DELTA_C)
             else:
                 ac_heat_target = effective_target
             for eid in acs:
@@ -2619,6 +2683,8 @@ class MPCController:
                     1,
                 )
                 ac_cool_target = max(ac_cool_boost, effective_target - self._ac_boost_delta, ac_cool_target)
+                if self._prior_path:
+                    ac_cool_target = max(ac_cool_target, effective_target - PRIOR_MPC_SETPOINT_DELTA_C)
                 ac_cool_target = min(effective_target, ac_cool_target)
             else:
                 ac_cool_target = effective_target
