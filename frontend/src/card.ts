@@ -29,6 +29,5 @@ if (!w.customCards.some((c) => c.type === "roommind-room-card")) {
       return localize("roomcard.description", uiLanguage());
     },
     preview: true,
-    documentationURL: "https://github.com/snazzybean/roommind#dashboard-card",
   });
 }

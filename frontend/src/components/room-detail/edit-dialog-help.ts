@@ -43,9 +43,6 @@ export const editDialogHelpStyles = css`
   }
 `;
 
-const CONTROL_DOCS_URL =
-  "https://github.com/snazzybean/roommind/blob/main/docs/control-and-devices.md";
-
 export function temperaturesHelp(lang: string) {
   return html`<div slot="info">
     <p><strong>${localize("schedule.help_temps_title", lang)}</strong></p>
@@ -111,20 +108,12 @@ export function scheduleHelp(lang: string) {
 export function devicesHelp(lang: string) {
   return html`<div slot="info">
     <p>${localize("devices.info.intro", lang)}</p>
-    <a class="helper-link" href=${CONTROL_DOCS_URL} target="_blank" rel="noreferrer">
-      ${localize("common.learn_more", lang)}
-    </a>
   </div>`;
 }
-
-const MODES_DOCS_URL = "https://github.com/snazzybean/roommind#full-control-vs-managed-mode";
 
 export function sensorsHelp(lang: string) {
   return html`<div slot="info">
     <p>${localize("sensors.help", lang)}</p>
-    <a class="helper-link" href=${MODES_DOCS_URL} target="_blank" rel="noreferrer">
-      ${localize("common.learn_more", lang)}
-    </a>
   </div>`;
 }
 

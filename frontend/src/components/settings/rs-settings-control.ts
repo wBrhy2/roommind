@@ -11,9 +11,6 @@ import { preheatLeadHours, DEFAULT_COMFORT_WEIGHT } from "../../utils/constants"
 import { formatHours } from "../../utils/format";
 import "../shared/rs-segmented";
 
-const CONTROL_DOCS_URL =
-  "https://github.com/snazzybean/roommind/blob/main/docs/control-and-devices.md";
-
 @customElement("rs-settings-control")
 export class RsSettingsControl extends RsSettingsBase {
   @property({ attribute: false }) public hass!: HomeAssistant;
@@ -138,9 +135,6 @@ export class RsSettingsControl extends RsSettingsBase {
                     l,
                   )}
                 </p>
-                <a class="helper-link" href=${CONTROL_DOCS_URL} target="_blank" rel="noreferrer">
-                  ${localize("common.learn_more", l)}
-                </a>
               </div>
             `
           : nothing

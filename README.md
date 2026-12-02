@@ -65,8 +65,6 @@ Further below, I kept the details of the original roommind, and here is what I h
 
 ## Installation
 
-[![Open your Home Assistant instance and open RoomMind inside HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=snazzybean&repository=roommind&category=integration)
-
 ### HACS (Recommended)
 
 1. Open HACS in Home Assistant
