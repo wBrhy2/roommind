@@ -724,6 +724,7 @@ export class RsRoomDetail extends LitElement {
       <div class="mode">
         <div class="mode-label">${localize("room.section.climate_mode", l)}</div>
         <rs-segmented
+          text-wrap
           .label=${localize("room.section.climate_mode", l)}
           .options=${offered.map((m) => ({ value: m.value, label: localize(m.key, l), icon: m.icon }))}
           .value=${this._climateMode}

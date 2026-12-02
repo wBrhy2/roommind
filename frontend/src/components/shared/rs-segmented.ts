@@ -14,6 +14,7 @@ export interface RsSegmentOption {
  * Manual activation on purpose: options often trigger a request, an arrow key must not send
  * one per step. `value` may be null (nothing picked). Fires `value-changed` with `{ value }`.
  * `wrap`: options flow onto a second line when they do not fit (many or long labels).
+ * `textWrap`: a long label wraps inside its button instead of being cut off with an ellipsis.
  * `reselect`: a click on the picked option fires again (e.g. "today" moves its end to now).
  */
 @customElement("rs-segmented")
@@ -25,6 +26,7 @@ export class RsSegmented extends LitElement {
   @property({ type: String, reflect: true }) public size: "sm" | "md" = "md";
   @property({ type: Boolean, reflect: true }) public disabled = false;
   @property({ type: Boolean, reflect: true }) public wrap = false;
+  @property({ type: Boolean, reflect: true, attribute: "text-wrap" }) public textWrap = false;
   @property({ type: Boolean }) public reselect = false;
 
   static styles = [
@@ -108,6 +110,27 @@ export class RsSegmented extends LitElement {
       button span {
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+
+      /* long labels wrap inside the button; the chip grows a line instead of cutting text off */
+      :host([text-wrap]) button {
+        white-space: normal;
+        height: auto;
+        min-height: 34px;
+        padding-block: 4px;
+      }
+
+      :host([text-wrap]) button span {
+        line-height: 1.25;
+      }
+
+      @media (pointer: coarse) {
+        :host([text-wrap][size="md"]) button {
+          min-height: var(--rs-touch);
+        }
+        :host([text-wrap][size="sm"]) button {
+          min-height: 36px;
+        }
       }
 
       button:hover:not(:disabled):not([aria-disabled="true"]):not([aria-checked="true"]) {
