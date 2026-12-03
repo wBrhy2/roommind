@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Iterable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import partial
 from typing import Any
 
@@ -46,6 +46,8 @@ from .const import (
     MAX_PREDICTION_DELTA,
     MAX_SENSOR_STALENESS,
     MAX_TARGET_TEMP,
+    SENSOR_AGREEMENT_BAND_C,
+    SENSOR_STALE_MINUTES_DEFAULT,
     MIN_POWER_FRACTION,
     PRIOR_MPC_SETPOINT_DELTA_C,
     MIN_TARGET_TEMP,
@@ -98,7 +100,8 @@ from .managers.compressor_group_manager import (
 from .managers.cover_orchestrator import CoverOrchestrator, CoverResult
 from .managers.device_setpoint_tracker import DeviceSetpointTracker
 from .managers.ekf_training_manager import EkfTrainingManager
-from .managers.head_offset_tracker import HeadOffsetTracker
+from .managers.head_offset_tracker import HeadOffsetTracker, _STATE_OF_ACTION
+from .managers.sensor_offset_tracker import SensorOffsetTracker
 from .managers.heat_source_orchestrator import HeatSourcePlan, evaluate_heat_sources
 from .managers.mold_manager import MoldManager
 from .managers.recent_temps import RECENT_WINDOW_S, RecentTemps
@@ -117,6 +120,7 @@ from .utils.activity_log import (
     KIND_PRESENCE,
     KIND_PRICE,
     KIND_REASON,
+    KIND_SENSOR,
     KIND_SETPOINT,
     KIND_TARGET,
     KIND_WINDOW,
@@ -312,6 +316,8 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         self._model_inputs: dict[str, dict[str, float]] = {}
         # Offset of each AC's own sensor from the room sensor while it runs (setpoints in the device's frame)
         self._head_offsets = HeadOffsetTracker()
+        self._sensor_offsets = SensorOffsetTracker()
+        self._temp_sources_state: dict[str, dict] = {}
         # Setpoints changed on the devices themselves, taken over as an override where the room opts in (#259).
         # Kept across reloads: a setpoint sent just before one may be reported just after it.
         self.device_setpoints: DeviceSetpointTracker = hass.data.setdefault(DOMAIN, {}).setdefault(
@@ -437,6 +443,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             self._valve_manager.load_actuation_data(settings.get("valve_last_actuation", {}))
             self._coil_dry_manager.load_state(settings.get("coil_dry_state", {}))
             self._head_offsets.load_state(settings.get("ac_head_offsets", {}))
+            self._sensor_offsets.load_state(settings.get("sensor_cal_offsets", {}))
             self._ventilation.load_state(settings.get("ventilation_state", {}))
             self._model_loaded = True
 
@@ -637,6 +644,17 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         if self._head_offsets.dirty and self._thermal_save_count == 0:
             await store.async_save_settings({"ac_head_offsets": self._head_offsets.get_state()})
             self._head_offsets.dirty = False
+        # Learned sensor calibration: keep only entities any room still lists, persist on the same tick
+        _known_sensors: set[str] = set()
+        for _room in stored_rooms.values():
+            for _eid in (_room.get("temperature_sensor"), *_room.get("backup_temperature_sensors", [])):
+                if _eid:
+                    _known_sensors.add(str(_eid))
+            _known_sensors.update(str(k) for k in (_room.get("sensor_calibration") or {}))
+        self._sensor_offsets.prune(_known_sensors)
+        if self._sensor_offsets.dirty and self._thermal_save_count == 0:
+            await store.async_save_settings({"sensor_cal_offsets": self._sensor_offsets.get_state()})
+            self._sensor_offsets.dirty = False
 
         # Coil dry: drop state for devices no longer configured anywhere
         self._coil_dry_manager.prune(set(build_rooms_devices_map(stored_rooms)))
@@ -664,31 +682,193 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         self.async_add_entities(_create_global_entities(self))
         self._tou_entities_added = True
 
+    @staticmethod
+    def _entity_report_age(state: object) -> float | None:
+        """Seconds since the entity last reported. None = no usable timestamp.
+
+        Uses ``last_reported``, which advances on every genuine state write even
+        when the value repeats - exactly what ``last_updated``-based staleness
+        checks get wrong for a change-only sensor in a stable room. Non-datetime
+        timestamps (odd platforms, test doubles) mean "unknown", not "ancient".
+        """
+        ts = getattr(state, "last_reported", None) or getattr(state, "last_updated", None)
+        if not isinstance(ts, datetime):
+            return None
+        try:
+            return max(0.0, time.time() - ts.timestamp())
+        except (TypeError, ValueError, OSError):
+            return None
+
+    def _device_backup_entry(self, room: dict, settings: dict) -> dict | None:
+        """The first AC's own reading as a last-resort temperature view, or None.
+
+        Eligible only when allowed (per room, else global) and the unit's head
+        offset is learned: the raw reading of a running split is the poisoned
+        signal that a room must never regulate blindly against; the offset-
+        corrected one is an honest estimate of room temperature at rest.
+        """
+        allowed = room.get("device_backup_enabled")
+        if allowed is None:
+            allowed = bool(settings.get("sensor_device_backup_enabled", False))
+        if not allowed:
+            return None
+        eids = get_ac_eids(room.get("devices", [])) or [str(e) for e in room.get("acs", [])]
+        for eid in eids:
+            state = self.hass.states.get(eid)
+            if state is None or state.state in ("unavailable", "unknown"):
+                continue
+            raw = state.attributes.get("current_temperature")
+            try:
+                dev_c = ha_temp_to_celsius(self.hass, float(raw))
+            except (TypeError, ValueError):
+                continue
+            intent = _STATE_OF_ACTION.get(str(state.attributes.get("hvac_action") or ""), "idle")
+            if not self._head_offsets.has(eid, intent):
+                continue
+            cal = 0.0
+            try:
+                cal += float((room.get("sensor_calibration") or {}).get(eid, 0) or 0)
+            except (TypeError, ValueError):
+                pass
+            return {
+                "kind": "device",
+                "entity": str(eid),
+                "value": dev_c - self._head_offsets.offset(eid, intent) + cal,
+                "age": self._entity_report_age(state),
+                "device": True,
+            }
+        return None
+
     def _read_room_sensors(
         self,
         room: dict,
         area_id: str,
+        settings: dict,
     ) -> tuple[float | None, float | None, float | None, bool]:
-        """Read temperature and humidity sensors for a room.
+        """Read the room's temperature through its prioritized sources, plus humidity.
 
-        Returns (current_temp, current_temp_raw, current_humidity, has_external_sensor).
+        Priority order is truth order: the first sensor that reported within the
+        staleness window is the room's truth, calibrated by manual + learned
+        offsets. A higher-priority sensor that has gone quiet is kept in place
+        when a fresh source agrees with it within the band - a stable room
+        freezes change-only reporting without freezing the room. Nothing fresh
+        and no agreeing device means the newest view still steers comfort, but
+        the filter stops training on it: regulation against a story, and
+        learning physics from one, are different risks.
+
+        Returns (current_temp, current_temp_raw, current_humidity, has_external_sensor);
+        ``current_temp_raw`` carries the calibrated reading only when a fresh real
+        sensor backs it - the gate the model and the head-offset learner train on.
         """
         temp_sensor_id = room.get("temperature_sensor")
-        has_external_sensor = bool(temp_sensor_id)
+        backup_ids = [str(e) for e in room.get("backup_temperature_sensors", []) if e]
+        has_external_sensor = bool(temp_sensor_id) or bool(backup_ids)
 
-        raw_temp = read_sensor_value(self.hass, temp_sensor_id, area_id, "temperature")
-        current_temp = (
-            ha_temp_to_celsius(self.hass, raw_temp, entity_id=temp_sensor_id) if raw_temp is not None else None
-        )
+        stale_s = float(settings.get("sensor_stale_minutes", SENSOR_STALE_MINUTES_DEFAULT)) * 60.0
+        manual = room.get("sensor_calibration") or {}
+        auto_cal = bool(room.get("sensor_auto_calibrate", True))
 
-        # Fallback: read current_temperature from first thermostat/AC if no external sensor
-        if current_temp is None and not has_external_sensor:
+        current_temp: float | None = None
+        current_temp_raw: float | None = None
+        src_kind: str | None = None
+        src_entity: str | None = None
+        src_age_min: float | None = None
+
+        if not has_external_sensor:
+            # Managed mode: the device's own reading is all there is (unchanged).
             raw_dev = self._read_device_temp(room)
             current_temp = ha_temp_to_celsius(self.hass, raw_dev) if raw_dev is not None else None
+            current_temp_raw = current_temp
+            src_kind = "managed" if current_temp is not None else None
+        else:
+            entries: list[dict] = []
+            for kind, eid in [("primary", str(temp_sensor_id) if temp_sensor_id else None)] + [
+                ("backup", e) for e in backup_ids
+            ]:
+                if not eid:
+                    continue
+                state = self.hass.states.get(eid)
+                if state is None or state.state in ("unavailable", "unknown"):
+                    continue
+                try:
+                    raw_c = ha_temp_to_celsius(self.hass, float(state.state), entity_id=eid)
+                except (TypeError, ValueError):
+                    continue
+                cal = 0.0
+                try:
+                    cal += float(manual.get(eid, 0) or 0)
+                except (TypeError, ValueError):
+                    pass
+                if auto_cal:
+                    cal += self._sensor_offsets.get(eid)
+                entries.append(
+                    {
+                        "kind": kind,
+                        "entity": eid,
+                        "value": raw_c + cal,
+                        "raw_c": raw_c,
+                        "age": self._entity_report_age(state),
+                        "device": False,
+                    }
+                )
+
+            device_entry = self._device_backup_entry(room, settings)
+            if device_entry is not None:
+                entries.append(device_entry)
+
+            def _fresh(e: dict) -> bool:
+                return e["age"] is None or e["age"] < stale_s
+
+            fresh_sensors = [e for e in entries if not e["device"] and _fresh(e)]
+            active: dict | None = None
+            if fresh_sensors:
+                active = fresh_sensors[0]
+                # A quiet higher-priority sensor agreeing with the fresh pick is
+                # a stable room, not a dead sensor: the priority order holds.
+                idx = entries.index(active)
+                for higher in entries[:idx]:
+                    if not higher["device"] and not _fresh(higher) and abs(higher["value"] - active["value"]) <= (
+                        SENSOR_AGREEMENT_BAND_C
+                    ):
+                        active = higher
+                        break
+            elif device_entry is not None:
+                # Nothing reported. The unit's offset-corrected reading is the
+                # only fresh word: agree and the quiet sensor stays the truth,
+                # disagree and the room moved while it slept - regulate on the
+                # AC view either way, train on neither.
+                agree = next(
+                    (
+                        e
+                        for e in entries
+                        if not e["device"] and abs(e["value"] - device_entry["value"]) <= SENSOR_AGREEMENT_BAND_C
+                    ),
+                    None,
+                )
+                active = agree if agree is not None else device_entry
+            elif entries:
+                # Stale readings still steer comfort (as any controller reading a
+                # quiet sensor always did) - the raw gate below simply stops the
+                # model from learning from them.
+                active = entries[0]
+
+            if active is not None:
+                current_temp = active["value"]
+                src_kind, src_entity = active["kind"], active["entity"]
+                src_age_min = round(active["age"] / 60.0, 1) if active["age"] is not None else None
+                if not active["device"] and _fresh(active):
+                    current_temp_raw = current_temp
+                if auto_cal and current_temp_raw is not None:
+                    # Every fresh sensor that is not the truth right now gets
+                    # measured against it. Never from a device-sourced truth.
+                    for cand in entries:
+                        if cand["device"] or cand is active or not _fresh(cand):
+                            continue
+                        self._sensor_offsets.observe(
+                            cand["entity"], current_temp - (cand["raw_c"] + float(manual.get(cand["entity"], 0) or 0))
+                        )
 
         # --- Sensor dropout fallback: use cached temp if fresh enough ---
-        current_temp_raw = current_temp  # preserve original for EKF/history
-
         if current_temp is not None:
             self._last_valid_temps[area_id] = (current_temp, time.monotonic())
             self._had_valid_temp.add(area_id)
@@ -696,6 +876,8 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             cached_temp, cached_ts = self._last_valid_temps[area_id]
             if time.monotonic() - cached_ts < MAX_SENSOR_STALENESS:
                 current_temp = cached_temp
+                src_kind, src_entity = "cache", None
+                src_age_min = round((time.monotonic() - cached_ts) / 60.0, 1)
                 _LOGGER.debug(
                     "Room '%s': sensor unavailable, using cached temp %.1f°C (age %.0fs)",
                     area_id,
@@ -704,6 +886,14 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 )
             else:
                 del self._last_valid_temps[area_id]
+
+        if current_temp is None:
+            src_kind, src_entity, src_age_min = None, None, None
+        self._temp_sources_state[area_id] = {
+            "temp_source": src_kind,
+            "temp_source_entity": src_entity,
+            "temp_source_age_min": src_age_min,
+        }
 
         current_humidity = read_sensor_value(self.hass, room.get("humidity_sensor"), area_id, "humidity")
 
@@ -939,12 +1129,12 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         if not room.get("is_outdoor", False):
             room = await self._async_adopt_device_setpoints(room, settings, manual_hold=manual_hold)
 
-        current_temp, current_temp_raw, current_humidity, has_external_sensor = self._read_room_sensors(room, area_id)
+        current_temp, current_temp_raw, current_humidity, has_external_sensor = self._read_room_sensors(room, area_id, settings)
 
         # --- Outdoor room: skip all control logic ---
         if room.get("is_outdoor", False):
             await self._async_release_valves(area_id, room.get("devices", []))
-            return {
+            _outdoor_state = {
                 "area_id": area_id,
                 "current_temp": current_temp,
                 "current_temp_raw": current_temp_raw,
@@ -966,6 +1156,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 "confidence": None,
                 "mpc_active": False,
                 "prior_mpc_active": False,
+                "temp_source": "None:",
                 "presence_away": False,
                 "occupancy_vacant": False,
                 "manual_hold": False,
@@ -998,6 +1189,8 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 "schedule_temp_warnings": [],
                 **_NO_AIR_QUALITY,
             }
+            _outdoor_state.update(self._temp_sources_state.get(area_id) or {})
+            return _outdoor_state
 
         air_quality = self._evaluate_air_quality(area_id, room)
 
@@ -1789,6 +1982,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             coil_dry=coil_dry,
         )
         room_state.update(air_quality)
+        room_state.update(self._temp_sources_state.get(area_id) or {})
         # Parked room mode (user's climate_mode or a change-mode rule) and the
         # rule-driven hold the climate entity and hints report.
         room_state["parked_mode"] = park_mode
@@ -2076,6 +2270,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             "price_level": state.get("price_level"),
             "mpc_active": bool(state.get("mpc_active")),
             "prior_mpc_active": bool(state.get("prior_mpc_active")),
+            "temp_source": f"{state.get('temp_source')}:{state.get('temp_source_entity') or ''}",
             "window_open": bool(state.get("window_open")),
             "force_off": bool(state.get("force_off")),
             "presence_away": bool(state.get("presence_away")),
@@ -2157,6 +2352,8 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             else:
                 mpc_label = "MPC" if cur["mpc_active"] else "on/off fallback"
             log.record(area_id, now, KIND_MPC, mpc_label)
+        if cur["temp_source"] != prev["temp_source"]:
+            log.record(area_id, now, KIND_SENSOR, f"{prev['temp_source']} → {cur['temp_source']}")
         if cur["compressor_active"] != prev["compressor_active"] or (
             cur["compressor_active"] and cur["compressor_reason"] != prev["compressor_reason"]
         ):

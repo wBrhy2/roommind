@@ -130,6 +130,13 @@ const ROOM_FIELDS: [string, RoomFieldSync][] = [
     ),
   ],
   ["co2_sensor", plain("_co2Sensor", (c) => c?.co2_sensor ?? "")],
+  [
+    "backup_temperature_sensors",
+    plain("_backupTempSensors", (c) => c?.backup_temperature_sensors ?? []),
+  ],
+  ["device_backup_enabled", plain("_deviceBackupEnabled", (c) => c?.device_backup_enabled ?? null)],
+  ["sensor_calibration", plain("_sensorCalibration", (c) => c?.sensor_calibration ?? {})],
+  ["sensor_auto_calibrate", plain("_sensorAutoCalibrate", (c) => c?.sensor_auto_calibrate ?? true)],
   ["co2_threshold", plain("_co2Threshold", (c) => c?.co2_threshold ?? DEFAULT_CO2_THRESHOLD)],
   ["voc_sensor", plain("_vocSensor", (c) => c?.voc_sensor ?? "")],
   ["voc_threshold", plain("_vocThreshold", (c) => c?.voc_threshold ?? null)],
@@ -308,6 +315,10 @@ export class RsRoomDetail extends LitElement {
   @state() private _occupancyManualEnabled = false;
   @state() private _occupancyManualResumeDelay = DEFAULT_OCCUPANCY_MANUAL_RESUME_DELAY;
   @state() private _co2Sensor = "";
+  @state() private _backupTempSensors: string[] = [];
+  @state() private _deviceBackupEnabled: boolean | null = null;
+  @state() private _sensorCalibration: Record<string, number> = {};
+  @state() private _sensorAutoCalibrate = true;
   @state() private _co2Threshold = DEFAULT_CO2_THRESHOLD;
   @state() private _vocSensor = "";
   @state() private _vocThreshold: number | null = null;
@@ -900,6 +911,10 @@ export class RsRoomDetail extends LitElement {
         .outdoor=${this._isOutdoor}
         .temperatureSensor=${this._selectedTempSensor}
         .humiditySensor=${this._selectedHumiditySensor}
+        .backupTemperatureSensors=${this._backupTempSensors}
+        .deviceBackupEnabled=${this._deviceBackupEnabled}
+        .sensorCalibration=${this._sensorCalibration}
+        .sensorAutoCalibrate=${this._sensorAutoCalibrate}
         .occupancySensors=${this._selectedOccupancySensors}
         .occupancyEcoEnabled=${this._occupancyEcoEnabled}
         .occupancyEcoDelay=${this._occupancyEcoDelay}
@@ -1127,6 +1142,10 @@ export class RsRoomDetail extends LitElement {
             .outdoor=${this._isOutdoor}
             .temperatureSensor=${this._selectedTempSensor}
             .humiditySensor=${this._selectedHumiditySensor}
+        .backupTemperatureSensors=${this._backupTempSensors}
+        .deviceBackupEnabled=${this._deviceBackupEnabled}
+        .sensorCalibration=${this._sensorCalibration}
+        .sensorAutoCalibrate=${this._sensorAutoCalibrate}
             .occupancySensors=${this._selectedOccupancySensors}
             .occupancyEcoEnabled=${this._occupancyEcoEnabled}
             .occupancyEcoDelay=${this._occupancyEcoDelay}
@@ -1470,7 +1489,7 @@ export class RsRoomDetail extends LitElement {
   }
 
   private _onSensorChanged(
-    e: CustomEvent<{ key: string; value: string | string[] | number | boolean | null }>,
+    e: CustomEvent<{ key: string; value: string | string[] | number | boolean | null | Record<string, number> }>,
   ) {
     const { key, value } = e.detail;
     if (key === "temperature_sensor") {
@@ -1495,6 +1514,14 @@ export class RsRoomDetail extends LitElement {
       this._vocSensor = value as string;
     } else if (key === "voc_threshold") {
       this._vocThreshold = value as number | null;
+    } else if (key === "backup_temperature_sensors") {
+      this._backupTempSensors = value as string[];
+    } else if (key === "device_backup_enabled") {
+      this._deviceBackupEnabled = value as boolean | null;
+    } else if (key === "sensor_calibration") {
+      this._sensorCalibration = value as Record<string, number>;
+    } else if (key === "sensor_auto_calibrate") {
+      this._sensorAutoCalibrate = value as boolean;
     } else if (key === "ventilation_entity") {
       this._ventilationEntity = value as string;
     } else if (key === "window_sensors") {

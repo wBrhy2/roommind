@@ -58,6 +58,9 @@ export interface RoomLiveData {
   window_open: boolean;
   confidence: number | null;
   mpc_active: boolean;
+  temp_source?: string | null;
+  temp_source_entity?: string | null;
+  temp_source_age_min?: number | null;
   presence_away: boolean;
   occupancy_vacant?: boolean;
   /** True while "manual while occupied" keeps the room out of RoomMind's hands (#590). */
@@ -203,6 +206,14 @@ export interface RoomConfig {
   acs: string[];
   devices?: DeviceConfig[];
   temperature_sensor: string;
+  /** Ordered backup temperature sensors; the first that reported within the staleness window wins. */
+  backup_temperature_sensors?: string[];
+  /** null = follow the global default. */
+  device_backup_enabled?: boolean | null;
+  /** Manual °C correction per source entity, added before use. */
+  sensor_calibration?: Record<string, number>;
+  /** Learned-corrections master for this room's sources. */
+  sensor_auto_calibrate?: boolean;
   humidity_sensor: string;
   occupancy_sensors?: string[];
   occupancy_eco_enabled?: boolean;
@@ -449,6 +460,8 @@ export interface GlobalSettings {
   current_wind_sensor?: string;
   forecast_wind_entity?: string;
   outdoor_unavailable_notify?: boolean;
+  sensor_stale_minutes?: number;
+  sensor_device_backup_enabled?: boolean;
   climate_control_active?: boolean;
   learning_disabled_rooms?: string[];
   hidden_rooms?: string[];

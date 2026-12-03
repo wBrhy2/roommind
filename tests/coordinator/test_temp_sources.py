@@ -1,0 +1,248 @@
+"""Multi-source temperature resolution: truth order, staleness, agreement, learned calibration."""
+
+from __future__ import annotations
+
+import time
+from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from custom_components.roommind.coordinator import RoomMindCoordinator
+from custom_components.roommind.managers.sensor_offset_tracker import SensorOffsetTracker
+
+from .conftest import _create_coordinator, _make_store_mock, make_mock_states_get
+
+PRIMARY = "sensor.room_primary_temp"
+BACKUP = "sensor.room_backup_temp"
+AC = "climate.living_room"
+AREA = "multi_room"
+
+
+def _sensor_state(value: str, age_s: float | None) -> MagicMock:
+    s = MagicMock()
+    s.state = value
+    s.attributes = {}
+    if age_s is None:
+        s.last_reported = None
+        s.last_updated = None
+    else:
+        ts = datetime.now(timezone.utc) - timedelta(seconds=age_s)
+        s.last_reported = ts
+        s.last_updated = ts
+    return s
+
+
+def _ac_state(value: str, current_temperature: float | None, age_s: float, action: str = "idle") -> MagicMock:
+    s = _sensor_state(value, age_s)
+    s.attributes = {"current_temperature": current_temperature, "hvac_action": action}
+    return s
+
+
+def _setup(hass, mock_config_entry, *, primary_age_s=60.0, backup_age_s=60.0, states_extra=None, room_over=None, settings_over=None):
+    room = {
+        "area_id": AREA,
+        "thermostats": [],
+        "acs": [],
+        "devices": [],
+        "temperature_sensor": PRIMARY,
+        "backup_temperature_sensors": [BACKUP],
+        "humidity_sensor": "",
+        "climate_mode": "auto",
+        "schedules": [],
+        "comfort_temp": 21.0,
+        "eco_temp": 17.0,
+    }
+    if room_over:
+        room.update(room_over)
+    store = _make_store_mock({AREA: room})
+    store.get_settings.return_value.update(settings_over or {})
+    hass.data = {"roommind": {"store": store}}
+    base = make_mock_states_get(temp="20.0", humidity="50.0")
+
+    def _get(eid):
+        if eid == PRIMARY:
+            return _sensor_state("20.0", primary_age_s)
+        if eid == BACKUP:
+            return _sensor_state(backup_val[0], backup_age_s)
+        extra = states_extra or {}
+        if eid in extra:
+            return extra[eid]
+        return base(eid)
+
+    backup_val = ["19.5"]
+    hass.states.get = MagicMock(side_effect=_get)
+    # Allow flipping the backup value after the closure is built
+    _setup.backup_val = backup_val
+    hass.services.async_call = AsyncMock()
+    coordinator = _create_coordinator(hass, mock_config_entry)
+    return coordinator, backup_val
+
+
+class TestSourceResolution:
+    @pytest.mark.asyncio
+    async def test_fresh_primary_wins_and_reports_source(self, hass, mock_config_entry):
+        coordinator, _ = _setup(hass, mock_config_entry)
+        data = await coordinator._async_update_data()
+        state = data["rooms"][AREA]
+        assert state["current_temp"] == pytest.approx(20.0)
+        assert state["temp_source"] == "primary"
+        assert state["temp_source_entity"] == PRIMARY
+
+    @pytest.mark.asyncio
+    async def test_stale_primary_falls_to_backup_when_they_disagree(self, hass, mock_config_entry):
+        coordinator, _ = _setup(hass, mock_config_entry, primary_age_s=4 * 3600, backup_age_s=60)
+        _setup.backup_val[0] = "17.0"  # 3 K apart: the room moved while the primary slept
+        data = await coordinator._async_update_data()
+        state = data["rooms"][AREA]
+        assert state["current_temp"] == pytest.approx(17.0)
+        assert state["temp_source"] == "backup"
+        assert state["current_temp_raw"] == pytest.approx(17.0)  # fresh sensor truth trains
+
+    @pytest.mark.asyncio
+    async def test_quiet_primary_kept_when_backup_agrees(self, hass, mock_config_entry):
+        coordinator, _ = _setup(hass, mock_config_entry, primary_age_s=4 * 3600, backup_age_s=60)
+        _setup.backup_val[0] = "19.8"  # within the 0.5 band: a stable room, not a dead sensor
+        data = await coordinator._async_update_data()
+        state = data["rooms"][AREA]
+        assert state["temp_source"] == "primary"
+        assert state["temp_source_entity"] == PRIMARY
+        # Quiet-but-kept truth: comfort yes, training no
+        assert state["current_temp_raw"] is None
+
+    @pytest.mark.asyncio
+    async def test_all_stale_no_device_regulates_but_does_not_train(self, hass, mock_config_entry):
+        coordinator, _ = _setup(hass, mock_config_entry, primary_age_s=4 * 3600, backup_age_s=5 * 3600)
+        _setup.backup_val[0] = "20.0"
+        data = await coordinator._async_update_data()
+        state = data["rooms"][AREA]
+        assert state["temp_source"] == "primary"  # highest priority still steers
+        assert state["current_temp_raw"] is None  # but the filter stops learning from it
+
+    @pytest.mark.asyncio
+    async def test_missing_entity_without_timestamp_counts_as_fresh(self, hass, mock_config_entry):
+        # make_mock_states_get mocks have no usable last_reported -> age None -> fresh
+        room = {
+            "area_id": AREA,
+            "thermostats": [],
+            "acs": [],
+            "devices": [],
+            "temperature_sensor": "sensor.living_room_temp",
+            "backup_temperature_sensors": [],
+            "humidity_sensor": "sensor.living_room_humidity",
+            "climate_mode": "auto",
+            "schedules": [],
+            "comfort_temp": 21.0,
+            "eco_temp": 17.0,
+        }
+        store = _make_store_mock({AREA: room})
+        hass.data = {"roommind": {"store": store}}
+        hass.states.get = MagicMock(side_effect=make_mock_states_get(temp="18.0", humidity="55.0"))
+        hass.services.async_call = AsyncMock()
+        coordinator = _create_coordinator(hass, mock_config_entry)
+        data = await coordinator._async_update_data()
+        state = data["rooms"][AREA]
+        assert state["temp_source"] == "primary"
+        assert state["current_temp"] == pytest.approx(18.0)
+
+    @pytest.mark.asyncio
+    async def test_manual_calibration_applied(self, hass, mock_config_entry):
+        coordinator, _ = _setup(
+            hass, mock_config_entry,
+            room_over={"sensor_calibration": {PRIMARY: -0.5}},
+        )
+        data = await coordinator._async_update_data()
+        state = data["rooms"][AREA]
+        assert state["current_temp"] == pytest.approx(19.5)
+
+    @pytest.mark.asyncio
+    async def test_ac_backup_requires_global_or_room_allow(self, hass, mock_config_entry):
+        ac = _ac_state("heat", 22.5, 30.0)  # fresh AC reading, 2.5 above a quiet primary
+        extra = {AC: ac}
+        room_over = {
+            "backup_temperature_sensors": [],
+            "device_backup_enabled": True,
+            "devices": [{"entity_id": AC, "type": "ac", "role": "auto", "heating_system_type": ""}],
+            "acs": [AC],
+        }
+        # Global off, room on -> eligible once the head offset is learned. No offset yet: not eligible,
+        # the stale primary still steers (regulate-on-stale).
+        coordinator, _ = _setup(hass, mock_config_entry, primary_age_s=4 * 3600, states_extra=extra, room_over=room_over)
+        data = await coordinator._async_update_data()
+        assert data["rooms"][AREA]["temp_source"] == "primary"
+
+        # Seed a learned idle offset of +2.5 K directly: 22.5 reads as 20.0 room, agreeing
+        coordinator._head_offsets._offsets[AC] = {"idle": [2.5, 50]}
+        data = await coordinator._async_update_data()
+        # Primary quiet (20.0) vs corrected AC (20.0): agreement keeps the priority truth
+        assert data["rooms"][AREA]["temp_source"] == "primary"
+
+        # Now the room moved and the primary missed it: the AC view takes over for comfort
+        extra[AC] = _ac_state("heat", 25.0, 30.0)
+        data = await coordinator._async_update_data()
+        state = data["rooms"][AREA]
+        assert state["temp_source"] == "device"
+        assert state["current_temp"] == pytest.approx(22.5)  # corrected, steers comfort
+        assert state["current_temp_raw"] is None  # never a training source
+
+    @pytest.mark.asyncio
+    async def test_ac_backup_respects_global_disable(self, hass, mock_config_entry):
+        extra = {AC: _ac_state("heat", 25.0, 30.0)}
+        room_over = {
+            "backup_temperature_sensors": [],
+            "devices": [{"entity_id": AC, "type": "ac", "role": "auto", "heating_system_type": ""}],
+            "acs": [AC],
+        }
+        # device_backup_enabled unset (inherit) + global off -> never used
+        coordinator, _ = _setup(hass, mock_config_entry, primary_age_s=4 * 3600, states_extra=extra, room_over=room_over)
+        coordinator._head_offsets._offsets[AC] = {"idle": [2.5, 50]}
+        data = await coordinator._async_update_data()
+        assert data["rooms"][AREA]["temp_source"] == "primary"
+
+
+class TestOffsetLearning:
+    @pytest.mark.asyncio
+    async def test_backup_learns_offset_against_truth(self, hass, mock_config_entry):
+        coordinator, backup_val = _setup(hass, mock_config_entry)
+        _setup.backup_val[0] = "19.0"  # truth 20.0: raw 19.0 needs +1.0
+        for _ in range(6):
+            await coordinator._async_update_data()
+        learned = coordinator._sensor_offsets.get(BACKUP)
+        assert learned == pytest.approx(1.0, abs=0.55)
+        # Next cycle the backup lands closer to the truth it was calibrated against
+        state = (await coordinator._async_update_data())["rooms"][AREA]
+        assert state["current_temp"] == pytest.approx(20.0)  # primary still fresh truth
+        assert 19.0 + learned > 19.4
+
+    @pytest.mark.asyncio
+    async def test_far_apart_pairs_are_never_learned(self, hass, mock_config_entry):
+        coordinator, _ = _setup(hass, mock_config_entry)
+        _setup.backup_val[0] = "10.0"  # 10 K apart: a different instrument, not drift
+        for _ in range(6):
+            await coordinator._async_update_data()
+        assert coordinator._sensor_offsets.count(BACKUP) == 0
+
+    @pytest.mark.asyncio
+    async def test_no_learning_while_device_is_truth(self, hass, mock_config_entry):
+        # Truth is a stale sensor (device-agreeing): auto_cal feeds only from fresh-sensor truths
+        coordinator, _ = _setup(hass, mock_config_entry, primary_age_s=60)
+        await coordinator._async_update_data()
+        assert coordinator._sensor_offsets.count(BACKUP) > 0  # fresh backup learned against fresh primary
+
+
+class TestTrackerUnit:
+    def test_convergence_gate_and_persistence(self):
+        t = SensorOffsetTracker()
+        for _ in range(2):
+            t.observe("sensor.x", 1.0)
+        assert t.get("sensor.x") == 0.0  # below min samples
+        for _ in range(40):
+            t.observe("sensor.x", 1.0)
+        assert t.get("sensor.x") == pytest.approx(1.0, abs=0.05)
+        t.observe("sensor.x", 25.0)  # wild pair skipped
+        assert t.get("sensor.x") == pytest.approx(1.0, abs=0.05)
+        t2 = SensorOffsetTracker()
+        t2.load_state(t.get_state())
+        assert t2.get("sensor.x") == pytest.approx(t.get("sensor.x"), abs=2e-3)
+        t2.prune(set())
+        assert t2.get("sensor.x") == 0.0

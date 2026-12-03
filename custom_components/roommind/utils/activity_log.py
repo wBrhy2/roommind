@@ -42,6 +42,7 @@ KIND_PRICE = "price"
 KIND_PRESENCE = "presence"
 KIND_OVERRIDE = "override"
 KIND_MOLD = "mold"
+KIND_SENSOR = "sensor"
 
 ALL_KINDS = (
     KIND_MODE,
@@ -56,6 +57,7 @@ ALL_KINDS = (
     KIND_PRESENCE,
     KIND_OVERRIDE,
     KIND_MOLD,
+    KIND_SENSOR,
 )
 
 

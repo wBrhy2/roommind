@@ -292,6 +292,12 @@ class RoomMindStore:
             "devices": config.get("devices", []),
             "temperature_sensor": config.get("temperature_sensor", ""),
             "humidity_sensor": config.get("humidity_sensor", ""),
+            # Prioritized temperature views: first fresh sensor is truth; the AC's own
+            # reading is the opt-in last resort; calibration = manual + learned per entity.
+            "backup_temperature_sensors": config.get("backup_temperature_sensors", []),
+            "device_backup_enabled": config.get("device_backup_enabled", None),
+            "sensor_calibration": config.get("sensor_calibration", {}),
+            "sensor_auto_calibrate": config.get("sensor_auto_calibrate", True),
             "occupancy_sensors": config.get("occupancy_sensors", []),
             "occupancy_eco_enabled": config.get("occupancy_eco_enabled", False),
             "occupancy_eco_delay": config.get("occupancy_eco_delay", DEFAULT_OCCUPANCY_ECO_DELAY_MINUTES),

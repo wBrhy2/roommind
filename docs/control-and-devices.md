@@ -44,6 +44,17 @@ Two per-room fields tune this (set them through the room API, `roommind/rooms/sa
 
 The Activity tab labels this phase **"MPC (training stand-in values)"** and drops to plain **"MPC"** once calibrated, so a new room's first days explain themselves.
 
+## Temperature sources in priority order
+
+A room reads its temperature from an ordered list: the primary sensor, then any backups you add in the room's sensor settings. **The first source that actually reported within the staleness timeout (`Settings -> Sensors -> Sensor staleness timeout`, default 3 h) is the truth.**
+
+- **Quiet does not mean dead.** A change-only sensor stops publishing while the room is stable. When such a sensor goes stale but a fresh source agrees with it within 0.5 °C, the higher-priority sensor stays in charge - the priority order is the truth order.
+- **When they disagree**, the fresher higher-priority source takes over and the Activity log records the switch. A sensor that missed the room moving is a suspect instrument.
+- **The AC's own reading is the last resort**, off by default (global switch in Settings, per-room override). The unit's thermistor is corrected with the same learned head offset the setpoints use, so it steers comfort honestly when everything else fell silent - but the thermal model never trains on it, and training also pauses on stale-but-kept readings. Nothing fresh anywhere falls back to the known cache, then to a no-command hold.
+- **Calibration**: each source carries a manual °C correction you can set in the room, plus a learned offset (the slow average of how it disagrees with the truth while it is not in charge - skipped when the gap looks like a different instrument rather than a drift). The "Learn calibration" switch turns the automatic half off per room.
+
+The Activity tab shows `sensor` events on every source switch, and the room's sensor settings note which source is in charge while it is anything other than the primary.
+
 ## Thermostat vs Climate Device
 
 Both options are Home Assistant `climate.*` entities, but RoomMind treats them differently:

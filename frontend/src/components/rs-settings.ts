@@ -106,6 +106,8 @@ const SETTINGS: [keyof GlobalSettings, SettingSync][] = [
   ["current_wind_sensor", plain("currentWindSensor", "")],
   ["forecast_wind_entity", plain("forecastWindEntity", "")],
   ["outdoor_unavailable_notify", plain("outdoorUnavailableNotify", true)],
+  ["sensor_stale_minutes", plain("sensorStaleMinutes", 180)],
+  ["sensor_device_backup_enabled", plain("sensorDeviceBackupEnabled", false)],
   ["prediction_enabled", plain("predictionEnabled", true)],
   ["activity_log_enabled", plain("activityLogEnabled", false)],
   // Goes out with every switch-on like switch.roommind_vacation: without it vacation does nothing.
@@ -274,6 +276,8 @@ export class RsSettings extends LitElement {
   @state() private _currentWindSensor = "";
   @state() private _forecastWindEntity = "";
   @state() private _outdoorUnavailableNotify = true;
+  @state() private _sensorStaleMinutes = 180;
+  @state() private _sensorDeviceBackupEnabled = false;
   @state() private _predictionEnabled = true;
   @state() private _activityLogEnabled = false;
   @state() private _vacationActive = false;
@@ -557,6 +561,8 @@ export class RsSettings extends LitElement {
           .currentWindSensor=${this._currentWindSensor}
           .forecastWindEntity=${this._forecastWindEntity}
           .outdoorUnavailableNotify=${this._outdoorUnavailableNotify}
+          .sensorStaleMinutes=${this._sensorStaleMinutes}
+          .sensorDeviceBackupEnabled=${this._sensorDeviceBackupEnabled}
           @setting-changed=${this._onSettingChanged}
         ></rs-settings-sensors>`;
       case "price":

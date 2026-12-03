@@ -78,8 +78,7 @@ class HeadOffsetTracker:
         """Learned offset (K) for ``intent`` ("heat"/"cool"/"idle"), 0.0 until enough readings."""
         entry = self._offsets.get(entity_id, {}).get(intent)
         if entry is None or entry[1] < HEAD_OFFSET_MIN_SAMPLES:
-            return 0.0
-        # On a grid with hysteresis: hundredths of EMA noise moved the setpoint of a
+            return 0.0        # On a grid with hysteresis: hundredths of EMA noise moved the setpoint of a
         # whole-degree device across a rounding edge (a 1 K setback jump from 0.02 K)
         key = (entity_id, intent)
         applied = self._applied.get(key)
@@ -87,6 +86,16 @@ class HeadOffsetTracker:
             applied = round(entry[0] / HEAD_OFFSET_GRID_K) * HEAD_OFFSET_GRID_K + 0.0
             self._applied[key] = applied
         return applied
+
+    def has(self, entity_id: str, intent: str) -> bool:
+        """True once enough readings back the offset for ``intent``.
+
+        The 0.0 that ``offset()`` hands out before calibration cannot be told
+        apart from a genuinely unbiased unit - callers that must not trust an
+        unlearned reading (AC-as-backup sensor) gate on this instead.
+        """
+        entry = self._offsets.get(entity_id, {}).get(intent)
+        return entry is not None and entry[1] >= HEAD_OFFSET_MIN_SAMPLES
 
     def prune(self, known_eids: set[str]) -> None:
         """Drop offsets of devices that are no longer configured anywhere."""

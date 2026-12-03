@@ -46,6 +46,14 @@ export class RsSensorSection extends LitElement {
   @property({ attribute: false }) public area!: HassArea;
   @property({ type: String }) public temperatureSensor = "";
   @property({ type: String }) public humiditySensor = "";
+  /** Backup temperature sensors, ordered: the first that reported within the staleness window wins. */
+  @property({ attribute: false }) public backupTemperatureSensors: string[] = [];
+  /** null = follow the global setting; true/false overrides it for this room. */
+  @property({ attribute: false }) public deviceBackupEnabled: boolean | null = null;
+  /** Manual calibration in °C added to a source's reading before RoomMind uses it. */
+  @property({ attribute: false }) public sensorCalibration: Record<string, number> = {};
+  /** Learned corrections switch: measure quiet instruments against the truth and correct automatically. */
+  @property({ type: Boolean }) public sensorAutoCalibrate = true;
   @property({ attribute: false }) public occupancySensors: Set<string> = new Set();
   @property({ type: Boolean }) public occupancyEcoEnabled = false;
   @property({ type: Number }) public occupancyEcoDelay = DEFAULT_OCCUPANCY_ECO_DELAY;
@@ -83,6 +91,37 @@ export class RsSensorSection extends LitElement {
         display: block;
         --rs-form-inline: var(--rs-space-4);
         container-type: inline-size;
+      }
+
+      .temp-backup {
+        display: flex;
+        flex-direction: column;
+        gap: var(--rs-space-3);
+        margin-top: var(--rs-space-3);
+      }
+
+      .backup-heading {
+        font-size: 0.85em;
+        opacity: 0.8;
+      }
+
+      .backup-row {
+        display: flex;
+        align-items: center;
+        gap: var(--rs-space-2);
+      }
+
+      .backup-order {
+        opacity: 0.6;
+        font-size: 0.8em;
+        min-width: 2ch;
+      }
+
+      .backup-name {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
 
       .group-title ha-icon {
@@ -453,7 +492,7 @@ export class RsSensorSection extends LitElement {
     const l = this.hass.language;
 
     return html`
-      ${this._renderKind("temp", inArea("temp"), nothing, this._renderTempNote(l))}
+      ${this._renderKind("temp", inArea("temp"), this._renderTempBackup(l), this._renderTempNote(l))}
       ${this._renderKind("humidity", inArea("humidity"), nothing)}
       ${
         this.outdoor
@@ -900,6 +939,142 @@ export class RsSensorSection extends LitElement {
       @value-changed=${(e: CustomEvent<{ value: number | null }>) =>
         this._fireSensorChanged("voc_threshold", e.detail.value)}
     ></rs-number-field>`;
+  }
+
+  /** Backups in trust order, per-source calibration, the learned-correction and AC-fallback switches. */
+  private _renderTempBackup(l: string) {
+    if (!this.temperatureSensor && !this.editing) return nothing;
+    const list = this.backupTemperatureSensors ?? [];
+    const sources = [this.temperatureSensor, ...list].filter(Boolean);
+    const src = this.live?.temp_source;
+    return html`<div class="temp-backup">
+      <div class="backup-heading">${localize("sensors.backup_title", l)}</div>
+      ${list.map(
+        (id, i) => html`<div class="backup-row">
+          <span class="backup-order">#${i + 2}</span>
+          <span class="backup-name">${this._entityName(id)}</span>
+          <rs-icon-button
+            size="sm"
+            icon="mdi:arrow-up"
+            .label=${localize("sensors.backup_up", l)}
+            ?disabled=${i === 0}
+            @click=${() => this._moveBackup(i, -1)}
+          ></rs-icon-button>
+          <rs-icon-button
+            size="sm"
+            icon="mdi:arrow-down"
+            .label=${localize("sensors.backup_down", l)}
+            ?disabled=${i === list.length - 1}
+            @click=${() => this._moveBackup(i, 1)}
+          ></rs-icon-button>
+          <rs-icon-button
+            size="sm"
+            icon="mdi:close"
+            .label=${localize("common.remove", l)}
+            @click=${() => this._removeBackup(i)}
+          ></rs-icon-button>
+        </div>`,
+      )}
+      <ha-entity-picker
+        .hass=${this.hass}
+        .includeDomains=${["sensor", "input_number"]}
+        .entityFilter=${(e: { entity_id: string }) =>
+          !e.entity_id.substring(e.entity_id.indexOf(".") + 1).startsWith("roommind_") &&
+          e.entity_id !== this.temperatureSensor &&
+          !list.includes(e.entity_id) &&
+          this._accepts("temp", e.entity_id)}
+        .value=${""}
+        .label=${localize("sensors.backup_add", l)}
+        @value-changed=${(e: CustomEvent) => {
+          const id = e.detail?.value as string;
+          (e.target as HTMLElement & { value: string }).value = "";
+          if (id) this._commitBackups([...list, id]);
+        }}
+      ></ha-entity-picker>
+      ${sources.map(
+        (id) => html`<rs-number-field
+          .label=${`${localize("sensors.calibration", l)}: ${this._entityName(id)}`}
+          .info=${localize("sensors.calibration_info", l)}
+          suffix="°C"
+          allow-empty
+          .min=${-10}
+          .max=${10}
+          .step=${0.1}
+          .value=${this.sensorCalibration[id] ?? null}
+          @value-changed=${(e: CustomEvent<{ value: number | null }>) =>
+            this._setCalibration(id, e.detail.value)}
+        ></rs-number-field>`,
+      )}
+      <rs-list-row
+        switch
+        wrap
+        .heading=${localize("sensors.auto_calibrate", l)}
+        .secondary=${localize("sensors.auto_calibrate_info", l)}
+        .checked=${this.sensorAutoCalibrate}
+        @toggle-changed=${(e: CustomEvent<boolean>) =>
+          this._fireSensorChanged("sensor_auto_calibrate", e.detail)}
+      ></rs-list-row>
+      <rs-list-row
+        switch
+        wrap
+        .heading=${localize("sensors.device_backup", l)}
+        .secondary=${localize("sensors.device_backup_info", l)}
+        .checked=${this.deviceBackupEnabled === true}
+        @toggle-changed=${(e: CustomEvent<boolean>) =>
+          this._fireSensorChanged("device_backup_enabled", e.detail)}
+      ></rs-list-row>
+      ${src && src !== "primary" && src !== "managed"
+        ? html`<p class="note">
+            ${localize("sensors.source_active", l, {
+              source: this._sourceLabel(src, this.live?.temp_source_entity ?? "", l),
+            })}
+          </p>`
+        : nothing}
+    </div>`;
+  }
+
+  private _sourceLabel(kind: string, entity: string, l: string): string {
+    if (kind === "backup") return `${localize("sensors.source_backup", l)}: ${this._entityName(entity)}`;
+    if (kind === "device") return `${localize("sensors.source_device", l)}: ${this._entityName(entity)}`;
+    if (kind === "cache") return localize("sensors.source_cache", l);
+    return localize("sensors.source_none", l);
+  }
+
+  private _moveBackup(i: number, delta: number) {
+    const list = [...(this.backupTemperatureSensors ?? [])];
+    const j = i + delta;
+    if (j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    this._commitBackups(list);
+  }
+
+  private _removeBackup(i: number) {
+    const list = [...(this.backupTemperatureSensors ?? [])];
+    list.splice(i, 1);
+    this._commitBackups(list);
+  }
+
+  private _commitBackups(list: string[]) {
+    this.dispatchEvent(
+      new CustomEvent("sensor-changed", {
+        detail: { key: "backup_temperature_sensors", value: list },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _setCalibration(id: string, value: number | null) {
+    const next = { ...(this.sensorCalibration ?? {}) };
+    if (value === null || value === 0) delete next[id];
+    else next[id] = value;
+    this.dispatchEvent(
+      new CustomEvent("sensor-changed", {
+        detail: { key: "sensor_calibration", value: next },
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
   private _fireSensorChanged(key: string, value: boolean | number | null) {

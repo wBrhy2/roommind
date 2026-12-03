@@ -222,6 +222,18 @@ UPDATE_INTERVAL = 30
 # before falling back to idle (~10 coordinator cycles at 30s).
 MAX_SENSOR_STALENESS = 300
 
+# Multi-source temperature resolution: the first sensor in priority order whose
+# last report is within the staleness window is the room's truth; quiet-but-stable
+# rooms make change-only sensors look stale, so a stale higher-priority sensor is
+# kept when the fresh source (a backup sensor or the AC unit's offset-corrected
+# reading) agrees with it within the band. Learned corrections are the slow EMA of
+# (truth - raw) per entity; manual calibration sits on top of it.
+SENSOR_STALE_MINUTES_DEFAULT = 180  # 3 h without a report = stale
+SENSOR_AGREEMENT_BAND_C = 0.5  # stale-higher-vs-fresh agreement keeps the higher-priority sensor
+SENSOR_OFFSET_ALPHA = 0.1  # EMA weight of each paired observation
+SENSOR_OFFSET_MAX_K = 3.0  # pairs further apart than this are skipped (different instrument, not a drift)
+SENSOR_OFFSET_MIN_N = 3  # learned offset applies only after this many observations
+
 # Coordinator throttle intervals (in cycles of UPDATE_INTERVAL)
 HISTORY_WRITE_CYCLES = 6  # ~3 min at 30s cycle
 THERMAL_SAVE_CYCLES = 30  # ~15 min
