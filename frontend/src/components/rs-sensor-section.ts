@@ -4,7 +4,7 @@ import type { HomeAssistant, HassArea, RoomLiveData } from "../types";
 import { getEntitiesForArea } from "../utils/room-state";
 import { localize } from "../utils/localize";
 import { openEntityInfo } from "../utils/events";
-import { tempUnit } from "../utils/temperature";
+import { tempUnit, formatTemp, toDisplayDelta, toCelsiusDelta } from "../utils/temperature";
 import { formatMinutes, formatNumber, formatPercent } from "../utils/format";
 import { tokens } from "../styles/tokens";
 import { inputStyles } from "../styles/input-styles";
@@ -122,6 +122,35 @@ export class RsSensorSection extends LitElement {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+      }
+
+      .src-table {
+        display: flex;
+        flex-direction: column;
+        gap: var(--rs-space-2);
+        margin-top: var(--rs-space-2);
+      }
+
+      .src-row {
+        display: flex;
+        align-items: baseline;
+        gap: var(--rs-space-2);
+        opacity: 0.75;
+      }
+
+      .src-row.src-active {
+        opacity: 1;
+        font-weight: 500;
+      }
+
+      .src-val {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .src-off,
+      .src-age {
+        font-size: 0.8em;
+        opacity: 0.85;
       }
 
       .group-title ha-icon {
@@ -995,16 +1024,26 @@ export class RsSensorSection extends LitElement {
         (id) => html`<rs-number-field
           .label=${`${localize("sensors.calibration", l)}: ${this._entityName(id)}`}
           .info=${localize("sensors.calibration_info", l)}
-          suffix="°C"
+          suffix=${tempUnit(this.hass)}
           allow-empty
-          .min=${-10}
-          .max=${10}
+          .min=${-18}
+          .max=${18}
           .step=${0.1}
-          .value=${this.sensorCalibration[id] ?? null}
+          .value=${
+            this.sensorCalibration[id] != null
+              ? toDisplayDelta(this.sensorCalibration[id], this.hass)
+              : null
+          }
           @value-changed=${(e: CustomEvent<{ value: number | null }>) =>
-            this._setCalibration(id, e.detail.value)}
+            this._setCalibration(
+              id,
+              e.detail.value == null ? null : toCelsiusDelta(e.detail.value, this.hass),
+            )}
         ></rs-number-field>`,
       )}
+      ${
+        this._renderSourceTable(list, l)
+      }
       <rs-list-row
         switch
         wrap
@@ -1030,6 +1069,37 @@ export class RsSensorSection extends LitElement {
             })}
           </p>`
         : nothing}
+    </div>`;
+  }
+
+  /** Live per-source readout: value in charge, corrections applied, silence so far. */
+  private _renderSourceTable(list: string[], l: string) {
+    const details = this.live?.temp_source_details ?? [];
+    if (details.length < 2) return nothing;
+    return html`<div class="src-table">
+      <div class="backup-heading">${localize("sensors.src_table_title", l)}</div>
+      ${details.map((d) => {
+        const order =
+          d.kind === "primary" ? "1" : d.kind === "device" ? "AC" : String(list.indexOf(d.entity) + 2);
+        const off = d.manual + d.learned;
+        return html`<div class="src-row${d.active ? " src-active" : ""}">
+          <span class="backup-order">${order}</span>
+          <span class="backup-name">${this._entityName(d.entity)}</span>
+          <span class="src-val">${formatTemp(d.value, this.hass)}</span>
+          ${
+            Math.abs(off) >= 0.05
+              ? html`<span class="src-off"
+                  >(${off > 0 ? "+" : ""}${toDisplayDelta(off, this.hass).toFixed(1)})</span
+                >`
+              : nothing
+          }
+          <span class="src-age"
+            >${d.age_min != null
+              ? localize("sensors.src_age", l, { age: String(Math.max(0, Math.round(d.age_min))) })
+              : ""}</span
+          >
+        </div>`;
+      })}
     </div>`;
   }
 

@@ -50,7 +50,7 @@ async def test_a_heating_run_records_the_delivered_share(hass, mock_config_entry
     inputs = coordinator._model_inputs[area_id]
     # The device reports heating: delivered share 1.0, whatever share was commanded
     assert inputs["model_power"] == 1.0
-    assert set(inputs) == {"model_power", "model_solar", "model_residual", "model_occupancy"}
+    assert set(inputs) == {"model_power", "model_solar", "model_residual", "model_occupancy", "model_rebound"}
     assert records[0][0][2]["model_power"] == 1.0
 
 
