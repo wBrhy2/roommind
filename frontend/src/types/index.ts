@@ -39,6 +39,17 @@ export interface CoverScheduleEntry {
   mode?: "force" | "gate";
 }
 
+export interface TempSourceDetail {
+  entity: string;
+  kind: string;
+  value: number;
+  age_min: number | null;
+  manual: number;
+  learned: number;
+  learned_n: number;
+  active: boolean;
+}
+
 export interface RoomLiveData {
   current_temp: number | null;
   current_humidity: number | null;
@@ -61,6 +72,7 @@ export interface RoomLiveData {
   temp_source?: string | null;
   temp_source_entity?: string | null;
   temp_source_age_min?: number | null;
+  temp_source_details?: TempSourceDetail[];
   presence_away: boolean;
   occupancy_vacant?: boolean;
   /** True while "manual while occupied" keeps the room out of RoomMind's hands (#590). */

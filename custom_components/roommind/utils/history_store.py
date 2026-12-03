@@ -11,7 +11,7 @@ from ..const import MODE_COOLING, MODE_HEATING
 
 _LOGGER = logging.getLogger(__name__)
 
-MODEL_INPUT_FIELDS = ("model_power", "model_solar", "model_residual", "model_occupancy")
+MODEL_INPUT_FIELDS = ("model_power", "model_solar", "model_residual", "model_occupancy", "model_rebound")
 
 DETAIL_FIELDS = [
     "timestamp",
@@ -25,6 +25,8 @@ DETAIL_FIELDS = [
     "solar_irradiance",
     "blind_position",
     "cover_reason",
+    # Which source fed the room temperature this row shows (multi-source resolution)
+    "temp_source",
     "device_setpoint",
     "occupancy",
     "humidity",
@@ -251,6 +253,7 @@ class HistoryStore:
                 "device_setpoint": bucket[0].get("device_setpoint", ""),
                 "target_reason": bucket[0].get("target_reason", ""),
                 "price_level": bucket[0].get("price_level", ""),
+                "temp_source": bucket[0].get("temp_source", ""),
             }
             for field in (
                 "room_temp",

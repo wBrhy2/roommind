@@ -546,6 +546,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                             "solar_irradiance": round(self._current_q_solar, 3),
                             "blind_position": rs.get("blind_position"),
                             "cover_reason": rs.get("cover_reason", ""),
+                            "temp_source": rs.get("temp_source", ""),
                             "device_setpoint": rs.get("device_setpoint"),
                             "occupancy": rs.get("q_occupancy", 0.0) > 0,
                             "humidity": rs.get("current_humidity"),
@@ -773,6 +774,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         src_kind: str | None = None
         src_entity: str | None = None
         src_age_min: float | None = None
+        details: list[dict] = []
 
         if not has_external_sensor:
             # Managed mode: the device's own reading is all there is (unchanged).
@@ -799,6 +801,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                     cal += float(manual.get(eid, 0) or 0)
                 except (TypeError, ValueError):
                     pass
+                manual_c = cal
                 if auto_cal:
                     cal += self._sensor_offsets.get(eid)
                 entries.append(
@@ -807,6 +810,9 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                         "entity": eid,
                         "value": raw_c + cal,
                         "raw_c": raw_c,
+                        "manual": round(manual_c, 2),
+                        "learned": round(self._sensor_offsets.get(eid) if auto_cal else 0.0, 2),
+                        "learned_n": self._sensor_offsets.count(eid) if auto_cal else 0,
                         "age": self._entity_report_age(state),
                         "device": False,
                     }
@@ -856,6 +862,19 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 current_temp = active["value"]
                 src_kind, src_entity = active["kind"], active["entity"]
                 src_age_min = round(active["age"] / 60.0, 1) if active["age"] is not None else None
+                details = [
+                    {
+                        "entity": e["entity"],
+                        "kind": e["kind"],
+                        "value": round(e["value"], 2),
+                        "age_min": round(e["age"] / 60.0, 1) if e["age"] is not None else None,
+                        "manual": e.get("manual", 0.0),
+                        "learned": e.get("learned", 0.0),
+                        "learned_n": e.get("learned_n", 0),
+                        "active": e is active,
+                    }
+                    for e in entries
+                ]
                 if not active["device"] and _fresh(active):
                     current_temp_raw = current_temp
                 if auto_cal and current_temp_raw is not None:
@@ -893,6 +912,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             "temp_source": src_kind,
             "temp_source_entity": src_entity,
             "temp_source_age_min": src_age_min,
+            "temp_source_details": details,
         }
 
         current_humidity = read_sensor_value(self.hass, room.get("humidity_sensor"), area_id, "humidity")
@@ -2000,6 +2020,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         shading_factor: float | None,
         q_residual: float,
         q_occupancy: float,
+        q_rebound: float | None = None,
     ) -> None:
         """Keep the inputs the EKF learned from this cycle for the history (analytics backtest).
 
@@ -2015,6 +2036,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             "model_solar": round(self._current_q_solar * (shading_factor if shading_factor is not None else 0.0), 3),
             "model_residual": round(q_residual, 3),
             "model_occupancy": q_occupancy,
+            "model_rebound": round(q_rebound, 3) if q_rebound is not None else 0.0,
         }
 
     async def _observe_and_train(
@@ -2187,7 +2209,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 q_occupancy=q_occupancy,
                 q_rebound=q_rebound,
             )
-            self._note_model_inputs(area_id, ekf_mode, ekf_pf, shading_factor, q_residual_training, q_occupancy)
+            self._note_model_inputs(area_id, ekf_mode, ekf_pf, shading_factor, q_residual_training, q_occupancy, q_rebound)
         else:
             self._model_inputs.pop(area_id, None)
             # A held unit or a coil dry run keeps the old resume (learn the change across the
