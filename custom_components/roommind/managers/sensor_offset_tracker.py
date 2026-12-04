@@ -5,7 +5,10 @@ coordinator's multi-source resolution). Every other sensor is a view of that
 truth: ``raw + offset = truth``. The offset is the sum of a manual calibration
 (stored on the room) and this slow EMA, fed only with simultaneous pairs where
 the truth came from a fresh real sensor - never from the AC's own reading, so
-the loop can never calibrate instruments against each other's bias.
+the loop can never calibrate instruments against each other's bias. A room can
+name a reference instrument per sensor ("calibrate from", stored on the room):
+the EMA then measures against that sensor's calibrated reading while it is
+fresh, falling back to the room's truth when it is not.
 
 Keyed by entity id: a sensor is the same instrument whichever room reads it.
 """

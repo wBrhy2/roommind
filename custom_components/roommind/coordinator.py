@@ -652,6 +652,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 if _eid:
                     _known_sensors.add(str(_eid))
             _known_sensors.update(str(k) for k in (_room.get("sensor_calibration") or {}))
+            _known_sensors.update(str(k) for k in (_room.get("sensor_calibrate_from") or {}))
         self._sensor_offsets.prune(_known_sensors)
         if self._sensor_offsets.dirty and self._thermal_save_count == 0:
             await store.async_save_settings({"sensor_cal_offsets": self._sensor_offsets.get_state()})
@@ -767,6 +768,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
 
         stale_s = float(settings.get("sensor_stale_minutes", SENSOR_STALE_MINUTES_DEFAULT)) * 60.0
         manual = room.get("sensor_calibration") or {}
+        cal_from = room.get("sensor_calibrate_from") or {}
         auto_cal = bool(room.get("sensor_auto_calibrate", True))
 
         current_temp: float | None = None
@@ -879,12 +881,22 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                     current_temp_raw = current_temp
                 if auto_cal and current_temp_raw is not None:
                     # Every fresh sensor that is not the truth right now gets
-                    # measured against it. Never from a device-sourced truth.
+                    # measured against it - unless the room names a calibrate-from
+                    # reference for it, which is then the master while it reports
+                    # fresh. Never from a device-sourced truth, never against the
+                    # unit's own reading: instruments must not learn each other's bias.
+                    by_entity = {e["entity"]: e for e in entries}
                     for cand in entries:
                         if cand["device"] or cand is active or not _fresh(cand):
                             continue
+                        base = current_temp
+                        ref_id = str(cal_from.get(cand["entity"]) or "")
+                        if ref_id and ref_id != cand["entity"]:
+                            ref = by_entity.get(ref_id)
+                            if ref is not None and not ref["device"] and _fresh(ref):
+                                base = ref["value"]
                         self._sensor_offsets.observe(
-                            cand["entity"], current_temp - (cand["raw_c"] + float(manual.get(cand["entity"], 0) or 0))
+                            cand["entity"], base - (cand["raw_c"] + float(manual.get(cand["entity"], 0) or 0))
                         )
 
         # --- Sensor dropout fallback: use cached temp if fresh enough ---

@@ -167,6 +167,7 @@ _ROOM_SAVE_FIELDS = (
     "backup_temperature_sensors",
     "device_backup_enabled",
     "sensor_calibration",
+    "sensor_calibrate_from",
     "sensor_auto_calibrate",
     "occupancy_sensors",
     "occupancy_eco_enabled",
@@ -812,9 +813,12 @@ async def websocket_list_rooms(
         vol.Optional("humidity_sensor"): str,
         # Multi-source temperature: ordered backups, AC-reading last resort,
         # manual calibration per entity (°C added to its reading), learned-offset master.
+        # sensor_calibrate_from maps entity -> reference entity: the seed offset was
+        # aligned to the reference live, and the learned EMA measures against it.
         vol.Optional("backup_temperature_sensors"): [str],
         vol.Optional("device_backup_enabled"): vol.Any(None, bool),
         vol.Optional("sensor_calibration"): {str: vol.All(vol.Coerce(float), vol.Range(min=-10, max=10))},
+        vol.Optional("sensor_calibrate_from"): {str: str},
         vol.Optional("sensor_auto_calibrate"): bool,
         vol.Optional("occupancy_sensors"): [str],
         vol.Optional("occupancy_eco_enabled"): bool,

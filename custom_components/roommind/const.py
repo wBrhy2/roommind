@@ -233,6 +233,9 @@ SENSOR_AGREEMENT_BAND_C = 0.5  # stale-higher-vs-fresh agreement keeps the highe
 SENSOR_OFFSET_ALPHA = 0.1  # EMA weight of each paired observation
 SENSOR_OFFSET_MAX_K = 3.0  # pairs further apart than this are skipped (different instrument, not a drift)
 SENSOR_OFFSET_MIN_N = 3  # learned offset applies only after this many observations
+# "Calibrate from" seeds a manual offset from two live readings; a reference
+# older than this is not live, so the frontend only offers fresh sources.
+CALIBRATE_FROM_MAX_AGE_MIN = 5
 
 # Coordinator throttle intervals (in cycles of UPDATE_INTERVAL)
 HISTORY_WRITE_CYCLES = 6  # ~3 min at 30s cycle

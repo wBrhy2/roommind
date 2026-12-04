@@ -297,6 +297,7 @@ class RoomMindStore:
             "backup_temperature_sensors": config.get("backup_temperature_sensors", []),
             "device_backup_enabled": config.get("device_backup_enabled", None),
             "sensor_calibration": config.get("sensor_calibration", {}),
+            "sensor_calibrate_from": config.get("sensor_calibrate_from", {}),
             "sensor_auto_calibrate": config.get("sensor_auto_calibrate", True),
             "occupancy_sensors": config.get("occupancy_sensors", []),
             "occupancy_eco_enabled": config.get("occupancy_eco_enabled", False),

@@ -9,6 +9,9 @@ export const MIN_OCCUPANCY_ECO_DELAY = 5;
 export const DEFAULT_OCCUPANCY_MANUAL_RESUME_DELAY = 15;
 export const MIN_OCCUPANCY_MANUAL_RESUME_DELAY = 1;
 
+/** A "calibrate from" reference must have reported within these minutes to seed a live offset; mirrors CALIBRATE_FROM_MAX_AGE_MIN. */
+export const CALIBRATE_FROM_MAX_AGE_MIN = 5;
+
 /** CO2 threshold in ppm and its bounds; mirror DEFAULT/MIN/MAX_CO2_THRESHOLD (#267). */
 export const DEFAULT_CO2_THRESHOLD = 1000;
 export const MIN_CO2_THRESHOLD = 800;

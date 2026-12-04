@@ -15,6 +15,7 @@ from .conftest import _create_coordinator, _make_store_mock, make_mock_states_ge
 
 PRIMARY = "sensor.room_primary_temp"
 BACKUP = "sensor.room_backup_temp"
+REF = "sensor.room_ref_temp"
 AC = "climate.living_room"
 AREA = "multi_room"
 
@@ -228,6 +229,69 @@ class TestOffsetLearning:
         coordinator, _ = _setup(hass, mock_config_entry, primary_age_s=60)
         await coordinator._async_update_data()
         assert coordinator._sensor_offsets.count(BACKUP) > 0  # fresh backup learned against fresh primary
+
+
+class TestCalibrateFrom:
+    """Calibrate-from: a named reference instrument masters the learned feed while it reports fresh."""
+
+    @staticmethod
+    def _spy(coordinator):
+        feeds: list[tuple[str, float]] = []
+        real = coordinator._sensor_offsets.observe
+
+        def _observe(eid, diff_c):
+            feeds.append((eid, round(diff_c, 3)))
+            return real(eid, diff_c)
+
+        coordinator._sensor_offsets.observe = _observe
+        return feeds
+
+    @pytest.mark.asyncio
+    async def test_reference_instrument_masters_the_feed(self, hass, mock_config_entry):
+        # BACKUP is calibrated from REF (18.0), not from the room's truth (20.0)
+        coordinator, _ = _setup(
+            hass,
+            mock_config_entry,
+            room_over={
+                "backup_temperature_sensors": [BACKUP, REF],
+                "sensor_calibrate_from": {BACKUP: REF},
+            },
+            states_extra={REF: _sensor_state("18.0", 60.0)},
+        )
+        _setup.backup_val[0] = "19.0"
+        feeds = self._spy(coordinator)
+        await coordinator._async_update_data()
+        assert (BACKUP, -1.0) in feeds  # 18.0 reference - 19.0 raw, not truth 20.0
+        assert (REF, 2.0) in feeds  # the reference itself still learns against the truth
+
+    @pytest.mark.asyncio
+    async def test_stale_reference_falls_back_to_truth(self, hass, mock_config_entry):
+        coordinator, _ = _setup(
+            hass,
+            mock_config_entry,
+            room_over={
+                "backup_temperature_sensors": [BACKUP, REF],
+                "sensor_calibrate_from": {BACKUP: REF},
+            },
+            states_extra={REF: _sensor_state("18.0", 4 * 3600)},  # quiet 4 h: no longer a master
+        )
+        _setup.backup_val[0] = "19.0"
+        feeds = self._spy(coordinator)
+        await coordinator._async_update_data()
+        assert (BACKUP, 1.0) in feeds  # truth 20.0 - raw 19.0 again
+        assert REF not in [eid for eid, _ in feeds]  # stale sources are not measured
+
+    @pytest.mark.asyncio
+    async def test_self_reference_is_ignored(self, hass, mock_config_entry):
+        coordinator, _ = _setup(
+            hass,
+            mock_config_entry,
+            room_over={"sensor_calibrate_from": {BACKUP: BACKUP}},
+        )
+        _setup.backup_val[0] = "19.0"
+        feeds = self._spy(coordinator)
+        await coordinator._async_update_data()
+        assert (BACKUP, 1.0) in feeds  # a sensor cannot master itself: plain truth feed
 
 
 class TestTrackerUnit:

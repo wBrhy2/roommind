@@ -224,6 +224,8 @@ export interface RoomConfig {
   device_backup_enabled?: boolean | null;
   /** Manual °C correction per source entity, added before use. */
   sensor_calibration?: Record<string, number>;
+  /** "Calibrate from": entity -> reference entity. The seed aligned to it live, the learned EMA measures against it. */
+  sensor_calibrate_from?: Record<string, string>;
   /** Learned-corrections master for this room's sources. */
   sensor_auto_calibrate?: boolean;
   humidity_sensor: string;

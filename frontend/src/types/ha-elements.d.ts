@@ -13,7 +13,7 @@ declare global {
       label?: string;
       naturalMenuWidth?: boolean;
       fixedMenuPosition?: boolean;
-      options?: Array<{ value: string; label: string }> | string[];
+      options?: Array<{ value: string; label: string; disabled?: boolean }> | string[];
     };
     "ha-list-item": HTMLElement & { value?: string; selected?: boolean };
     "ha-textfield": HTMLElement & {
