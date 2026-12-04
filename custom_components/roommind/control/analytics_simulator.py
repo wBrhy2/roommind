@@ -172,6 +172,7 @@ def simulate_prediction(
     residual_scale: float = 1.0,
     residual_tau: float | None = None,
     q_occupancy: float = 0.0,
+    q_aux: float = 0.0,
     previous_mode: str = MODE_IDLE,
     mode_elapsed_minutes: float | None = None,
     q_rebound: float | None = None,
@@ -207,6 +208,7 @@ def simulate_prediction(
             residual_scale=residual_scale,
             residual_tau=residual_tau,
             q_occupancy=q_occupancy,
+            q_aux=q_aux,
             previous_mode=previous_mode,
             mode_elapsed_minutes=mode_elapsed_minutes,
             q_rebound=q_rebound,
@@ -230,6 +232,7 @@ def simulate_prediction(
         residual_scale=residual_scale,
         residual_tau=residual_tau,
         q_occupancy=q_occupancy,
+        q_aux=q_aux,
         previous_mode=previous_mode,
         mode_elapsed_minutes=mode_elapsed_minutes,
         q_rebound=q_rebound,
@@ -263,6 +266,7 @@ def _idle_drift(
     q_solar: float,
     q_residual: float,
     q_occupancy: float,
+    q_aux: float,
     charge: float | None,
     minutes: float,
 ) -> float:
@@ -274,6 +278,7 @@ def _idle_drift(
         q_solar=q_solar,
         q_residual=q_residual,
         q_occupancy=q_occupancy,
+        q_aux=q_aux,
         q_rebound=None if charge is None else mean_rebound(charge, 0.0, minutes),
     )
 
@@ -285,6 +290,7 @@ def _continuation_power(
     q_solar: float,
     q_residual: float,
     q_occupancy: float,
+    q_aux: float,
     charge: float | None,
     mode: str,
     target: float,
@@ -298,6 +304,7 @@ def _continuation_power(
         q_solar=q_solar,
         q_residual=q_residual,
         q_occupancy=q_occupancy,
+        q_aux=q_aux,
         rebound_charge=charge,
     )
 
@@ -342,6 +349,7 @@ def _simulate_mpc(
     residual_scale: float = 1.0,
     residual_tau: float | None = None,
     q_occupancy: float = 0.0,
+    q_aux: float = 0.0,
     previous_mode: str = MODE_IDLE,
     mode_elapsed_minutes: float | None = None,
     q_rebound: float | None = None,
@@ -481,6 +489,7 @@ def _simulate_mpc(
                 solar_series=remaining_solar,
                 residual_series=remaining_residual,
                 occupancy_series=[q_occupancy] * len(remaining_outdoor),
+                aux_series=[q_aux] * len(remaining_outdoor),
                 rebound_charge=charge,
                 initial_mode=prev_action,
                 heat_run=(
@@ -510,12 +519,12 @@ def _simulate_mpc(
                 can_heat=can_heat,
                 can_cool=can_cool,
                 heat_hysteresis=heat_hysteresis,
-                idle_drift=partial(_idle_drift, model, T, T_out, qs, current_q_residual, q_occupancy, charge),
+                idle_drift=partial(_idle_drift, model, T, T_out, qs, current_q_residual, q_occupancy, q_aux, charge),
                 continuation_power=partial(
-                    _continuation_power, optimizer, T, T_out, qs, current_q_residual, q_occupancy, charge
+                    _continuation_power, optimizer, T, T_out, qs, current_q_residual, q_occupancy, q_aux, charge
                 ),
                 valve_demand=(
-                    partial(valve_demand, model, T, T_out, q_solar=qs, q_occupancy=q_occupancy)
+                    partial(valve_demand, model, T, T_out, q_solar=qs, q_occupancy=q_occupancy, q_aux=q_aux)
                     if valve_modulating
                     else None
                 ),
@@ -534,6 +543,7 @@ def _simulate_mpc(
             q_solar=qs,
             q_residual=current_q_residual if Q == 0.0 else 0.0,
             q_occupancy=q_occupancy,
+            q_aux=q_aux,
             q_rebound=None if charge is None or Q != 0.0 else mean_rebound(charge, 0.0, PLAN_DT_MINUTES),
         )
         if charge is not None:
@@ -596,6 +606,7 @@ def _simulate_bangbang(
     residual_scale: float = 1.0,
     residual_tau: float | None = None,
     q_occupancy: float = 0.0,
+    q_aux: float = 0.0,
     previous_mode: str = MODE_IDLE,
     mode_elapsed_minutes: float | None = None,
     q_rebound: float | None = None,
@@ -674,6 +685,7 @@ def _simulate_bangbang(
             q_solar=qs,
             q_residual=current_q_residual if Q == 0.0 else 0.0,
             q_occupancy=q_occupancy,
+            q_aux=q_aux,
             q_rebound=None if charge is None or Q != 0.0 else mean_rebound(charge, 0.0, 5.0),
         )
         if charge is not None:

@@ -127,19 +127,30 @@ def test_ekf_linearized_branch_has_fast_term():
     assert F[0][6] == pytest.approx(0.4 * 0.05)
 
 
-def test_ekf_persists_beta_f_outside_the_6d_layout():
+def test_ekf_persists_the_full_layout_and_reads_legacy_side_channels():
     ekf = ThermalEKF()
     ekf._x[6] = 17.5
     ekf._P[6][0] = ekf._P[0][6] = 0.3
     data = ekf.to_dict()
-    # an older release only accepts 5 or 6 entries
-    assert len(data["x"]) == 6
-    assert len(data["P"]) == 6 and all(len(row) == 6 for row in data["P"])
+    # v7 writes the whole state and covariance (the beta_f side-channel era is over)
+    assert len(data["x"]) == 8
+    assert len(data["P"]) == 8 and all(len(row) == 8 for row in data["P"])
     restored = ThermalEKF.from_dict(data)
     assert restored._x[6] == pytest.approx(17.5)
     assert restored._P[6][0] == pytest.approx(0.3)
     assert restored._P[0][6] == pytest.approx(0.3)
     assert restored._x[:6] == pytest.approx(ekf._x[:6])
+    # A v6 store entry (6D block plus beta_f side-channel) still loads
+    legacy = {
+        "ekf_version": 6,
+        "x": list(ekf._x[:6]),
+        "P": [list(row[:6]) for row in ekf._P[:6]],
+        "beta_f": {"x": 17.5, "P": [0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]},
+    }
+    legacy_restored = ThermalEKF.from_dict(legacy)
+    assert legacy_restored._x[6] == pytest.approx(17.5)
+    assert legacy_restored._P[6][0] == pytest.approx(0.3)
+    assert legacy_restored._x[7] == pytest.approx(ThermalEKF._DEFAULT_BETA_A)
 
 
 def test_ekf_from_6d_data_keeps_learned_values():
@@ -156,10 +167,10 @@ def test_ekf_from_6d_data_keeps_learned_values():
     assert ekf._P[3][3] == pytest.approx(0.1)
 
 
-def test_ekf_from_dict_accepts_full_7d_and_ignores_malformed_beta_f():
+def test_ekf_from_dict_accepts_full_state_and_ignores_malformed_beta_f():
     ekf = ThermalEKF()
     ekf._x[6] = 9.0
-    full = {"x": list(ekf._x), "P": [list(r) for r in ekf._P], "beta_f": {"x": "bad"}}
+    full = {"ekf_version": 7, "x": list(ekf._x), "P": [list(r) for r in ekf._P], "beta_f": {"x": "bad"}}
     assert ThermalEKF.from_dict(full)._x[6] == pytest.approx(9.0)
     short_row = {"x": list(ekf._x[:6]), "P": [list(r[:6]) for r in ekf._P[:6]], "beta_f": {"x": 5.0, "P": [1.0]}}
     assert ThermalEKF.from_dict(short_row)._x[6] == ThermalEKF._DEFAULT_BETA_F

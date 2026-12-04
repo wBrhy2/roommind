@@ -1,6 +1,13 @@
 import { LitElement, html, css, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import type { HomeAssistant, HassArea, RoomLiveData, TempSourceDetail } from "../types";
+import type {
+  AuxSource,
+  AuxSourceKind,
+  HomeAssistant,
+  HassArea,
+  RoomLiveData,
+  TempSourceDetail,
+} from "../types";
 import { getEntitiesForArea } from "../utils/room-state";
 import { localize } from "../utils/localize";
 import { getSelectValue, openEntityInfo } from "../utils/events";
@@ -27,11 +34,15 @@ import "./shared/rs-icon-button";
 import "./shared/rs-info-icon";
 import "./shared/rs-list-row";
 
-type SensorKind = "temp" | "humidity" | "occupancy" | "window" | "co2" | "voc" | "ventilation";
+type SensorKind =
+  "temp" | "humidity" | "occupancy" | "window" | "co2" | "voc" | "ventilation" | "aux";
 type SingleKind = "temp" | "humidity" | "co2" | "voc" | "ventilation";
 
 const OCCUPANCY_CLASSES = ["occupancy", "motion", "presence"];
 const WINDOW_CLASSES = ["window", "door", "opening"];
+// Ancillary sources: anything that meters or flags a resistive load
+const AUX_DOMAINS = ["sensor", "binary_sensor", "switch", "input_boolean", "water_heater"];
+const AUX_KINDS: AuxSourceKind[] = ["", "power", "binary", "energy"];
 // VOC sensors report an index, ppb or µg/m³; ESPHome's SGP4x index comes as aqi or without a class
 const VOC_CLASSES = ["volatile_organic_compounds", "volatile_organic_compounds_parts", "aqi"];
 const VENTILATION_DOMAINS = ["fan", "switch", "input_boolean"];
@@ -69,6 +80,8 @@ export class RsSensorSection extends LitElement {
   @property({ attribute: false }) public windowSensors: Set<string> = new Set();
   @property({ type: Number }) public windowOpenDelay = 0;
   @property({ type: Number }) public windowCloseDelay = 0;
+  /** Ancillary heat sources (ovens, water heaters, dryers) feeding the model's beta_a channel. */
+  @property({ attribute: false }) public auxSources: AuxSource[] = [];
   @property({ type: String }) public co2Sensor = "";
   @property({ type: Number }) public co2Threshold = DEFAULT_CO2_THRESHOLD;
   @property({ type: String }) public vocSensor = "";
@@ -311,7 +324,80 @@ export class RsSensorSection extends LitElement {
           on ? "var(--rs-ok)" : "",
         );
       })}
+      ${this.auxSources.map((s) =>
+        this._row(
+          s.entity_id,
+          "mdi:heat-wave",
+          [localize("detail.sensors.aux", l), this._auxKindNote(s, l)].filter(Boolean).join(" · "),
+          this._auxValue(s),
+          this._auxActive(s) ? "var(--rs-warn)" : "",
+        ),
+      )}
     `;
+  }
+
+  /** Kind + declared watts summary for a source line. */
+  private _auxKindNote(s: AuxSource, l: string): string {
+    const kind = s.kind || localize("sensors.aux_kind_auto", l);
+    return s.nominal_w ? `${kind} · ${Math.round(s.nominal_w)} W` : kind;
+  }
+
+  private _auxActive(s: AuxSource): boolean {
+    const state = this.hass.states[s.entity_id]?.state;
+    if (state == null || state === "unavailable" || state === "unknown") return false;
+    if (s.kind === "power" || s.kind === "energy") return this._auxDuty(s) > 0.03;
+    return ["on", "heating", "active", "running", "boosting", "drying"].includes(String(state));
+  }
+
+  /** Live watts reading of a power source; duty of an energy counter is not recomputable here. */
+  private _auxDuty(s: AuxSource): number {
+    const raw = Number(this.hass.states[s.entity_id]?.state);
+    if (!Number.isFinite(raw) || !s.nominal_w) return 0;
+    const unit = String(
+      this.hass.states[s.entity_id]?.attributes?.unit_of_measurement ?? "W",
+    ).toLowerCase();
+    const watts = unit === "kw" ? raw * 1000 : unit === "mw" ? raw * 1e6 : raw;
+    return Math.min(1, watts / s.nominal_w);
+  }
+
+  private _auxValue(s: AuxSource): string {
+    if (s.kind === "energy") return "";
+    const state = this.hass.states[s.entity_id]?.state;
+    if (state == null || state === "unavailable" || state === "unknown") return "";
+    if (s.kind === "power") return `${this._numberValue(s.entity_id)}`;
+    return this._binaryValue(s.entity_id, "sensors.aux_running", "sensors.aux_idle");
+  }
+
+  /** Per-source kind and watts editors below the assigned rows. */
+  private _renderAuxSettings(l: string) {
+    const select = (s: AuxSource) => html`
+      <div class="cal-row">
+        <label class="backup-heading">${this._entityName(s.entity_id)}</label>
+        <select
+          aria-label=${localize("sensors.aux_kind", l)}
+          @change=${(e: Event) =>
+            this._updateAux(s.entity_id, { kind: getSelectValue(e) as AuxSourceKind })}
+        >
+          ${AUX_KINDS.map(
+            (k) =>
+              html`<option value=${k} ?selected=${s.kind === k}>
+                ${k === "" ? localize("sensors.aux_kind_auto", l) : localize(`sensors.aux_kind_${k}`, l)}
+              </option>`,
+          )}
+        </select>
+        <rs-number-field
+          .label=${localize("sensors.aux_nominal", l)}
+          suffix="W"
+          .min=${0}
+          .max=${20000}
+          .step=${100}
+          .value=${s.nominal_w}
+          @value-changed=${(e: CustomEvent<{ value: number }>) =>
+            this._updateAux(s.entity_id, { nominal_w: e.detail.value })}
+        ></rs-number-field>
+      </div>
+    `;
+    return html`${this.auxSources.map(select)}`;
   }
 
   /** CO2, VOC and the ventilation entity (#267). */
@@ -429,8 +515,8 @@ export class RsSensorSection extends LitElement {
 
   private _binaryValue(
     entityId: string,
-    onKey: "detail.sensors.open" | "detail.sensors.occupied",
-    offKey: "detail.sensors.closed" | "detail.sensors.free",
+    onKey: "detail.sensors.open" | "detail.sensors.occupied" | "sensors.aux_running",
+    offKey: "detail.sensors.closed" | "detail.sensors.free" | "sensors.aux_idle",
   ): string {
     const state = this.hass.states[entityId]?.state;
     if (state === "on") return localize(onKey, this.hass.language);
@@ -501,6 +587,8 @@ export class RsSensorSection extends LitElement {
         );
       case "ventilation":
         return VENTILATION_DOMAINS.includes(domain);
+      case "aux":
+        return AUX_DOMAINS.includes(domain);
     }
   }
 
@@ -518,6 +606,7 @@ export class RsSensorSection extends LitElement {
     if (kind === "occupancy" || kind === "window") {
       return [...(kind === "occupancy" ? this.occupancySensors : this.windowSensors)];
     }
+    if (kind === "aux") return this.auxSources.map((s) => s.entity_id);
     if (kind === "temp") return this._tempRanked();
     const id = this._single(kind);
     return id ? [id] : [];
@@ -556,6 +645,16 @@ export class RsSensorSection extends LitElement {
             ${this._renderKind("occupancy", inArea("occupancy"), this._renderOccupancySettings(l))}
             ${this._renderKind("co2", inArea("co2"), this._renderCo2Settings(l))}
             ${this._renderKind("voc", inArea("voc"), this._renderVocSettings(l))}
+            ${
+              this.outdoor
+                ? nothing
+                : this._renderKind(
+                    "aux",
+                    inArea("aux"),
+                    this.auxSources.length ? this._renderAuxSettings(l) : nothing,
+                    html`<p class="note">${localize("sensors.aux_note", l)}</p>`,
+                  )
+            }
             ${
               this.co2Sensor || this.vocSensor || this.ventilationEntity
                 ? this._renderKind(
@@ -628,6 +727,12 @@ export class RsSensorSection extends LitElement {
           icon: "mdi:fan",
           title: "detail.sensors.ventilation",
           info: "sensors.ventilation_info",
+        } as const;
+      case "aux":
+        return {
+          icon: "mdi:heat-wave",
+          title: "detail.sensors.aux",
+          info: "sensors.aux_info",
         } as const;
     }
   }
@@ -872,7 +977,9 @@ export class RsSensorSection extends LitElement {
     // Live details carry the resolver's clock, last_seen included; only a source
     // with no detail line yet is read straight from the state object here.
     const ageS =
-      detail?.age_min != null ? detail.age_min * 60 : entityReportAgeSeconds(this.hass.states[entityId]);
+      detail?.age_min != null
+        ? detail.age_min * 60
+        : entityReportAgeSeconds(this.hass.states[entityId]);
     if (ageS == null) return localize("sensors.no_report", l);
     const ageMin = ageS / 60;
     if (ageMin < 1) return localize("sensors.reported_now", l);
@@ -943,14 +1050,16 @@ export class RsSensorSection extends LitElement {
       own && own.learned_n > 0 && own.learned_n < SENSOR_OFFSET_MIN_N
         ? ` · ${own.learned_n}/${SENSOR_OFFSET_MIN_N}`
         : "";
-    return html`<span class="cal-note">${
-      ref
-        ? localize("sensors.calibrate_from_note", l, {
-            offset: `${shown}${progress}`,
-            name: this._entityName(ref),
-          })
-        : `(${shown}${progress})`
-    }</span>`;
+    return html`<span class="cal-note"
+      >${
+        ref
+          ? localize("sensors.calibrate_from_note", l, {
+              offset: `${shown}${progress}`,
+              name: this._entityName(ref),
+            })
+          : `(${shown}${progress})`
+      }</span
+    >`;
   }
 
   private _renderPicker(kind: SensorKind) {
@@ -979,6 +1088,7 @@ export class RsSensorSection extends LitElement {
       co2: ["sensor"],
       voc: ["sensor"],
       ventilation: VENTILATION_DOMAINS,
+      aux: AUX_DOMAINS,
     }[kind];
     return html`<div class="picker">
       <ha-entity-picker
@@ -1146,6 +1256,11 @@ export class RsSensorSection extends LitElement {
     this._focusKind = kind;
     if (kind === "occupancy") this._onOccupancyToggle(entityId, true);
     else if (kind === "window") this._onWindowToggle(entityId, true);
+    else if (kind === "aux")
+      this._commitAux([
+        ...this.auxSources,
+        { entity_id: entityId, kind: "", nominal_w: 0, label: "" },
+      ]);
     else if (kind === "temp") this._addTemp(entityId);
     else this._onSensorSelected(entityId, kind);
   }
@@ -1180,7 +1295,26 @@ export class RsSensorSection extends LitElement {
     this._focusKind = kind;
     if (kind === "occupancy") this._onOccupancyToggle(entityId, false);
     else if (kind === "window") this._onWindowToggle(entityId, false);
+    else if (kind === "aux")
+      this._commitAux(this.auxSources.filter((s) => s.entity_id !== entityId));
     else this._onSensorSelected("", kind);
+  }
+
+  /** Ancillary sources: the whole list travels as one room field. */
+  private _commitAux(next: AuxSource[]) {
+    this.dispatchEvent(
+      new CustomEvent("sensor-changed", {
+        detail: { key: "aux_sources", value: next },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _updateAux(entityId: string, patch: Partial<AuxSource>) {
+    this._commitAux(
+      this.auxSources.map((s) => (s.entity_id === entityId ? { ...s, ...patch } : s)),
+    );
   }
 
   private _onSensorSelected(entityId: string, kind: SingleKind) {
@@ -1279,13 +1413,15 @@ export class RsSensorSection extends LitElement {
         @toggle-changed=${(e: CustomEvent<boolean>) =>
           this._fireSensorChanged("sensor_frozen_check", e.detail)}
       ></rs-list-row>
-      ${src && src !== "primary" && src !== "managed"
-        ? html`<p class="note">
-            ${localize("sensors.source_active", l, {
-              source: this._sourceLabel(src, this.live?.temp_source_entity ?? "", l),
-            })}
-          </p>`
-        : nothing}
+      ${
+        src && src !== "primary" && src !== "managed"
+          ? html`<p class="note">
+              ${localize("sensors.source_active", l, {
+                source: this._sourceLabel(src, this.live?.temp_source_entity ?? "", l),
+              })}
+            </p>`
+          : nothing
+      }
     </div>`;
   }
 
@@ -1301,18 +1437,24 @@ export class RsSensorSection extends LitElement {
         return html`<div class="src-row${d.active ? " src-active" : ""}">
           <span class="backup-order">${order}</span>
           <span class="backup-name"
-            >${this._entityName(d.entity)}${d.unit
-              ? ` · ${localize(d.corrected ? "sensors.device_sensor" : "sensors.device_sensor_uncorrected", l)}`
-              : ""}${d.suspended ? ` · ${localize("sensors.suspended", l)}` : ""}</span
+            >${this._entityName(d.entity)}${
+              d.unit
+                ? ` · ${localize(d.corrected ? "sensors.device_sensor" : "sensors.device_sensor_uncorrected", l)}`
+                : ""
+            }${d.suspended ? ` · ${localize("sensors.suspended", l)}` : ""}</span
           >
           <span class="src-val">${formatTemp(d.value, this.hass)}</span>
           <span class="src-off"
             >(${off > 0 ? "+" : ""}${toDisplayDelta(off, this.hass).toFixed(1)})</span
           >
           <span class="src-age"
-            >${d.age_min != null
-              ? localize("sensors.src_age", l, { age: String(Math.max(0, Math.round(d.age_min))) })
-              : ""}</span
+            >${
+              d.age_min != null
+                ? localize("sensors.src_age", l, {
+                    age: String(Math.max(0, Math.round(d.age_min))),
+                  })
+                : ""
+            }</span
           >
         </div>`;
       })}
@@ -1320,7 +1462,8 @@ export class RsSensorSection extends LitElement {
   }
 
   private _sourceLabel(kind: string, entity: string, l: string): string {
-    if (kind === "backup") return `${localize("sensors.source_backup", l)}: ${this._entityName(entity)}`;
+    if (kind === "backup")
+      return `${localize("sensors.source_backup", l)}: ${this._entityName(entity)}`;
     if (kind === "cache") return localize("sensors.source_cache", l);
     return localize("sensors.source_none", l);
   }

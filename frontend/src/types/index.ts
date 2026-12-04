@@ -6,17 +6,10 @@
  *  modes hold the devices in the matching HVAC mode (device_auto is the
  *  device's own auto; off switches the devices off). */
 export type ClimateMode =
-  | "auto"
-  | "heat_only"
-  | "cool_only"
-  | "fan_only"
-  | "dry"
-  | "device_auto"
-  | "off";
+  "auto" | "heat_only" | "cool_only" | "fan_only" | "dry" | "device_auto" | "off";
 /** Modes with normal temperature control (the parked ones stop it). */
 export const CLIMATE_CONTROL_MODES: ClimateMode[] = ["auto", "heat_only", "cool_only"];
 export const CLIMATE_PARKED_MODES: ClimateMode[] = ["fan_only", "dry", "device_auto", "off"];
-
 
 /** Live room modes; the parked ones mean devices hold an HVAC mode and no
  *  temperature control runs (change-mode rules report them too). */
@@ -62,6 +55,8 @@ export interface TempSourceDetail {
 export interface RoomLiveData {
   current_temp: number | null;
   current_humidity: number | null;
+  /** Active ancillary heat duty (0-1) the model learned and predicts with this cycle. */
+  q_aux?: number;
   target_temp: number | null;
   heat_target: number | null;
   cool_target: number | null;
@@ -223,6 +218,28 @@ export interface CompressorGroup {
   enforce_uniform_mode: boolean;
 }
 
+/** How a room's ancillary heat source reports itself; "" auto-detects from the entity. */
+export type AuxSourceKind = "" | "power" | "binary" | "energy";
+
+/** One declared ancillary heat source (oven, water heater, dryer, …). */
+export interface AuxSource {
+  entity_id: string;
+  kind: AuxSourceKind;
+  /** Nameplate load in watts; the duty weights and the model's full-scale prior. */
+  nominal_w: number;
+  label: string;
+}
+
+/** Aggregate-vs-per-source estimator comparison for the ancillary heat channels. */
+export interface AuxDiagnostics {
+  active: "agg" | "src";
+  sources: string[];
+  beta_src: number[];
+  beta_agg: number | null;
+  innovation_ema: { agg: number | null; src: number | null };
+  n_updates: { agg: number; src: number };
+}
+
 export interface RoomConfig {
   area_id: string;
   thermostats: string[];
@@ -241,6 +258,8 @@ export interface RoomConfig {
   sensor_frozen_check?: boolean | null;
   humidity_sensor: string;
   occupancy_sensors?: string[];
+  /** Ancillary heat sources (ovens, water heaters, dryers) feeding the model's beta_a channel. */
+  aux_sources?: AuxSource[];
   occupancy_eco_enabled?: boolean;
   occupancy_eco_delay?: number;
   /** "Manual while occupied": sensors suspend control while the room is used (#590). */
@@ -727,6 +746,7 @@ export interface AnalyticsData {
       Q_solar: number;
       Q_occupancy: number;
       Q_fast?: number;
+      Q_aux?: number;
     };
     n_samples: number;
     n_observations: number;
@@ -743,6 +763,10 @@ export interface AnalyticsData {
     /** Sun / occupancy were in the data (variance below its start), else the gain is the start guess */
     solar_learned?: boolean;
     occupancy_learned?: boolean;
+    /** Ancillary heat sources: declared, learned, and which estimator currently serves the room */
+    has_aux_sources?: boolean;
+    aux_learned?: boolean;
+    aux?: AuxDiagnostics | null;
     solar_gain_now?: number;
     solar_gain_today_max?: number;
     /** Radiator rooms: rise a regular run's stored heat gives after the stop (°C), its decay time */

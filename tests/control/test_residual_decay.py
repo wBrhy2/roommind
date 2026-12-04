@@ -198,7 +198,7 @@ def test_decay_time_survives_persistence_and_old_data_defaults():
     restored = RoomModelManager.from_dict(mgr.to_dict())
     assert restored.get_residual_tau("bed") == pytest.approx(learned)
     assert restored.get_residual_tau("unknown") is None
-    old = mgr.to_dict()["bed"]
+    old = mgr.to_dict()["bed"]["agg"]
     del old["residual_tau"], old["residual_tau_n"]
     assert ThermalEKF.from_dict(old).residual_tau is None
 

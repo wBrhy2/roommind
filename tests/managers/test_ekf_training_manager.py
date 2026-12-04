@@ -53,6 +53,8 @@ class TestFlush:
             q_residual=0.0,
             q_occupancy=0.0,
             q_rebound=None,
+            q_aux=0.0,
+            aux_duties=None,
         )
         assert "room1" not in mgr._accumulated_dt
         assert "room1" not in mgr._accumulated_mode

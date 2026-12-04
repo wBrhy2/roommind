@@ -12,6 +12,8 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
 from .const import (
+    AUX_NOMINAL_W_MAX,
+    AUX_SOURCES_MAX,
     CLIMATE_MODES,
     CONFLICT_RESOLUTIONS,
     CONTROL_MODE_BANGBANG,
@@ -174,6 +176,7 @@ _ROOM_SAVE_FIELDS = (
     "occupancy_eco_delay",
     "occupancy_manual_enabled",
     "occupancy_manual_resume_delay",
+    "aux_sources",
     "preheat_enabled",
     "prior_mpc_enabled",
     "prior_mpc_q_heat",
@@ -649,6 +652,7 @@ async def websocket_list_rooms(
             ),
             "active_schedule_index": live.get("active_schedule_index", -1),
             "confidence": live.get("confidence"),
+            "q_aux": live.get("q_aux", 0.0),
             "mpc_active": live.get("mpc_active", False),
             "presence_away": live.get("presence_away", False),
             "occupancy_vacant": live.get("occupancy_vacant", False),
@@ -831,6 +835,22 @@ async def websocket_list_rooms(
         vol.Optional("occupancy_manual_enabled"): bool,
         vol.Optional("occupancy_manual_resume_delay"): vol.All(
             vol.Coerce(int), vol.Range(min=MIN_OCCUPANCY_MANUAL_RESUME_DELAY_MINUTES, max=240)
+        ),
+        # Ancillary heat sources (ovens, water heaters, dryers): live duty feeds the model's beta_a
+        vol.Optional("aux_sources"): vol.All(
+            vol.Length(max=AUX_SOURCES_MAX),
+            [
+                vol.Schema(
+                    {
+                        vol.Required("entity_id"): str,
+                        vol.Optional("kind", default=""): vol.In(["", "power", "binary", "energy"]),
+                        vol.Optional("nominal_w", default=0.0): vol.All(
+                            vol.Coerce(float), vol.Range(min=0, max=AUX_NOMINAL_W_MAX)
+                        ),
+                        vol.Optional("label", default=""): str,
+                    }
+                )
+            ],
         ),
         vol.Optional("preheat_enabled"): bool,
         vol.Optional("price_shift"): vol.All(vol.Coerce(float), vol.Range(min=0, max=MAX_PRICE_SHIFT_K)),

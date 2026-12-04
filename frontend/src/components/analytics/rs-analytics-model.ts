@@ -464,6 +464,16 @@ export class RsAnalyticsModel extends LitElement {
         value: m.occupancy_learned ? rate(model.Q_occupancy) : null,
       });
     }
+    if (model && m?.has_aux_sources) {
+      // Q_aux is the full-scale gain of whichever ancillary model serves the room
+      tiles.push({
+        id: "aux_gain",
+        icon: "mdi:heat-wave",
+        value: m.aux_learned ? rate(model.Q_aux ?? 0) : null,
+        detail:
+          m.aux && m.aux.active === "src" ? localize("analytics.aux_src_active", l) : undefined,
+      });
+    }
     const bt = m?.backtest;
     if (bt) {
       tiles.push(this._deviationTile("deviation_idle", "mdi:bullseye-arrow", bt.idle));

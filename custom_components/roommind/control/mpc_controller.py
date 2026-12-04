@@ -1089,17 +1089,24 @@ def valve_demand(
     *,
     q_solar: float,
     q_occupancy: float,
+    q_aux: float = 0.0,
 ) -> float:
     """Valve opening (0-1) for a room with direct valve control (#413), 0.0 without demand.
 
-    The share of full heating power that holds *target* against the learned losses, sun
-    and occupancy, plus 100 % per ``VALVE_PROPORTIONAL_BAND_K`` below it. The optimizer's
+    The share of full heating power that holds *target* against the learned losses, sun,
+    occupancy and running ancillary sources, plus 100 % per ``VALVE_PROPORTIONAL_BAND_K``
+    below it. The optimizer's
     closed form is a 5-min deadbeat with an energy bias: it saturates a step below the
     target and finds no demand right at it, so a valve would still switch on and off.
     """
     if model.Q_heat <= 0:
         return 0.0
-    hold = model.U * (target - outdoor_temp) - model.Q_solar * q_solar - model.Q_occupancy * q_occupancy
+    hold = (
+        model.U * (target - outdoor_temp)
+        - model.Q_solar * q_solar
+        - model.Q_occupancy * q_occupancy
+        - model.Q_aux * q_aux
+    )
     pf = hold / model.Q_heat + (target - current_temp) / VALVE_PROPORTIONAL_BAND_K
     return min(1.0, pf) if pf > 0.0 else 0.0
 
@@ -1137,6 +1144,7 @@ def gentle_power(
     q_solar: float,
     q_residual: float,
     q_occupancy: float,
+    q_aux: float = 0.0,
     rebound_charge: float | None = None,
 ) -> float:
     """Closed-form power for a min-run continuation of *mode*, at least MIN_POWER_FRACTION."""
@@ -1148,6 +1156,7 @@ def gentle_power(
         q_solar=q_solar,
         q_residual=q_residual,
         q_occupancy=q_occupancy,
+        q_aux=q_aux,
         rebound_charge=rebound_charge,
     )
     return max(pf, MIN_POWER_FRACTION) if pf_mode == mode else MIN_POWER_FRACTION
@@ -1452,6 +1461,7 @@ class MPCController:
         idle_since: float | None = None,
         shading_factor: float = 1.0,
         q_occupancy: float = 0.0,
+        q_aux: float = 0.0,
         q_rebound: float | None = None,
         previous_heat_sources: str = "none",
         head_offsets: HeadOffsetTracker | None = None,
@@ -1503,6 +1513,8 @@ class MPCController:
         self._idle_since = idle_since
         self._shading_factor = shading_factor
         self.q_occupancy = q_occupancy
+        # Ancillary heat duty matching the active estimator (coordinator-computed)
+        self.q_aux = q_aux
         # AC rebound charge now (residual_heat); None leaves the air/mass term out
         self.q_rebound = q_rebound
         # Learned AC sensor offsets (device reading - room sensor); None leaves setpoints in the room frame
@@ -1605,6 +1617,7 @@ class MPCController:
             q_solar=self.q_solar,
             q_residual=self.q_residual,
             q_occupancy=self.q_occupancy,
+            q_aux=self.q_aux,
         )
         if pred_std < MPC_MAX_PREDICTION_STD and self._has_enough_data(can_heat, can_cool):
             self._prior_path = False
@@ -1769,6 +1782,7 @@ class MPCController:
             q_solar=self.q_solar * self._shading_factor,
             q_residual=self.q_residual,
             q_occupancy=self.q_occupancy,
+            q_aux=self.q_aux,
             q_rebound=None if self.q_rebound is None else mean_rebound(self.q_rebound, False, dt_minutes),
         )
 
@@ -1799,6 +1813,9 @@ class MPCController:
 
         # Build occupancy heat series (constant over horizon)
         occupancy_series = [self.q_occupancy] * horizon_blocks
+        # Ancillary duty: held at the measured value, like occupancy - a running
+        # oven is accounted for, its future use is not forecast.
+        aux_series = [self.q_aux] * horizon_blocks
 
         # Build dual target series with schedule lookahead for pre-heating/pre-cooling.
         # None values (from "off" action) are replaced with current_temp so the
@@ -1895,6 +1912,7 @@ class MPCController:
                 solar_series=solar_series,
                 residual_series=residual_series,
                 occupancy_series=occupancy_series,
+                aux_series=aux_series,
                 price_series=price_series,
                 initial_mode=self.previous_mode,
                 rebound_charge=self.q_rebound,
@@ -1904,7 +1922,8 @@ class MPCController:
             )
             self.last_plan = plan
             # Shading can attenuate solar gain, never the body heat of whoever just
-            # walked in, so the cover logic reads a peak computed without it (#418).
+            # walked in or the oven already running, so the cover logic reads a peak
+            # computed without both (#418).
             # Replaying the plan keeps the control decision itself untouched.
             _unoccupied = (
                 optimizer.simulate_plan(
@@ -1915,9 +1934,10 @@ class MPCController:
                     solar_series=solar_series,
                     residual_series=residual_series,
                     occupancy_series=None,
+                    aux_series=None,
                     rebound_charge=self.q_rebound,
                 )
-                if self.q_occupancy > 0
+                if self.q_occupancy > 0 or self.q_aux > 0
                 else None
             )
             self._peak_temps_unoccupied = _unoccupied if _unoccupied and len(_unoccupied) > 1 else None
@@ -2038,6 +2058,7 @@ class MPCController:
             q_solar=self.q_solar * self._shading_factor,
             q_residual=self.q_residual,
             q_occupancy=self.q_occupancy,
+            q_aux=self.q_aux,
             rebound_charge=self.q_rebound,
         )
 
@@ -2049,6 +2070,7 @@ class MPCController:
             target,
             q_solar=self.q_solar * self._shading_factor,
             q_occupancy=self.q_occupancy,
+            q_aux=self.q_aux,
         )
 
     def _evaluate_bangbang(

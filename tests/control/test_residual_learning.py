@@ -94,7 +94,7 @@ def test_scale_survives_persistence_and_old_data_defaults():
     restored.update_residual_scale("bath", 4.0)
     assert restored.get_residual_scale("bath") == pytest.approx(2.5)
     assert restored.get_residual_scale("unknown") == 1.0
-    old = mgr.to_dict()["bath"]
+    old = mgr.to_dict()["bath"]["agg"]
     del old["residual_scale"], old["residual_scale_n"]
     assert ThermalEKF.from_dict(old).residual_scale == 1.0
 

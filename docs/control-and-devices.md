@@ -261,3 +261,44 @@ In that case RoomMind can decide which source should heat:
 - or both, when the gap is large
 
 It uses temperature gap and outdoor conditions to make that choice.
+
+## Ancillary Heat Sources
+
+A room can gain heat from devices that are not its heating system: an oven
+venting into the kitchen, a water heater losing standby heat in the utility, a
+dryer upstairs. Under the room's sensors, "Ancillary heat sources" lists them.
+Each source needs an entity; the wattage is optional but recommended.
+
+Three readings are supported, chosen per source or auto-detected:
+
+- **Power sensor**: a numeric W or kW reading. The duty is the reading divided
+  by the declared wattage.
+- **On/off state**: a binary sensor, switch, or a device whose mode state names
+  a running phase (`on`, `heating`, `active`, ...). The duty is 1 while active.
+- **Energy counter**: a kWh or Wh total sensor. The mean watts over the last
+  ten minutes become the duty.
+
+The declared wattage weights the sources against each other and seeds the
+model before it has learned anything. A fast-cycling thermostat is smoothed
+into its real duty instead of aliasing to 0 or 1.
+
+The thermal model learns one gain (°C/h at full duty) like it learns solar and
+occupancy gains. While a source runs, the valve opening, the pre-heating
+deadline and the MPC plan account for its heat, so the heating backs off
+instead of fighting it. Usage is never forecast: the measured duty is held
+over the plan horizon, and a stopped source stops counting.
+
+Two to four sources also train a second, per-device model that is fed each
+source's own duty. Both models see every measurement. The one whose
+predictions have been closer to the room controls it, and the choice can flip
+back when the usage changes. The model tab shows which one is active. The
+per-device fit pays off when sources differ in strength or in schedule; with
+sources that always run together, the aggregate model stays in charge.
+
+Known limits:
+
+- The learned split between an oven's heat and body heat is soft while both
+  follow the same presence pattern (they are correlated in a kitchen).
+- Heat that flows toward a corridor or another room is still absorbed into the
+  room's learned loss rate toward the outdoors, not modeled as a zone link.
+  True multi-zone boundaries are a separate step.

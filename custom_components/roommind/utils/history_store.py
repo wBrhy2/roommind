@@ -11,7 +11,7 @@ from ..const import MODE_COOLING, MODE_HEATING
 
 _LOGGER = logging.getLogger(__name__)
 
-MODEL_INPUT_FIELDS = ("model_power", "model_solar", "model_residual", "model_occupancy", "model_rebound")
+MODEL_INPUT_FIELDS = ("model_power", "model_solar", "model_residual", "model_occupancy", "model_rebound", "model_aux")
 
 DETAIL_FIELDS = [
     "timestamp",

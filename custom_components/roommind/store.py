@@ -319,6 +319,8 @@ class RoomMindStore:
             "sensor_auto_calibrate": config.get("sensor_auto_calibrate", True),
             "sensor_frozen_check": config.get("sensor_frozen_check", None),
             "occupancy_sensors": config.get("occupancy_sensors", []),
+            # Ancillary heat sources: [{entity_id, kind, nominal_w, label}] feeding the beta_a channel
+            "aux_sources": config.get("aux_sources", []),
             "occupancy_eco_enabled": config.get("occupancy_eco_enabled", False),
             "occupancy_eco_delay": config.get("occupancy_eco_delay", DEFAULT_OCCUPANCY_ECO_DELAY_MINUTES),
             "preheat_enabled": config.get("preheat_enabled", True),

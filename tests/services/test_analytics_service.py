@@ -313,6 +313,7 @@ class TestBuildAnalyticsData:
         model = est.get_model()
         mgr = MagicMock()
         mgr._estimators = {"living_room": est}
+        mgr.get_estimator.return_value = est
         mgr.get_model.return_value = model
 
         coordinator = MagicMock()
@@ -403,6 +404,7 @@ class TestBuildAnalyticsData:
         est = ThermalEKF()
         mgr = MagicMock()
         mgr._estimators = {"living_room": est}
+        mgr.get_estimator.return_value = est
         mgr.get_model.return_value = est.get_model()
         coordinator = MagicMock()
         coordinator._model_manager = mgr
@@ -460,6 +462,7 @@ class TestBuildAnalyticsData:
         est = ThermalEKF()
         mgr = MagicMock()
         mgr._estimators = {"office": est}
+        mgr.get_estimator.return_value = est
         mgr.get_model.return_value = est.get_model()
         mgr.get_prediction_std.return_value = 0.1
         mgr.get_mode_counts.return_value = (900, 0, 0)
@@ -520,6 +523,7 @@ class TestBuildAnalyticsData:
 
         mgr = MagicMock()
         mgr._estimators = {"room1": est}
+        mgr.get_estimator.return_value = est
         mgr.get_model.return_value = MagicMock()
 
         coordinator = MagicMock()
@@ -599,6 +603,7 @@ class TestBuildAnalyticsData:
         model = est.get_model()
         mgr = MagicMock()
         mgr._estimators = {"room1": est}
+        mgr.get_estimator.return_value = est
         mgr.get_model.return_value = model
 
         coordinator = MagicMock()
@@ -763,6 +768,7 @@ class TestBuildAnalyticsShadingFactor:
         model = est.get_model()
         mgr = MagicMock()
         mgr._estimators = {"room1": est}
+        mgr.get_estimator.return_value = est
         mgr.get_model.return_value = model
 
         coordinator = MagicMock()
@@ -858,6 +864,7 @@ class TestBuildAnalyticsOccupancy:
         model = est.get_model()
         mgr = MagicMock()
         mgr._estimators = {"room1": est}
+        mgr.get_estimator.return_value = est
         mgr.get_model.return_value = model
 
         coordinator = MagicMock()
@@ -942,6 +949,7 @@ class TestBuildAnalyticsOccupancy:
         model = est.get_model()
         mgr = MagicMock()
         mgr._estimators = {"room1": est}
+        mgr.get_estimator.return_value = est
         mgr.get_model.return_value = model
 
         coordinator = MagicMock()

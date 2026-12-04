@@ -196,6 +196,7 @@ class ResidualHeatLearner:
         run_power: float,
         q_solar: float,
         q_occupancy: float,
+        q_aux: float = 0.0,
         disturbed: bool,
         tau_minutes: float | None = None,
     ) -> float | None:
@@ -229,9 +230,18 @@ class ResidualHeatLearner:
             return None
 
         mid = max(0.0, minutes_since_stop - dt_minutes / 2)
-        base = model.predict(obs.T_prev, T_outdoor, 0.0, dt_minutes, q_solar=q_solar, q_occupancy=q_occupancy)
+        base = model.predict(
+            obs.T_prev, T_outdoor, 0.0, dt_minutes, q_solar=q_solar, q_occupancy=q_occupancy, q_aux=q_aux
+        )
         with_unit = model.predict(
-            obs.T_prev, T_outdoor, 0.0, dt_minutes, q_solar=q_solar, q_occupancy=q_occupancy, q_residual=1.0
+            obs.T_prev,
+            T_outdoor,
+            0.0,
+            dt_minutes,
+            q_solar=q_solar,
+            q_occupancy=q_occupancy,
+            q_aux=q_aux,
+            q_residual=1.0,
         )
         excess = current_temp - base
         obs.measured_excess += excess

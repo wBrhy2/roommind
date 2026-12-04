@@ -92,6 +92,7 @@ from .control.solar import compute_q_solar_norm
 from .control.thermal_model import RoomModelManager
 from .managers.ac_coil_dry_manager import AcCoilDryManager, CoilDryRoomResult
 from .managers.air_quality_manager import AirQualityTracker, VentilationController
+from .managers.aux_heat_tracker import AuxHeatTracker
 from .managers.compressor_group_manager import (
     CompressorGroupConfig,
     CompressorGroupManager,
@@ -318,6 +319,8 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         self._residual_learner = ResidualHeatLearner()
         # AC rebound charge (air pulled below the building mass while cooling)
         self._rebound_tracker = AcReboundTracker()
+        # Ancillary heat sources (ovens, water heaters, dryers): duty capture for the thermal model
+        self._aux_tracker = AuxHeatTracker()
         # Inputs the model learned from this cycle, recorded for the analytics backtest
         self._model_inputs: dict[str, dict[str, float]] = {}
         # Offset of each AC's own sensor from the room sensor while it runs (setpoints in the device's frame)
@@ -452,6 +455,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             self._head_offsets.load_state(settings.get("ac_head_offsets", {}))
             self._sensor_offsets.load_state(settings.get("sensor_cal_offsets", {}))
             self._ventilation.load_state(settings.get("ventilation_state", {}))
+            self._aux_tracker.load_state(settings.get("aux_heat_state", {}))
             self._model_loaded = True
 
         # Initialize history store (once)
@@ -601,6 +605,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                                 Q,
                                 3.0,
                                 q_solar=self._current_q_solar * rs.get("shading_factor", 1.0),
+                                q_aux=rs.get("q_aux", 0.0),
                                 q_rebound=mean_rebound(
                                     self._rebound_tracker.get_charge(area_id), model.cooling_drive(Q), 3.0
                                 ),
@@ -619,6 +624,11 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             self._thermal_save_count = 0
             self._note_confidence_days(room_states)
             await store.async_save_thermal_data(self._model_manager.to_dict())
+
+        # Ancillary heat source duties (piggyback on the thermal save cycle)
+        if self._aux_tracker.dirty and self._thermal_save_count == 0:
+            await store.async_save_settings({"aux_heat_state": self._aux_tracker.to_dict()})
+            self._aux_tracker.dirty = False
 
         # Rotate history periodically
         self._history_rotate_count += 1
@@ -1581,6 +1591,20 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 break
             # unavailable/unknown/off → skip (conservative: no occupancy heat)
 
+        # Ancillary heat sources (ovens, water heaters, dryers): live duty for the model.
+        # The tracker smooths each source to its real duty between cycles; the aggregate
+        # mix feeds the aggregate estimator, the per-source duties the shadow model.
+        q_aux_mix, aux_duties = self._aux_tracker.read_signals(area_id, room, self.hass.states.get, time.time())
+        if aux_duties:
+            sources = self._aux_tracker.source_list(room)
+            self._model_manager.ensure_src(area_id, [(eid, nominal) for eid, nominal, _kind in sources])
+            # While the room has learned nothing, plan with the declared wattage
+            self._model_manager.ensure_priors(
+                area_id, None, None, q_aux_w=sum(nominal for _eid, nominal, _kind in sources)
+            )
+        # The scalar matching the active estimator's RCModel (Q_aux × q = total gain)
+        q_aux = self._model_manager.effective_aux_q(area_id, q_aux_mix, aux_duties or None)
+
         # Determine and apply mode with MPC controller
         controller = MPCController(
             self.hass,
@@ -1607,6 +1631,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             heat_run=heat_run,
             shading_factor=shading_factor,
             q_occupancy=q_occupancy,
+            q_aux=q_aux,
             q_rebound=q_rebound,
             previous_heat_sources=self._heat_source_states.get(area_id, "none"),
             head_offsets=self._head_offsets,
@@ -1847,6 +1872,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             run_power=self._residual_tracker.last_run_power(area_id),
             q_solar=self._current_q_solar * shading_factor,
             q_occupancy=q_occupancy,
+            q_aux=q_aux,
             # Only an undisturbed afterglow of RoomMind's own run, measured by the room sensor
             disturbed=(
                 window_open
@@ -2070,6 +2096,8 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             q_residual=q_residual,
             shading_factor=shading_factor,
             q_occupancy=q_occupancy,
+            q_aux=q_aux_mix,
+            aux_duties=aux_duties,
             q_rebound=q_rebound,
             has_external_sensor=has_external_sensor,
             heat_source_plan=heat_source_plan,
@@ -2116,6 +2144,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             price_shift=price_shift,
             shading_factor=shading_factor,
             q_occupancy=q_occupancy,
+            q_aux=q_aux,
             # Radiators only. Heating: what stopping now would leave behind; otherwise the
             # afterglow released now
             q_residual=(
@@ -2158,6 +2187,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         q_residual: float,
         q_occupancy: float,
         q_rebound: float | None = None,
+        q_aux: float = 0.0,
     ) -> None:
         """Keep the inputs the EKF learned from this cycle for the history (analytics backtest).
 
@@ -2174,6 +2204,8 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             "model_residual": round(q_residual, 3),
             "model_occupancy": q_occupancy,
             "model_rebound": round(q_rebound, 3) if q_rebound is not None else 0.0,
+            # The scalar duty matching the active estimator's Q_aux (aggregate or beta-weighted)
+            "model_aux": round(q_aux, 3),
         }
 
     async def _observe_and_train(
@@ -2190,6 +2222,8 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         q_residual: float,
         shading_factor: float | None,
         q_occupancy: float,
+        q_aux: float = 0.0,
+        aux_duties: list[float] | None = None,
         has_external_sensor: bool,
         heat_source_plan: Any | None,
         q_rebound: float | None = None,
@@ -2345,8 +2379,13 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 dt_minutes=UPDATE_INTERVAL / 60.0,
                 q_occupancy=q_occupancy,
                 q_rebound=q_rebound,
+                q_aux=q_aux,
+                aux_duties=aux_duties,
             )
-            self._note_model_inputs(area_id, ekf_mode, ekf_pf, shading_factor, q_residual_training, q_occupancy, q_rebound)
+            q_aux_eff = self._model_manager.effective_aux_q(area_id, q_aux, aux_duties or None)
+            self._note_model_inputs(
+                area_id, ekf_mode, ekf_pf, shading_factor, q_residual_training, q_occupancy, q_rebound, q_aux_eff
+            )
         else:
             self._model_inputs.pop(area_id, None)
             # A held unit or a coil dry run keeps the old resume (learn the change across the
@@ -2636,6 +2675,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         mold_boost: float = 0.0,
         price_shift: tuple[float, float] = (0.0, 0.0),
         q_occupancy: float,
+        q_aux: float = 0.0,
         cover_eids: list[str],
         q_residual: float = 0.0,
         cover_result: CoverResult,
@@ -2753,6 +2793,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             "price_level": self.price_signal.current_level if self.price_signal else None,
             "shading_factor": shading_factor,
             "q_occupancy": q_occupancy,
+            "q_aux": q_aux,
             "q_residual": q_residual,
             "n_observations": self._model_manager.get_n_observations(area_id),
             "blind_position": (self._cover_orchestrator.get_current_position(area_id) if cover_eids else None),
@@ -3532,7 +3573,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         known = set(self._model_manager.get_room_ids())
         for area_id, rs in room_states.items():
             if area_id in known:
-                self._model_manager.get_estimator(area_id).note_confidence_day(day, bool(rs.get("mpc_active")))
+                self._model_manager.note_confidence_day(area_id, day, bool(rs.get("mpc_active")))
 
     def _evaluate_air_quality(self, area_id: str, room: dict) -> dict[str, Any]:
         """CO2/VOC readings and whether the air is bad, with hysteresis (#267).
@@ -3751,6 +3792,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         self._residual_tracker.remove_room(area_id)
         self._residual_learner.remove_room(area_id)
         self._rebound_tracker.remove_room(area_id)
+        self._aux_tracker.remove_room(area_id)
         self._cover_orchestrator.remove_room(area_id)
         self._entity_areas.discard(area_id)
         self._mode_on_since.pop(area_id, None)

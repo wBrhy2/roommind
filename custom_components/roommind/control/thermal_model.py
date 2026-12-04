@@ -9,6 +9,17 @@ Reparametrized for identifiability (C=1 normalization):
   beta_s = Q_solar/C [degC/h per kW/m²]  solar gain rate
   beta_o = Q_occupancy/C [degC/h]  occupancy heat gain rate
   beta_f = Q_fast/C [degC/h]  air/mass offset of an AC room (see below)
+  beta_a = Q_aux/C [degC/h]  ancillary heat gain rate (ovens, water heaters, …)
+
+Ancillary resistive gains (``q_aux``, 0-1 of the room's declared full load): a room
+can gain heat from devices that are neither the HVAC system, the sun, nor people -
+an oven venting into the kitchen, a water heater losing a few watts in the utility.
+Their combined live duty is one input signal; the filter learns how much a full
+load would push the room (beta_a). RoomModelManager trains two estimators per room
+when several sources are declared: an aggregate one fed a nominal-watt-weighted
+mix, and a per-source one fed each source's own duty (one beta per source). The
+better fit (smaller innovation EMA, margin-gated) serves the controls; both keep
+training so the choice can flip back.
 
 An AC cools the air node, not the building mass: within minutes the air drops
 below the mass and the drop flattens, and after the AC stops the air relaxes
@@ -31,6 +42,12 @@ import math
 import time
 
 from ..const import (
+    AUX_INNOV_EMA_ALPHA,
+    AUX_SRC_MIN_GAIN_K,
+    AUX_SRC_MIN_UPDATES,
+    AUX_SRC_MODEL_MAX,
+    AUX_SRC_SWITCH_HOLD,
+    AUX_SRC_SWITCH_MARGIN,
     PRIOR_MPC_LEGACY_HEATER_W,
     RESIDUAL_SCALE_EMA_ALPHA,
     RESIDUAL_SCALE_MAX,
@@ -69,6 +86,7 @@ class RCModel:
     DEFAULT_Q_SOLAR: float = 0.0  # degC/h per kW/m² GHI -- solar gain
     DEFAULT_Q_OCCUPANCY: float = 0.0  # degC/h -- occupancy heat gain
     DEFAULT_Q_FAST: float = 0.0  # degC/h -- air/mass offset of an AC room
+    DEFAULT_Q_AUX: float = 0.0  # degC/h -- ancillary heat gain at full load
 
     def __init__(
         self,
@@ -79,6 +97,7 @@ class RCModel:
         Q_solar: float = DEFAULT_Q_SOLAR,
         Q_occupancy: float = DEFAULT_Q_OCCUPANCY,
         Q_fast: float = DEFAULT_Q_FAST,
+        Q_aux: float = DEFAULT_Q_AUX,
     ) -> None:
         self.C = C
         self.U = U
@@ -87,6 +106,7 @@ class RCModel:
         self.Q_solar = Q_solar
         self.Q_occupancy = Q_occupancy
         self.Q_fast = Q_fast
+        self.Q_aux = Q_aux
 
     def predict(
         self,
@@ -99,6 +119,7 @@ class RCModel:
         q_residual: float = 0.0,
         q_occupancy: float = 0.0,
         q_rebound: float | None = None,
+        q_aux: float = 0.0,
     ) -> float:
         """Predict room temperature after *dt_minutes* using the analytical solution.
 
@@ -114,6 +135,7 @@ class RCModel:
                 (residual_heat.mean_rebound). Adds Q_fast * (charge - 1) while cooling
                 and Q_fast * charge otherwise. None: no air/mass term (callers that do
                 not track the charge).
+            q_aux: ancillary heat duty (0–1 of the declared full load).
 
         Returns:
             Predicted room temperature [degC], clamped to [0, 50].
@@ -126,7 +148,14 @@ class RCModel:
         Q_rebound = 0.0
         if q_rebound is not None:
             Q_rebound = self.Q_fast * (q_rebound - self.cooling_drive(Q_active))
-        Q_total = Q_active + self.Q_solar * q_solar + self.Q_occupancy * q_occupancy + Q_residual + Q_rebound
+        Q_total = (
+            Q_active
+            + self.Q_solar * q_solar
+            + self.Q_occupancy * q_occupancy
+            + self.Q_aux * q_aux
+            + Q_residual
+            + Q_rebound
+        )
         # Equilibrium temperature: T_out + Q/U
         T_eq = T_outdoor + Q_total / self.U
         # Decay constant  (U/C has unit 1/h)
@@ -173,6 +202,7 @@ class RCModel:
         q_solar_series: list[float] | None = None,
         q_residual_series: list[float] | None = None,
         q_occupancy_series: list[float] | None = None,
+        q_aux_series: list[float] | None = None,
     ) -> list[float]:
         """Predict a temperature trajectory over multiple time steps.
 
@@ -187,6 +217,7 @@ class RCModel:
             q_solar_series: normalized solar irradiance per step (GHI/1000).
             q_residual_series: residual heat fraction per step (0–1).
             q_occupancy_series: occupancy signal per step (0 or 1).
+            q_aux_series: ancillary heat duty per step (0–1).
 
         Returns:
             List of len(series) + 1 temperatures (including the initial value).
@@ -196,13 +227,15 @@ class RCModel:
         solar = q_solar_series or [0.0] * len(T_outdoor_series)
         residual = q_residual_series or [0.0] * len(T_outdoor_series)
         occupancy = q_occupancy_series or [0.0] * len(T_outdoor_series)
+        aux = q_aux_series or [0.0] * len(T_outdoor_series)
         trajectory = [T_room]
         T = T_room
         for i, (T_out, Q) in enumerate(zip(T_outdoor_series, Q_active_series, strict=False)):
             qs = solar[i] if i < len(solar) else 0.0
             qr = residual[i] if i < len(residual) else 0.0
             qo = occupancy[i] if i < len(occupancy) else 0.0
-            T = self.predict(T, T_out, Q, dt_minutes, q_solar=qs, q_residual=qr, q_occupancy=qo)
+            qa = aux[i] if i < len(aux) else 0.0
+            T = self.predict(T, T_out, Q, dt_minutes, q_solar=qs, q_residual=qr, q_occupancy=qo, q_aux=qa)
             trajectory.append(T)
         return trajectory
 
@@ -216,6 +249,7 @@ class RCModel:
             "Q_solar": self.Q_solar,
             "Q_occupancy": self.Q_occupancy,
             "Q_fast": self.Q_fast,
+            "Q_aux": self.Q_aux,
         }
 
     @classmethod
@@ -229,13 +263,15 @@ class RCModel:
             Q_solar=max(0.0, data.get("Q_solar", cls.DEFAULT_Q_SOLAR)),
             Q_occupancy=max(0.0, data.get("Q_occupancy", cls.DEFAULT_Q_OCCUPANCY)),
             Q_fast=max(0.0, data.get("Q_fast", cls.DEFAULT_Q_FAST)),
+            Q_aux=max(0.0, data.get("Q_aux", cls.DEFAULT_Q_AUX)),
         )
 
     def __repr__(self) -> str:
         return (
             f"RCModel(C={self.C:.2f}, U={self.U:.2f}, "
             f"Q_heat={self.Q_heat:.0f}, Q_cool={self.Q_cool:.0f}, "
-            f"Q_solar={self.Q_solar:.1f}, Q_occupancy={self.Q_occupancy:.1f}, Q_fast={self.Q_fast:.1f})"
+            f"Q_solar={self.Q_solar:.1f}, Q_occupancy={self.Q_occupancy:.1f}, "
+            f"Q_fast={self.Q_fast:.1f}, Q_aux={self.Q_aux:.1f})"
         )
 
 
@@ -257,7 +293,7 @@ def _load_history_entry(e: list) -> list:
 class ThermalEKF:
     """Extended Kalman Filter for 1R1C thermal model.
 
-    Augmented state vector x = [T, alpha, beta_h, beta_c, beta_s, beta_o] where:
+    Augmented state vector x = [T, alpha, beta_h, beta_c, beta_s, beta_o, beta_f, beta_a…] where:
       T       = room temperature [degC]  (directly measured)
       alpha   = U/C  heat loss rate [1/h]
       beta_h  = Q_heat/C  heating rate [degC/h]
@@ -265,6 +301,9 @@ class ThermalEKF:
       beta_s  = Q_solar/C  solar gain rate [degC/h per kW/m²]
       beta_o  = Q_occupancy/C  occupancy heat gain rate [degC/h]
       beta_f  = Q_fast/C  air/mass offset rate of an AC room [degC/h]
+      beta_a… = Q_aux/C  ancillary heat gain rate [degC/h], one channel per aux
+                input (n_aux=1: a nominal-weighted mix of the room's sources;
+                n_aux=k: one channel per declared source)
 
     The EKF uses the analytical 1R1C solution for the predict step and
     a standard Kalman measurement update.  Parameters are modeled as
@@ -275,6 +314,7 @@ class ThermalEKF:
       - During idle, F[0][2]=F[0][3]=0 → heating/cooling params NOT updated
       - During heating, F[0][2]>0 → beta_h IS updated from heating data
       - During cooling, F[0][3]<0 → beta_c IS updated from cooling data
+      - An aux channel is updated only while its signal is > 0
 
     References:
       - Bacher & Madsen (2011): RC model selection for buildings
@@ -303,6 +343,8 @@ class ThermalEKF:
     _BETA_O_MAX: float = 20.0  # large occupancy gain (many people / small room)
     _BETA_F_MIN: float = 0.0  # no air/mass offset (AC blows into a heavy, well-mixed room)
     _BETA_F_MAX: float = 300.0
+    _BETA_A_MIN: float = 0.0  # no ancillary gain (the room's declared sources never run, or none)
+    _BETA_A_MAX: float = 50.0  # a big oven load in a small utility room (°C/h at full duty)
 
     # Default initial parameter values (C=1 normalization)
     _DEFAULT_ALPHA: float = 0.15  # ~7 h time constant (moderate residential room)
@@ -311,6 +353,7 @@ class ThermalEKF:
     _DEFAULT_BETA_S: float = 0.5  # small initial solar gain; learns from data
     _DEFAULT_BETA_O: float = 0.3  # ~100W body heat, C=1 normalized
     _DEFAULT_BETA_F: float = RCModel.DEFAULT_Q_FAST
+    _DEFAULT_BETA_A: float = RCModel.DEFAULT_Q_AUX  # until the user declares sources and data arrives
 
     # Process noise (diagonal of Q_noise matrix)
     # Higher values keep the filter adaptive; lower values freeze parameters.
@@ -323,6 +366,7 @@ class ThermalEKF:
     _Q_BETA_S: float = 0.002  # solar gain drift
     _Q_BETA_O: float = 0.002  # occupancy gain drift
     _Q_BETA_F: float = 0.005  # same drift as beta_c
+    _Q_BETA_A: float = 0.002  # occupancy-like: an appliance's leak share changes slowly
 
     # Measurement noise
     _R: float = 0.04  # sensor noise variance (0.2 degC std)
@@ -335,6 +379,7 @@ class ThermalEKF:
     _P_INIT_BETA_S: float = 25.0  # σ≈5 around default 0.5
     _P_INIT_BETA_O: float = 10.0  # moderate initial uncertainty for occupancy
     _P_INIT_BETA_F: float = 100.0  # sigma 10 around the default 0 (sim: 3.5 kW split in 26 m², ~24)
+    _P_INIT_BETA_A: float = 25.0  # sigma 5 around the default 0; priors seed it from declared watts
 
     # Window-open heat exchange multiplier
     _K_WINDOW_DEFAULT: float = 5.0  # initial: 5x faster than closed
@@ -344,10 +389,12 @@ class ThermalEKF:
     _K_WINDOW_MIN_DT: float = 0.25  # min dt (minutes) for learning
     _K_WINDOW_MIN_DELTA_T: float = 0.1  # min |T_outdoor - T_room| for learning
 
-    # Number of state dimensions
-    _N: int = 7
+    # Base state dimensions: [T, alpha, beta_h, beta_c, beta_s, beta_o, beta_f]
+    _N_BASE: int = 7
 
-    def __init__(self, T_init: float = 20.0) -> None:
+    def __init__(self, T_init: float = 20.0, n_aux: int = 1) -> None:
+        self._n_aux: int = max(1, int(n_aux))
+        self._N: int = self._N_BASE + self._n_aux
         self._x: list[float] = [
             T_init,
             self._DEFAULT_ALPHA,
@@ -356,8 +403,9 @@ class ThermalEKF:
             self._DEFAULT_BETA_S,
             self._DEFAULT_BETA_O,
             self._DEFAULT_BETA_F,
+            *([self._DEFAULT_BETA_A] * self._n_aux),
         ]
-        diag = self._p_init_diag()
+        diag = self._p_init_diag(self._n_aux)
         self._P: list[list[float]] = [[diag[i] if i == j else 0.0 for j in range(self._N)] for i in range(self._N)]
         self._n_updates: int = 0
         self._last_update_at: float | None = None  # Unix time of the last learning step
@@ -382,11 +430,14 @@ class ThermalEKF:
         self._err_day: str | None = None
         self._err_sum: float = 0.0
         self._err_n: int = 0
+        # EMA of |innovation| over non-outlier updates (AUX_INNOV_EMA_ALPHA):
+        # RoomModelManager picks the active estimator with it (aggregate vs per-source aux).
+        self._innov_ema: float | None = None
         # Which states the last predict step could observe (F[0][i] != 0).
         self._excited: list[bool] = [True] * self._N
 
     @classmethod
-    def _p_init_diag(cls) -> list[float]:
+    def _p_init_diag(cls, n_aux: int = 1) -> list[float]:
         return [
             cls._P_INIT_T,
             cls._P_INIT_ALPHA,
@@ -395,6 +446,7 @@ class ThermalEKF:
             cls._P_INIT_BETA_S,
             cls._P_INIT_BETA_O,
             cls._P_INIT_BETA_F,
+            *([cls._P_INIT_BETA_A] * max(1, n_aux)),
         ]
 
     # -- public API ----------------------------------------------------------
@@ -483,6 +535,7 @@ class ThermalEKF:
         q_solar: float = 0.0,
         q_residual: float = 0.0,
         q_occupancy: float = 0.0,
+        q_aux: float | list[float] = 0.0,
     ) -> float:
         """Prediction uncertainty in degC for a given operating point.
 
@@ -511,6 +564,7 @@ class ThermalEKF:
             q_solar=q_solar,
             q_residual=q_residual,
             q_occupancy=q_occupancy,
+            q_aux=self._normalize_aux(q_aux),
         )
 
         # P_pred = F @ P @ F^T + Q_noise (only need element [0][0])
@@ -525,6 +579,16 @@ class ThermalEKF:
     def k_window(self) -> float:
         """Learned window heat-exchange multiplier."""
         return self._k_window
+
+    @property
+    def innovation_ema(self) -> float | None:
+        """EMA of |innovation| over non-outlier updates, None before the first one."""
+        return self._innov_ema
+
+    @property
+    def n_aux(self) -> int:
+        """Number of ancillary heat channels in the state."""
+        return self._n_aux
 
     @property
     def residual_scale_n(self) -> int:
@@ -653,6 +717,7 @@ class ThermalEKF:
         q_residual: float = 0.0,
         q_occupancy: float = 0.0,
         q_rebound: float | None = None,
+        q_aux: float | list[float] = 0.0,
     ) -> None:
         """Run one full EKF cycle: predict then update with measurement.
 
@@ -667,9 +732,12 @@ class ThermalEKF:
             q_occupancy: occupancy signal (0 = unoccupied, 1 = occupied).
             q_rebound: mean AC rebound charge over the interval (0-1); None
                 leaves beta_f out (no charge tracked).
+            q_aux: ancillary heat duty (0–1): one float for the aggregate
+                channel, or one value per aux channel (padded/truncated).
         """
         if dt_minutes <= 0:
             return
+        aux = self._normalize_aux(q_aux)
 
         # On first call, initialize temperature state from measurement
         if not self._initialized:
@@ -696,6 +764,7 @@ class ThermalEKF:
             q_residual=q_residual,
             q_occupancy=q_occupancy,
             q_rebound=q_rebound,
+            q_aux=aux,
         )
 
         # --- Update step ---
@@ -723,7 +792,7 @@ class ThermalEKF:
         self._x[0] = T_measured
         self._initialized = True
 
-    def seed_priors(self, q_heat_w: float | None, q_cool_w: float | None) -> bool:
+    def seed_priors(self, q_heat_w: float | None, q_cool_w: float | None, q_aux_w: float | None = None) -> bool:
         """Seed the heater-size prior, as long as no observation has come in.
 
         The MPC plans from these betas while the model is still uncalibrated, so
@@ -731,7 +800,8 @@ class ThermalEKF:
         Watts map through the same implicit room capacity as the default prior
         (beta_h 3.0 °C/h ↔ 800 W), keeping rooms that set nothing unchanged.
         Once real observations have trained the filter, this is a no-op: the
-        learned value is the truth.
+        learned value is the truth. ``q_aux_w`` seeds the aggregate ancillary
+        channel with the room's declared total load.
         """
         if self._n_updates:
             return False
@@ -740,10 +810,30 @@ class ThermalEKF:
         for idx, q_w, lo, hi in (
             (2, q_heat_w, self._BETA_H_MIN, self._BETA_H_MAX),
             (3, q_cool_w, self._BETA_C_MIN, self._BETA_C_MAX),
+            (7, q_aux_w, self._BETA_A_MIN, self._BETA_A_MAX),
         ):
             if q_w is None:
                 continue
             beta = float(min(max(float(q_w) * per_w, lo), hi))
+            if abs(self._x[idx] - beta) > 1e-9:
+                self._x[idx] = beta
+                changed = True
+        return changed
+
+    def seed_aux_priors(self, nominal_ws: list[float]) -> bool:
+        """Seed per-source aux channels from their declared watts, before any observation.
+
+        The same implicit-capacity W→°C/h map as ``seed_priors``, so a source
+        that never runs still plans with its nominal size instead of zero.
+        Extra sources beyond the state channels are left out.
+        """
+        if self._n_updates:
+            return False
+        per_w = self._DEFAULT_BETA_H / PRIOR_MPC_LEGACY_HEATER_W
+        changed = False
+        for i, q_w in enumerate(nominal_ws[: self._n_aux]):
+            beta = float(min(max(float(q_w) * per_w, self._BETA_A_MIN), self._BETA_A_MAX))
+            idx = self._N_BASE + i
             if abs(self._x[idx] - beta) > 1e-9:
                 self._x[idx] = beta
                 changed = True
@@ -755,6 +845,12 @@ class ThermalEKF:
         Since only ratios alpha=U/C, beta=Q/C are identifiable, we set C=1
         and map: U=alpha, Q_heat=beta_h, Q_cool=beta_c, Q_solar=beta_s.
         The resulting RCModel gives identical predictions.
+
+        ``Q_aux`` is the sum of the aux channels: the caller's ``q_aux`` signal
+        then carries the duty mix (aggregate mix for a single-channel model,
+        beta-weighted mix for a per-source one - see
+        ``RoomModelManager.effective_aux_q``), so the product reproduces the
+        total ancillary gain either way.
         """
         return RCModel(
             C=1.0,
@@ -764,6 +860,7 @@ class ThermalEKF:
             Q_solar=max(self._x[4], 0.0),
             Q_occupancy=max(self._x[5], 0.0),
             Q_fast=max(self._x[6], 0.0),
+            Q_aux=max(sum(self._x[self._N_BASE :]), 0.0),
         )
 
     # -- EKF internals -------------------------------------------------------
@@ -775,6 +872,24 @@ class ThermalEKF:
         if mode == "cooling":
             return -self._x[3]  # -beta_c
         return 0.0
+
+    def _normalize_aux(self, q_aux: float | list[float]) -> list[float]:
+        """Aux channel duties as a list of exactly ``_n_aux`` values in [0, 1].
+
+        A scalar feeds the aggregate channel only; a list is padded with zeros
+        or truncated to the state layout. Negative readings clamp to 0.
+        """
+        if isinstance(q_aux, (int, float)):
+            values: list[float] = [float(q_aux)]
+        else:
+            values = [float(v) for v in q_aux]
+        values = [min(max(v, 0.0), 1.0) for v in values]
+        values += [0.0] * (self._n_aux - len(values))
+        return values[: self._n_aux]
+
+    def _aux_drive(self, aux: list[float]) -> float:
+        """Σ beta_aᵢ · qᵢ over the aux channels (the ancillary gain into u)."""
+        return sum(self._x[self._N_BASE + i] * q for i, q in enumerate(aux))
 
     @staticmethod
     def _fast_regressor(mode: str, q_rebound: float | None) -> float:
@@ -813,8 +928,9 @@ class ThermalEKF:
         q_residual: float = 0.0,
         q_occupancy: float = 0.0,
         q_rebound: float | None = None,
+        q_aux: list[float] | None = None,
     ) -> list[list[float]]:
-        """Compute the 7x7 Jacobian of the state transition.
+        """Compute the state-transition Jacobian.
 
         F[0][0] = dT_new/dT
         F[0][1] = dT_new/d_alpha
@@ -823,7 +939,8 @@ class ThermalEKF:
         F[0][4] = dT_new/d_beta_s  (nonzero only when q_solar > 0)
         F[0][5] = dT_new/d_beta_o  (nonzero only when q_occupancy > 0)
         F[0][6] = dT_new/d_beta_f  (nonzero while the rebound charge differs from the cooling drive)
-        F[1..6][1..6] = I           (parameters are random walk)
+        F[0][7+j] = dT_new/d_beta_aᵢ  (nonzero only when the j-th aux signal is > 0)
+        F[1..][1..] = I           (parameters are random walk)
         """
         N = self._N
         F: list[list[float]] = [[0.0] * N for _ in range(N)]
@@ -846,6 +963,9 @@ class ThermalEKF:
             F[0][4] = q_solar * dt_h
             # Occupancy: dT_new/d_beta_o = q_occupancy * dt_h
             F[0][5] = q_occupancy * dt_h
+            # Aux: dT_new/d_beta_aᵢ = qᵢ * dt_h
+            for j, qv in enumerate(q_aux or ()):
+                F[0][self._N_BASE + j] = qv * dt_h
         else:
             decay = math.exp(-alpha * dt_h)
             one_minus_decay = 1.0 - decay
@@ -863,6 +983,9 @@ class ThermalEKF:
             F[0][4] = q_solar * (1.0 / alpha) * one_minus_decay
             # Occupancy: dT_new/d_beta_o = q_occupancy * (1/alpha) * (1 - exp(-alpha*dt))
             F[0][5] = q_occupancy * (1.0 / alpha) * one_minus_decay
+            # Aux: dT_new/d_beta_aᵢ = qᵢ * (1/alpha) * (1 - exp(-alpha*dt))
+            for j, qv in enumerate(q_aux or ()):
+                F[0][self._N_BASE + j] = qv * (1.0 / alpha) * one_minus_decay
         return F
 
     def _predict_step(
@@ -876,9 +999,11 @@ class ThermalEKF:
         q_residual: float = 0.0,
         q_occupancy: float = 0.0,
         q_rebound: float | None = None,
+        q_aux: list[float] | None = None,
     ) -> None:
         """EKF predict: propagate state and covariance forward."""
-        T, alpha, beta_h, beta_c, beta_s, beta_o, beta_f = self._x
+        q_aux = q_aux or [0.0] * self._n_aux
+        T, alpha, beta_h, beta_c, beta_s, beta_o, beta_f = self._x[: self._N_BASE]
         u_hvac = self._mode_to_u(mode) * power_fraction
         # Residual heat: during idle, thermal mass continues releasing stored energy
         u_residual = beta_h * q_residual if mode == "idle" and q_residual > 0 else 0.0
@@ -886,11 +1011,11 @@ class ThermalEKF:
         fast = self._fast_regressor(mode, q_rebound)
         u_rebound = beta_f * fast
         # Occupancy heat: always additive (not mode-gated)
-        u = u_hvac + beta_s * q_solar + beta_o * q_occupancy + u_residual + u_rebound
+        u = u_hvac + beta_s * q_solar + beta_o * q_occupancy + u_residual + u_rebound + self._aux_drive(q_aux)
 
         # State prediction (analytical or linearized)
         T_new = self._state_transition(T, alpha, u, T_outdoor, dt_h)
-        self._x = [T_new, alpha, beta_h, beta_c, beta_s, beta_o, beta_f]
+        self._x = [T_new, alpha, beta_h, beta_c, beta_s, beta_o, beta_f, *self._x[self._N_BASE :]]
 
         # Jacobian at current state
         F = self._compute_jacobian(
@@ -905,6 +1030,7 @@ class ThermalEKF:
             q_residual=q_residual,
             q_occupancy=q_occupancy,
             q_rebound=q_rebound,
+            q_aux=q_aux,
         )
         self._excited = [True, True] + [F[0][i] != 0.0 for i in range(2, self._N)]
         # Solar gain is learned from sunny steps without heating only: while
@@ -912,6 +1038,11 @@ class ThermalEKF:
         # output differs from beta_h * power_fraction, and beta_s would absorb it.
         solar_learnable = q_solar > 0 and mode != "heating"
         self._excited[4] = solar_learnable
+        # An aux channel is learnable only while its source delivers: a device
+        # that is off says nothing about its gain, and letting unobservable
+        # drift in (like beta_s at night) pegs it.
+        for j, qv in enumerate(q_aux):
+            self._excited[self._N_BASE + j] = qv > 0.0
 
         # Covariance prediction: P = F @ P @ F^T + Q_noise
         N = self._N
@@ -932,6 +1063,7 @@ class ThermalEKF:
             self._Q_BETA_S if solar_learnable else 0.0,
             self._Q_BETA_O if q_occupancy > 0 else 0.0,
             self._Q_BETA_F if fast != 0.0 else 0.0,
+            *[(self._Q_BETA_A if qv > 0.0 else 0.0) for qv in q_aux],
         ]
 
         # FP = F @ P
@@ -979,6 +1111,13 @@ class ThermalEKF:
         if not outlier:
             self._err_sum += abs(innovation)
             self._err_n += 1
+            # |innovation| EMA for estimator selection; outliers excluded: they say
+            # something about the world, not about which model fits it better.
+            sample = abs(innovation)
+            if self._innov_ema is None:
+                self._innov_ema = sample
+            else:
+                self._innov_ema += AUX_INNOV_EMA_ALPHA * (sample - self._innov_ema)
 
         if S < 1e-12:
             return  # Numerical safety
@@ -1011,6 +1150,8 @@ class ThermalEKF:
         self._x[4] = max(self._BETA_S_MIN, min(self._BETA_S_MAX, self._x[4]))
         self._x[5] = max(self._BETA_O_MIN, min(self._BETA_O_MAX, self._x[5]))
         self._x[6] = max(self._BETA_F_MIN, min(self._BETA_F_MAX, self._x[6]))
+        for i in range(self._N_BASE, self._N):
+            self._x[i] = max(self._BETA_A_MIN, min(self._BETA_A_MAX, self._x[i]))
 
     def _enforce_psd(self) -> None:
         """Enforce symmetry and positive semi-definiteness of P."""
@@ -1058,13 +1199,16 @@ class ThermalEKF:
 
     def to_dict(self) -> dict:
         """Serialize EKF state for persistence."""
-        # x and P keep the 6D layout an older release can load; beta_f and its
-        # covariance row travel separately.
+        # ekf_version 7 stores the full state and covariance at this filter's
+        # layout (base params + n_aux aux channels). Pre-7 layouts carried a
+        # 6D block plus a beta_f side-channel; they load through the legacy
+        # path in from_dict and gain the aux channel's default.
         return {
-            "ekf_version": 6,
-            "x": list(self._x[:6]),
-            "P": [list(row[:6]) for row in self._P[:6]],
-            "beta_f": {"x": self._x[6], "P": list(self._P[6])},
+            "ekf_version": 7,
+            "n_aux": self._n_aux,
+            "x": list(self._x),
+            "P": [list(row) for row in self._P],
+            "innov_ema": self._innov_ema,
             "n_updates": self._n_updates,
             "last_update_at": self._last_update_at,
             "n_heating": self._n_heating,
@@ -1092,7 +1236,7 @@ class ThermalEKF:
         off-diagonals made alpha ~400x as uncertain as learned while its correlations collapsed;
         a sensor-noise reading then moved alpha by its whole value.)
         """
-        p_init = self._p_init_diag()
+        p_init = self._p_init_diag(self._n_aux)
         scale = [1.0]
         for i in range(1, self._N):
             var = self._P[i][i]
@@ -1103,33 +1247,65 @@ class ThermalEKF:
 
     @classmethod
     def from_dict(cls, data: dict) -> ThermalEKF:
-        """Restore EKF from persisted data."""
-        ekf = cls()
+        """Restore EKF from persisted data.
 
-        # Older layouts lack trailing parameters (5D: beta_o, 6D: beta_f); their
-        # defaults are appended, so learned values are kept.
-        defaults = [cls._DEFAULT_BETA_O, cls._DEFAULT_BETA_F]
-        p_init = cls._p_init_diag()
-        x = data.get("x")
-        if isinstance(x, list) and 5 <= len(x) <= cls._N:
-            ekf._x = list(x) + defaults[len(x) - 5 :]
-        P = data.get("P")
-        if isinstance(P, list) and 5 <= len(P) <= cls._N and all(len(row) == len(P) for row in P):
-            n_old = len(P)
-            ekf._P = [list(row) + [0.0] * (cls._N - n_old) for row in P]
-            for i in range(n_old, cls._N):
-                ekf._P.append([p_init[i] if j == i else 0.0 for j in range(cls._N)])
-        fast = data.get("beta_f")
-        if (
-            isinstance(fast, dict)
-            and isinstance(fast.get("x"), (int, float))
-            and isinstance(fast.get("P"), list)
-            and len(fast["P"]) == cls._N
-        ):
-            ekf._x[6] = float(fast["x"])
-            for j, value in enumerate(fast["P"]):
-                ekf._P[6][j] = float(value)
-                ekf._P[j][6] = float(value)
+        Version 7 layouts carry the full aux state (n_aux channels). Older
+        layouts (5D before beta_o, 6D before beta_f, beta_f side-channel) load
+        as a single-channel aggregate model: learned parameters are kept, the
+        missing ones and the aux channel start from their defaults.
+        """
+        ekf_version_raw = data.get("ekf_version", 0)
+        ekf_version = ekf_version_raw if isinstance(ekf_version_raw, int) else 0
+        n_aux = data.get("n_aux", 1) if ekf_version >= 7 else 1
+        if not isinstance(n_aux, int) or not 1 <= n_aux <= 16:
+            n_aux = 1
+        ekf = cls(n_aux=n_aux)
+
+        if ekf_version >= 7:
+            x = data.get("x")
+            if isinstance(x, list) and len(x) == ekf._N and all(isinstance(v, (int, float)) for v in x):
+                ekf._x = [float(v) for v in x]
+            P = data.get("P")
+            if (
+                isinstance(P, list)
+                and len(P) == ekf._N
+                and all(
+                    isinstance(row, list) and len(row) == ekf._N and all(isinstance(v, (int, float)) for v in row)
+                    for row in P
+                )
+            ):
+                ekf._P = [[float(v) for v in row] for row in P]
+            innov = data.get("innov_ema")
+            if isinstance(innov, (int, float)):
+                ekf._innov_ema = float(innov)
+        else:
+            # Older layouts lack trailing parameters (5D: beta_o, 6D: beta_f); their
+            # defaults are appended, so learned values are kept. The aux channel
+            # (and any base parameter beyond 7) always starts from its default.
+            defaults = [cls._DEFAULT_BETA_O, cls._DEFAULT_BETA_F]
+            p_init = cls._p_init_diag(1)
+            x = data.get("x")
+            if isinstance(x, list) and 5 <= len(x) <= cls._N_BASE:
+                ekf._x = list(x) + defaults[len(x) - 5 :]
+                ekf._x += [cls._DEFAULT_BETA_A] * (ekf._N - len(ekf._x))
+            P = data.get("P")
+            if isinstance(P, list) and 5 <= len(P) <= cls._N_BASE and all(len(row) == len(P) for row in P):
+                n_old = len(P)
+                ekf._P = [list(row) + [0.0] * (ekf._N - n_old) for row in P]
+                for i in range(n_old, ekf._N):
+                    ekf._P.append([p_init[i] if j == i else 0.0 for j in range(ekf._N)])
+            fast = data.get("beta_f")
+            if (
+                isinstance(fast, dict)
+                and isinstance(fast.get("x"), (int, float))
+                and isinstance(fast.get("P"), list)
+                and len(fast["P"]) == cls._N_BASE
+            ):
+                ekf._x[6] = float(fast["x"])
+                for j, value in enumerate(fast["P"]):
+                    if isinstance(value, (int, float)):
+                        ekf._P[6][j] = float(value)
+                        ekf._P[j][6] = float(value)
 
         ekf._n_updates = data.get("n_updates", 0)
         last_update_at = data.get("last_update_at")
@@ -1176,8 +1352,6 @@ class ThermalEKF:
         # v<6 → v6 (#301): subsequent recovery for models that drifted back
         #   to the bound, e.g. due to outdoor-sensor fallback corruption
         #   (now prevented in the coordinator EKF training path).
-        ekf_version_raw = data.get("ekf_version", 0)
-        ekf_version = ekf_version_raw if isinstance(ekf_version_raw, int) else 0
         if ekf_version < 6 and ekf._x[1] >= cls._ALPHA_MAX * 0.99:
             cls._reset_rc_params_for_recovery(ekf, ekf_version)
         # Apply bounds in case stored data is out of range
@@ -1199,9 +1373,13 @@ class ThermalEKF:
         ekf._x[4] = cls._DEFAULT_BETA_S
         ekf._x[5] = cls._DEFAULT_BETA_O
         ekf._x[6] = cls._DEFAULT_BETA_F
-        p_init_diag = cls._p_init_diag()
-        for i in range(cls._N):
-            for j in range(cls._N):
+        for i in range(cls._N_BASE, len(ekf._x)):
+            ekf._x[i] = cls._DEFAULT_BETA_A
+        ekf._innov_ema = None
+        p_init_diag = cls._p_init_diag(ekf._n_aux)
+        n = ekf._N
+        for i in range(n):
+            for j in range(n):
                 if i != j:
                     ekf._P[i][j] = 0.0
             if i >= 1:
@@ -1215,12 +1393,28 @@ class ThermalEKF:
         )
 
     def __repr__(self) -> str:
+        aux = ", ".join(f"beta_a{j}={v:.1f}" for j, v in enumerate(self._x[self._N_BASE :]))
         return (
             f"ThermalEKF(T={self._x[0]:.1f}, alpha={self._x[1]:.2f}, "
             f"beta_h={self._x[2]:.1f}, beta_c={self._x[3]:.1f}, "
             f"beta_s={self._x[4]:.1f}, beta_o={self._x[5]:.1f}, beta_f={self._x[6]:.1f}, "
-            f"confidence={self.confidence:.2f}, n={self._n_updates})"
+            f"{aux}, confidence={self.confidence:.2f}, n={self._n_updates})"
         )
+
+
+class _SrcModel:
+    """Per-source ancillary estimator shadowing a room's aggregate model.
+
+    Trained on the same observations as the aggregate model but with one aux
+    channel per declared source; ``sig`` is the source list (entity ids) it was
+    built for and the model is rebuilt whenever that list changes.
+    """
+
+    __slots__ = ("sig", "est")
+
+    def __init__(self, sig: tuple[str, ...], est: ThermalEKF) -> None:
+        self.sig = sig
+        self.est = est
 
 
 # ---------------------------------------------------------------------------
@@ -1233,20 +1427,144 @@ class RoomModelManager:
 
     Provides a simple facade so the coordinator can update observations and
     request predictions without worrying about per-room bookkeeping.
+
+    Each room has an aggregate estimator (one aux channel fed a nominal-watt
+    weighted duty mix). When a room declares two to ``AUX_SRC_MODEL_MAX``
+    ancillary sources, a per-source estimator shadows it: fed the individual
+    duties, one aux channel each. Both see every observation; the one with the
+    smaller innovation EMA by ``AUX_SRC_SWITCH_MARGIN`` serves predictions and
+    control (``get_estimator`` / ``get_model``), switching at most once per
+    ``AUX_SRC_SWITCH_HOLD`` updates. The loser keeps training so the choice
+    can flip back when the room's usage changes.
     """
 
     def __init__(self) -> None:
         self._estimators: dict[str, ThermalEKF] = {}
+        self._src: dict[str, _SrcModel] = {}
+        self._src_active: set[str] = set()
+        self._src_hold: dict[str, int] = {}
 
     def get_room_ids(self) -> list[str]:
         """Return list of room IDs with learned models."""
         return list(self._estimators.keys())
 
     def get_estimator(self, area_id: str) -> ThermalEKF:
-        """Return the estimator for *area_id*, creating one if needed."""
+        """Return the *active* estimator for *area_id*, creating the aggregate one if needed."""
+        src = self._src.get(area_id)
+        if src is not None and area_id in self._src_active:
+            return src.est
         if area_id not in self._estimators:
             self._estimators[area_id] = ThermalEKF()
         return self._estimators[area_id]
+
+    def ensure_src(self, area_id: str, sources: list[tuple[str, float]]) -> None:
+        """Create or rebuild the per-source shadow estimator for *area_id*.
+
+        *sources* is ``(entity_id, nominal_w)`` per declared source, in room
+        config order. Empty or over-cap lists remove the shadow model; a
+        changed entity list rebuilds it, hot-started from the aggregate
+        model's learned base parameters (the two see the same stream, so the
+        shared physics is worth keeping) and seeded to the declared watts.
+        """
+        sig = tuple(eid for eid, _ in sources)
+        if len(sig) < 2 or len(sig) > AUX_SRC_MODEL_MAX:
+            # One source duplicates the aggregate signal; more channels than the cap
+            # leave rarely-run betas unobservable. Either way: aggregate only.
+            self._src.pop(area_id, None)
+            self._src_active.discard(area_id)
+            return
+        current = self._src.get(area_id)
+        if current is not None and current.sig == sig:
+            return
+        agg = self._estimators.get(area_id)
+        est = ThermalEKF(n_aux=len(sig))
+        # Seed before the hot-start copies the aggregate model's observation
+        # counters: the seed is for a filter that has observed nothing *itself*,
+        # and the new aux channels qualify even when the base block is inherited.
+        est.seed_aux_priors([w for _, w in sources])
+        if agg is not None:
+            # Hot-start: copy the aggregate model's learned base block, pad the new
+            # columns with zero correlation, and give the aux channels their initial variance.
+            est._x[: ThermalEKF._N_BASE] = agg._x[: ThermalEKF._N_BASE]
+            p_init = est._p_init_diag(len(sig))
+            est._P = [list(row[: ThermalEKF._N_BASE]) + [0.0] * len(sig) for row in agg._P[: ThermalEKF._N_BASE]]
+            for i in range(ThermalEKF._N_BASE, est._N):
+                est._P.append([p_init[i] if j == i else 0.0 for j in range(est._N)])
+            est._n_updates = agg._n_updates
+            est._n_heating = agg._n_heating
+            est._n_cooling = agg._n_cooling
+            est._n_idle = agg._n_idle
+            est._initialized = agg._initialized
+            est._k_window = agg._k_window
+            est._k_window_n = agg._k_window_n
+            est._residual_scale = agg._residual_scale
+            est._residual_scale_n = agg._residual_scale_n
+            est._residual_tau = agg._residual_tau
+            est._residual_tau_n = agg._residual_tau_n
+        self._src[area_id] = _SrcModel(sig, est)
+        self._src_active.discard(area_id)
+        self._src_hold[area_id] = AUX_SRC_SWITCH_HOLD
+
+    def _select(self, area_id: str) -> None:
+        """Pick the active estimator from both models' innovation EMAs (margin + hold)."""
+        src = self._src.get(area_id)
+        if src is None:
+            self._src_active.discard(area_id)
+            return
+        hold = self._src_hold.get(area_id, 0)
+        if hold > 0:
+            self._src_hold[area_id] = hold - 1
+            return
+        agg = self._estimators.get(area_id)
+        if agg is None or src.est._n_updates < AUX_SRC_MIN_UPDATES:
+            return
+        agg_score, src_score = agg.innovation_ema, src.est.innovation_ema
+        if agg_score is None or src_score is None or agg_score <= 0.0:
+            return
+        active = area_id in self._src_active
+        if not active:
+            # The challenger needs both a relative and an absolute lead: with two
+            # well-fitting models the near-zero scores flip on numerical noise.
+            if agg_score - src_score >= max(agg_score * AUX_SRC_SWITCH_MARGIN, AUX_SRC_MIN_GAIN_K):
+                self._src_active.add(area_id)
+                self._src_hold[area_id] = AUX_SRC_SWITCH_HOLD
+        elif src_score - agg_score >= max(src_score * AUX_SRC_SWITCH_MARGIN, AUX_SRC_MIN_GAIN_K):
+            self._src_active.discard(area_id)
+            self._src_hold[area_id] = AUX_SRC_SWITCH_HOLD
+
+    def effective_aux_q(self, area_id: str, q_aux_mix: float, duties: list[float] | None) -> float:
+        """The scalar aux signal that matches the *active* estimator's ``get_model``.
+
+        ``RCModel.Q_aux`` from a per-source model sums that model's betas, so the
+        paired signal is the beta-weighted mix of duties; the aggregate model's
+        is the nominal-weighted mix as computed by the tracker.
+        """
+        src = self._src.get(area_id)
+        if src is None or area_id not in self._src_active or duties is None or len(duties) != len(src.sig):
+            return max(0.0, min(1.0, q_aux_mix))
+        betas = src.est._x[ThermalEKF._N_BASE :]
+        total = sum(betas)
+        if total <= 0.0:
+            return 0.0
+        return max(0.0, min(1.0, sum(b * d for b, d in zip(betas, duties, strict=False)) / total))
+
+    def aux_diagnostics(self, area_id: str) -> dict | None:
+        """Estimator comparison state for *area_id* (panel/diagnostics); None without a shadow model."""
+        src = self._src.get(area_id)
+        if src is None:
+            return None
+        agg = self._estimators.get(area_id)
+        return {
+            "active": "src" if area_id in self._src_active else "agg",
+            "sources": list(src.sig),
+            "beta_src": [round(b, 3) for b in src.est._x[ThermalEKF._N_BASE :]],
+            "beta_agg": round(agg._x[ThermalEKF._N_BASE], 3) if agg is not None else None,
+            "innovation_ema": {
+                "agg": None if agg is None or agg.innovation_ema is None else round(agg.innovation_ema, 4),
+                "src": None if src.est.innovation_ema is None else round(src.est.innovation_ema, 4),
+            },
+            "n_updates": {"agg": agg._n_updates if agg is not None else 0, "src": src.est._n_updates},
+        }
 
     def update(
         self,
@@ -1263,21 +1581,36 @@ class RoomModelManager:
         q_residual: float = 0.0,
         q_occupancy: float = 0.0,
         q_rebound: float | None = None,
+        q_aux: float = 0.0,
+        aux_duties: list[float] | None = None,
     ) -> None:
-        """Feed an observed transition to the room's estimator."""
-        est = self.get_estimator(area_id)
-        est.set_applicable_modes(can_heat, can_cool)
-        est.update(
-            T_new,
-            T_outdoor,
-            mode,
-            dt_minutes,
-            power_fraction=power_fraction,
-            q_solar=q_solar,
-            q_residual=q_residual,
-            q_occupancy=q_occupancy,
-            q_rebound=q_rebound,
-        )
+        """Feed an observed transition to the room's estimators.
+
+        The aggregate model learns from ``q_aux`` (nominal-weighted mix), the
+        per-source shadow model - when the room has one - from ``aux_duties``.
+        Afterwards the better fit becomes the active estimator for predictions.
+        """
+        agg = self._estimators.get(area_id)
+        if agg is None:
+            agg = ThermalEKF()
+            self._estimators[area_id] = agg
+        src = self._src.get(area_id)
+        for est in (agg,) + ((src.est,) if src is not None else ()):
+            est.set_applicable_modes(can_heat, can_cool)
+            est.update(
+                T_new,
+                T_outdoor,
+                mode,
+                dt_minutes,
+                power_fraction=power_fraction,
+                q_solar=q_solar,
+                q_residual=q_residual,
+                q_occupancy=q_occupancy,
+                q_rebound=q_rebound,
+                q_aux=q_aux if est is agg else (aux_duties or [0.0] * est.n_aux),
+            )
+        if src is not None:
+            self._select(area_id)
 
     def predict(
         self,
@@ -1286,9 +1619,11 @@ class RoomModelManager:
         T_outdoor: float,
         Q_active: float,
         dt_minutes: float,
+        *,
+        q_aux: float = 0.0,
     ) -> float:
         """Predict future temperature for *area_id*."""
-        return self.get_estimator(area_id).get_model().predict(T_room, T_outdoor, Q_active, dt_minutes)
+        return self.get_estimator(area_id).get_model().predict(T_room, T_outdoor, Q_active, dt_minutes, q_aux=q_aux)
 
     def get_model(self, area_id: str) -> RCModel:
         """Return the learned RCModel for *area_id* (C=1 normalization)."""
@@ -1298,15 +1633,39 @@ class RoomModelManager:
         """Return model confidence for *area_id* (0.0 if never seen)."""
         if area_id not in self._estimators:
             return 0.0
-        return self._estimators[area_id].confidence
+        return self.get_estimator(area_id).confidence
 
-    def ensure_priors(self, area_id: str, q_heat_w: float | None, q_cool_w: float | None) -> bool:
+    def ensure_priors(
+        self, area_id: str, q_heat_w: float | None, q_cool_w: float | None, q_aux_w: float | None = None
+    ) -> bool:
         """Seed stand-in heater sizes into a room model that has learned nothing yet.
 
         Returns True when the seed changed the model. Rooms past their first
-        observation keep what they learned.
+        observation keep what they learned. Applied to every estimator the room
+        has so switching one in does not plan from an unseeded stand-in.
         """
-        return self.get_estimator(area_id).seed_priors(q_heat_w, q_cool_w)
+        changed = False
+        estimators = {id(e): e for e in [self.get_estimator(area_id)]}
+        agg = self._estimators.get(area_id)
+        src = self._src.get(area_id)
+        if agg is not None:
+            estimators[id(agg)] = agg
+        if src is not None:
+            estimators[id(src.est)] = src.est
+        for est in estimators.values():
+            changed = est.seed_priors(q_heat_w, q_cool_w, q_aux_w) or changed
+        return changed
+
+    def _all_estimators(self, area_id: str) -> list[ThermalEKF]:
+        """Both models the room has (aggregate first); state like T-sync must reach each."""
+        out: list[ThermalEKF] = []
+        agg = self._estimators.get(area_id)
+        if agg is not None:
+            out.append(agg)
+        src = self._src.get(area_id)
+        if src is not None:
+            out.append(src.est)
+        return out
 
     def get_prediction_std(
         self,
@@ -1319,11 +1678,12 @@ class RoomModelManager:
         q_solar: float = 0.0,
         q_residual: float = 0.0,
         q_occupancy: float = 0.0,
+        q_aux: float | list[float] = 0.0,
     ) -> float:
         """Return prediction uncertainty in degC for *area_id* at given conditions."""
         if area_id not in self._estimators:
             return float("inf")
-        return self._estimators[area_id].prediction_std(
+        return self.get_estimator(area_id).prediction_std(
             Q_active,
             T_room,
             T_outdoor,
@@ -1331,23 +1691,28 @@ class RoomModelManager:
             q_solar=q_solar,
             q_residual=q_residual,
             q_occupancy=q_occupancy,
+            q_aux=q_aux,
         )
 
     def get_mode_counts(self, area_id: str) -> tuple[int, int, int]:
         """Return (n_idle, n_heating, n_cooling) for *area_id*."""
         if area_id not in self._estimators:
             return (0, 0, 0)
-        est = self._estimators[area_id]
+        est = self.get_estimator(area_id)
         return (est._n_idle, est._n_heating, est._n_cooling)
 
     def get_n_observations(self, area_id: str) -> int:
         """Return total number of EKF updates for *area_id*."""
         est = self._estimators.get(area_id)
-        return est._n_updates if est else 0
+        if est is None:
+            src = self._src.get(area_id)
+            return src.est._n_updates if src else 0
+        return est._n_updates
 
     def sync_temperature(self, area_id: str, T_measured: float) -> None:
         """Set *area_id*'s temperature state to a measurement, keeping its parameters."""
-        self.get_estimator(area_id).sync_temperature(T_measured)
+        for est in self._all_estimators(area_id) or [self.get_estimator(area_id)]:
+            est.sync_temperature(T_measured)
 
     def update_window_open(
         self,
@@ -1359,8 +1724,8 @@ class RoomModelManager:
         learn_k_window: bool = True,
     ) -> None:
         """Track temperature state and optionally learn k_window during window-open."""
-        est = self.get_estimator(area_id)
-        est.update_window_open(T_new, T_outdoor, dt_minutes, learn_k_window=learn_k_window)
+        for est in self._all_estimators(area_id) or [self.get_estimator(area_id)]:
+            est.update_window_open(T_new, T_outdoor, dt_minutes, learn_k_window=learn_k_window)
 
     def predict_window_open(
         self,
@@ -1375,57 +1740,102 @@ class RoomModelManager:
 
     def get_k_window(self, area_id: str) -> float:
         """Return the learned window multiplier for *area_id*."""
-        if area_id not in self._estimators:
+        if area_id not in self._estimators and area_id not in self._src:
             return ThermalEKF._K_WINDOW_DEFAULT
-        return self._estimators[area_id].k_window
+        return self.get_estimator(area_id).k_window
 
     def get_residual_scale(self, area_id: str) -> float:
         """Return the learned residual heat scale for *area_id* (1.0 = profile)."""
-        if area_id not in self._estimators:
-            return 1.0
-        return self._estimators[area_id].residual_scale
+        est = self.get_estimator(area_id) if area_id in self._estimators or area_id in self._src else None
+        return est.residual_scale if est is not None else 1.0
 
     def update_residual_scale(self, area_id: str, sample: float) -> None:
-        """Fold one observed residual scale into *area_id*'s learned one."""
-        self.get_estimator(area_id).update_residual_scale(sample)
+        """Fold one observed residual scale into *area_id*'s learned one (both models)."""
+        for est in self._all_estimators(area_id) or [self.get_estimator(area_id)]:
+            est.update_residual_scale(sample)
 
     def get_residual_tau(self, area_id: str) -> float | None:
         """Learned afterglow decay time of *area_id* in minutes, None while the profile's applies."""
-        est = self._estimators.get(area_id)
+        est = self.get_estimator(area_id) if area_id in self._estimators or area_id in self._src else None
         return est.residual_tau if est is not None else None
 
     def update_residual_tau(self, area_id: str, sample: float, profile_tau: float) -> None:
-        """Fold one fitted afterglow decay time into *area_id*'s learned one."""
-        self.get_estimator(area_id).update_residual_tau(sample, profile_tau)
+        """Fold one fitted afterglow decay time into *area_id*'s learned one (both models)."""
+        for est in self._all_estimators(area_id) or [self.get_estimator(area_id)]:
+            est.update_residual_tau(sample, profile_tau)
 
     def boost_learning(self, area_id: str) -> int | None:
         """Boost covariance for *area_id* to accelerate re-learning.
 
         Returns the current ``n_updates`` (the anchor the frontend counts the fade from),
-        None when the room has no model yet.
+        None when the room has no model yet. Both models are boosted: after a change
+        in the room the shadow model is relearned too, so it can win again fairly.
         """
-        est = self._estimators.get(area_id)
-        if est is None:
+        estimators = self._all_estimators(area_id)
+        if not estimators:
             return None
-        est.boost_covariance()
-        return est._n_updates
+        for est in estimators:
+            est.boost_covariance()
+        return estimators[0]._n_updates
+
+    def note_confidence_day(self, area_id: str, day: str, mpc_active: bool) -> None:
+        """Record the daily confidence/error snapshot on every model of *area_id*."""
+        for est in self._all_estimators(area_id) or [self.get_estimator(area_id)]:
+            est.note_confidence_day(day, mpc_active)
 
     def remove_room(self, area_id: str) -> None:
         """Discard learned data for *area_id*."""
         self._estimators.pop(area_id, None)
+        self._src.pop(area_id, None)
+        self._src_active.discard(area_id)
+        self._src_hold.pop(area_id, None)
 
     def to_dict(self) -> dict:
-        """Serialize all room estimators."""
-        return {area_id: est.to_dict() for area_id, est in self._estimators.items()}
+        """Serialize all room estimators.
+
+        Layout v2 wraps each room's models so the per-source shadow and the
+        estimator choice survive restarts; v1 (and older) stored a bare EKF
+        dict per room.
+        """
+        out: dict[str, dict] = {}
+        for area_id in set(self._estimators) | set(self._src):
+            agg = self._estimators.get(area_id)
+            src = self._src.get(area_id)
+            out[area_id] = {
+                "mgr_version": 2,
+                "agg": agg.to_dict() if agg is not None else None,
+                "src": {"sig": list(src.sig), "ekf": src.est.to_dict()} if src is not None else None,
+                "src_active": area_id in self._src_active,
+            }
+        return out
 
     @classmethod
     def from_dict(cls, data: dict) -> RoomModelManager:
         """Restore all room estimators from persisted data."""
         mgr = cls()
-        for area_id, est_data in data.items():
-            mgr._estimators[area_id] = ThermalEKF.from_dict(est_data)
+        for area_id, entry in data.items():
+            if not isinstance(entry, dict):
+                continue
+            if "mgr_version" not in entry:
+                # v1: a bare ThermalEKF dict (the only model there was)
+                if "ekf_version" in entry:
+                    mgr._estimators[area_id] = ThermalEKF.from_dict(entry)
+                continue
+            agg = entry.get("agg")
+            if isinstance(agg, dict):
+                mgr._estimators[area_id] = ThermalEKF.from_dict(agg)
+            src = entry.get("src")
+            if isinstance(src, dict) and isinstance(src.get("sig"), list) and isinstance(src.get("ekf"), dict):
+                est = ThermalEKF.from_dict(src["ekf"])
+                if len(src["sig"]) == est.n_aux:
+                    mgr._src[area_id] = _SrcModel(tuple(str(s) for s in src["sig"]), est)
+                    if entry.get("src_active"):
+                        mgr._src_active.add(area_id)
         return mgr
 
     def __repr__(self) -> str:
-        rooms = ", ".join(f"{aid}({e.confidence:.0%})" for aid, e in self._estimators.items())
+        rooms = ", ".join(
+            f"{aid}({self.get_confidence(aid):.0%}{'/src' if aid in self._src_active else ''})"
+            for aid in self._estimators
+        )
         return f"RoomModelManager([{rooms}])"

@@ -75,6 +75,7 @@ def _afterglow_figures(room_config: dict, est: Any, q_heat: float, acs_can_heat:
 # EKF states of the solar and occupancy gains (thermal_model.ThermalEKF)
 _SOLAR_STATE = 4
 _OCCUPANCY_STATE = 5
+_AUX_STATE = 7
 # A gain counts as learned once its variance fell below this share of its start value
 LEARNED_VARIANCE_SHARE = 0.25
 
@@ -308,7 +309,7 @@ async def build_analytics_data(
     # The model's error one hour ahead on this range; the line replaces the stored 3-min prediction
     backtest_figures: dict | None = None
     if coordinator and area_id in coordinator._model_manager._estimators:
-        est = coordinator._model_manager._estimators[area_id]
+        est = coordinator._model_manager.get_estimator(area_id)
         merged = sorted(history + detail, key=lambda p: p["ts"])
         result = await hass.async_add_executor_job(backtest, merged, est.get_model(), est.k_window)
         backtest_figures = result.figures()
@@ -346,7 +347,7 @@ async def build_analytics_data(
     if coordinator:
         mgr = coordinator._model_manager
         if area_id in mgr._estimators:
-            est = mgr._estimators[area_id]
+            est = mgr.get_estimator(area_id)
             rc = est.get_model()
             pred_std_idle = est.prediction_std(0.0, 20.0, 15.0, 5.0)
             pred_std_heat = est.prediction_std(rc.Q_heat, 20.0, 10.0, 5.0)
@@ -386,6 +387,8 @@ async def build_analytics_data(
             has_occupancy_sensors = len(room_config.get("occupancy_sensors", [])) > 0
             model_info = {
                 "confidence": est.confidence,
+                # Active estimator when a per-source ancillary shadow model has been built
+                "aux": coordinator._model_manager.aux_diagnostics(area_id),
                 "daily_history": [
                     {
                         "date": e[0],
@@ -408,8 +411,10 @@ async def build_analytics_data(
                 "prediction_std_idle": round(pred_std_idle, 4),
                 "prediction_std_heating": round(pred_std_heat, 4),
                 "has_occupancy_sensors": has_occupancy_sensors,
+                "has_aux_sources": len(room_config.get("aux_sources", [])) > 0,
                 "solar_learned": _observed(est, _SOLAR_STATE),
                 "occupancy_learned": _observed(est, _OCCUPANCY_STATE),
+                "aux_learned": _observed(est, _AUX_STATE),
                 # Q_solar is the gain at full sun (1000 W/m²); these are what it means now and today
                 "solar_gain_now": round(
                     rc.Q_solar
@@ -459,7 +464,7 @@ async def build_analytics_data(
         mgr = coordinator._model_manager
         if area_id in mgr._estimators:
             model = mgr.get_model(area_id)
-            est = mgr._estimators[area_id]
+            est = mgr.get_estimator(area_id)
             all_points = detail if detail else history
             current_t: float | None = None
             for p in reversed(all_points):
@@ -543,6 +548,8 @@ async def build_analytics_data(
                         residual_scale=sim_scale,
                         residual_tau=sim_tau,
                         q_occupancy=sim_q_occupancy,
+                        # The active estimator's duty scalar (same one the model learned with)
+                        q_aux=coordinator.rooms.get(area_id, {}).get("q_aux", 0.0),
                         q_rebound=coordinator._rebound_tracker.get_charge(area_id),
                         previous_mode=sim_prev_mode,
                         mode_elapsed_minutes=sim_mode_elapsed,

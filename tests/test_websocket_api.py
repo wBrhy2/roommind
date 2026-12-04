@@ -514,6 +514,71 @@ async def test_delete_room(ws_hass, store, connection):
 
 
 @pytest.mark.asyncio
+async def test_save_room_aux_sources_roundtrip(ws_hass, store, connection):
+    """Declared ancillary heat sources save verbatim and reach the room config."""
+    await store.async_load()
+    msg = {
+        "id": 2,
+        "type": "roommind/rooms/save",
+        "area_id": "kitchen",
+        "aux_sources": [
+            {"entity_id": "sensor.oven_power", "kind": "power", "nominal_w": 3000},
+            {"entity_id": "binary_sensor.water_heater", "kind": "binary", "nominal_w": 1500},
+        ],
+    }
+    await _save_room(ws_hass, connection, msg)
+    room = connection.send_result.call_args[0][1]["room"]
+    assert [s["entity_id"] for s in room["aux_sources"]] == ["sensor.oven_power", "binary_sensor.water_heater"]
+    assert room["aux_sources"][0]["kind"] == "power"
+    assert room["aux_sources"][0]["nominal_w"] == 3000
+
+
+@pytest.mark.asyncio
+async def test_save_room_aux_sources_defaults():
+    """Kind and watts are optional: the command schema fills auto-detect and 0."""
+    import voluptuous as vol
+
+    from custom_components.roommind.websocket_api import websocket_save_room
+
+    validated = websocket_save_room._ws_schema(
+        {
+            "id": 2,
+            "type": "roommind/rooms/save",
+            "area_id": "utility",
+            "aux_sources": [{"entity_id": "switch.dryer"}],
+        }
+    )
+    assert validated["aux_sources"] == [{"entity_id": "switch.dryer", "kind": "", "nominal_w": 0.0, "label": ""}]
+    with pytest.raises(vol.Invalid):
+        websocket_save_room._ws_schema(
+            {
+                "id": 2,
+                "type": "roommind/rooms/save",
+                "area_id": "utility",
+                "aux_sources": [{"entity_id": "sensor.x", "kind": "gas"}],
+            }
+        )
+
+
+@pytest.mark.asyncio
+async def test_save_room_aux_sources_over_cap():
+    import voluptuous as vol
+
+    from custom_components.roommind.const import AUX_SOURCES_MAX
+    from custom_components.roommind.websocket_api import websocket_save_room
+
+    with pytest.raises(vol.Invalid):
+        websocket_save_room._ws_schema(
+            {
+                "id": 2,
+                "type": "roommind/rooms/save",
+                "area_id": "kitchen",
+                "aux_sources": [{"entity_id": f"sensor.s{i}"} for i in range(AUX_SOURCES_MAX + 1)],
+            }
+        )
+
+
+@pytest.mark.asyncio
 async def test_delete_nonexistent_room_sends_error(ws_hass, store, connection):
     """Deleting a room that doesn't exist sends an error."""
     await store.async_load()

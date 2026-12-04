@@ -39,6 +39,8 @@ def _build_model_info(estimator: Any) -> dict[str, Any]:
         "beta_h": round(estimator._x[2], 4),
         "beta_c": round(estimator._x[3], 4),
         "beta_f": round(estimator._x[6], 4),
+        # Sum of the ancillary heat channels (aggregate or per-source)
+        "beta_a": round(sum(estimator._x[7:]), 4),
         "n_updates": estimator._n_updates,
         "n_idle": estimator._n_idle,
         "n_heating": estimator._n_heating,
@@ -125,8 +127,8 @@ def _build_entity_states(hass: HomeAssistant, config: dict) -> dict[str, dict[st
     ids: list[str] = [config.get(k, "") for k in _ROOM_ENTITY_KEYS]
     for key in _ROOM_ENTITY_LIST_KEYS:
         ids.extend(config.get(key) or [])
-    for key in ("schedules", "cover_schedules"):
-        ids.extend(s.get("entity_id", "") for s in config.get(key) or [])
+    for key in ("schedules", "cover_schedules", "aux_sources"):
+        ids.extend(str(s.get("entity_id", "")) if isinstance(s, dict) else "" for s in config.get(key) or [])
     now = time.time()
     result: dict[str, dict[str, Any]] = {}
     for eid in ids:

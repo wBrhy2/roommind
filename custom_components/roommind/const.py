@@ -215,6 +215,23 @@ HEAD_OFFSET_HYSTERESIS_K = 0.375  # The applied offset moves only once the learn
 # and toggled heat/idle every 30 s cycle at the target without it (#429).
 SLOW_SYSTEM_START_PENALTY = 1.0
 
+# ---------------------------------------------------------------------------
+# Ancillary heat sources (ovens, water heaters, dryers, …) — see AuxHeatTracker
+# and ThermalEKF's beta_a channels.
+# ---------------------------------------------------------------------------
+AUX_SOURCES_MAX = 8  # Sources a room can declare at all (panel validation)
+AUX_SRC_MODEL_MAX = 4  # A per-source estimator trains only up to this many sources
+AUX_DEFAULT_NOMINAL_W = 2000.0  # Weight assumed for a source declared without one
+AUX_NOMINAL_W_MAX = 20000.0  # Panel range ceiling for a declared nominal load
+AUX_ENERGY_WINDOW_MIN = 10.0  # kWh-counter readings are averaged over this window (minutes)
+AUX_EMA_TAU_MIN = 10.0  # Duty EMA time constant: an on/off source reads its duty, not the sample
+AUX_UNAVAILABLE_GRACE = 3  # Consecutive unreadable cycles tolerated before the duty decays to 0
+AUX_INNOV_EMA_ALPHA = 0.02  # |innovation| EMA weight per update (~35-update half life), model selection
+AUX_SRC_MIN_UPDATES = 40  # Per-source estimator updates before it may win the room
+AUX_SRC_SWITCH_MARGIN = 0.10  # The challenger must beat the incumbent's innovation EMA by 10 %
+AUX_SRC_MIN_GAIN_K = 0.02  # …and by at least this many K absolute, so two good fits don't flip on noise
+AUX_SRC_SWITCH_HOLD = 20  # Updates between two estimator switches (anti-flap)
+
 # Update interval in seconds
 UPDATE_INTERVAL = 30
 

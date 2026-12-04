@@ -15,6 +15,7 @@ import type {
   TouOverrideRow,
   TouRoomLimits,
   TouRule,
+  AuxSource,
 } from "../types";
 import { DEFAULT_TOU_LIMITS } from "../utils/tou-limits";
 import "./room-detail/rs-room-hero";
@@ -164,6 +165,7 @@ const ROOM_FIELDS: [string, RoomFieldSync][] = [
   ["window_sensors", asSet("_selectedWindowSensors", (c) => c?.window_sensors ?? [])],
   ["window_open_delay", plain("_windowOpenDelay", (c) => c?.window_open_delay ?? 0)],
   ["window_close_delay", plain("_windowCloseDelay", (c) => c?.window_close_delay ?? 0)],
+  ["aux_sources", plain("_auxSources", (c) => c?.aux_sources ?? [])],
   ["climate_mode", plain("_climateMode", (c) => c?.climate_mode ?? "auto")],
   ["schedules", plain("_schedules", (c) => c?.schedules ?? [])],
   [
@@ -328,6 +330,8 @@ export class RsRoomDetail extends LitElement {
   @state() private _selectedWindowSensors: Set<string> = new Set();
   @state() private _windowOpenDelay = 0;
   @state() private _windowCloseDelay = 0;
+  /** Ancillary heat sources (ovens, water heaters, dryers) for the model's beta_a channel. */
+  @state() private _auxSources: AuxSource[] = [];
   @state() private _climateMode: ClimateMode = "auto";
   @state() private _schedules: ScheduleEntry[] = [];
   @state() private _scheduleSelectorEntity = "";
@@ -932,6 +936,7 @@ export class RsRoomDetail extends LitElement {
         .windowSensors=${this._selectedWindowSensors}
         .windowOpenDelay=${this._windowOpenDelay}
         .windowCloseDelay=${this._windowCloseDelay}
+        .auxSources=${this._auxSources}
         .heatingSystemType=${resolveHeatingSystemType(this._devices)}
         .language=${l}
       ></rs-sensor-section>
@@ -1145,11 +1150,11 @@ export class RsRoomDetail extends LitElement {
             .outdoor=${this._isOutdoor}
             .temperatureSensor=${this._selectedTempSensor}
             .humiditySensor=${this._selectedHumiditySensor}
-        .backupTemperatureSensors=${this._backupTempSensors}
-        .sensorCalibration=${this._sensorCalibration}
-        .sensorCalibrateFrom=${this._sensorCalibrateFrom}
-        .sensorAutoCalibrate=${this._sensorAutoCalibrate}
-        .sensorFrozenCheck=${this._sensorFrozenCheck}
+            .backupTemperatureSensors=${this._backupTempSensors}
+            .sensorCalibration=${this._sensorCalibration}
+            .sensorCalibrateFrom=${this._sensorCalibrateFrom}
+            .sensorAutoCalibrate=${this._sensorAutoCalibrate}
+            .sensorFrozenCheck=${this._sensorFrozenCheck}
             .occupancySensors=${this._selectedOccupancySensors}
             .occupancyEcoEnabled=${this._occupancyEcoEnabled}
             .occupancyEcoDelay=${this._occupancyEcoDelay}
@@ -1164,6 +1169,7 @@ export class RsRoomDetail extends LitElement {
             .windowSensors=${this._selectedWindowSensors}
             .windowOpenDelay=${this._windowOpenDelay}
             .windowCloseDelay=${this._windowCloseDelay}
+            .auxSources=${this._auxSources}
             .heatingSystemType=${resolveHeatingSystemType(this._devices)}
             .language=${this.hass.language}
             @sensor-changed=${this._onSensorChanged}
@@ -1495,7 +1501,15 @@ export class RsRoomDetail extends LitElement {
   private _onSensorChanged(
     e: CustomEvent<{
       key: string;
-      value: string | string[] | number | boolean | null | Record<string, number> | Record<string, string>;
+      value:
+        | string
+        | string[]
+        | number
+        | boolean
+        | null
+        | Record<string, number>
+        | Record<string, string>
+        | AuxSource[];
     }>,
   ) {
     const { key, value } = e.detail;
@@ -1535,6 +1549,8 @@ export class RsRoomDetail extends LitElement {
       this._ventilationEntity = value as string;
     } else if (key === "window_sensors") {
       this._selectedWindowSensors = new Set(value as string[]);
+    } else if (key === "aux_sources") {
+      this._auxSources = value as AuxSource[];
     } else if (key === "window_open_delay") {
       this._windowOpenDelay = value as number;
     } else if (key === "window_close_delay") {

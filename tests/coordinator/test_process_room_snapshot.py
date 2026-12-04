@@ -81,6 +81,7 @@ NORMAL_ROOM_KEYS = {
     "price_level",
     "shading_factor",
     "q_occupancy",
+    "q_aux",
     "q_residual",
     "n_observations",
     "blind_position",

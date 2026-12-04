@@ -168,6 +168,7 @@ class MPCOptimizer:
         solar_series: list[float] | None = None,
         residual_series: list[float] | None = None,
         occupancy_series: list[float] | None = None,
+        aux_series: list[float] | None = None,
         price_series: list[float] | None = None,
         initial_mode: str = MODE_IDLE,
         rebound_charge: float | None = None,
@@ -179,6 +180,11 @@ class MPCOptimizer:
 
         Uses forward simulation with greedy optimization per block,
         considering minimum run time constraints.
+
+        ``aux_series`` is the ancillary heat duty per block (see the thermal
+        model's ``beta_a``): an oven running now is planned as continuing,
+        like occupancy - no usage forecasting, the measured duty is what the
+        plan accounts for. None leaves the ancillary term out.
 
         ``price_series`` weights the energy term of the cost function per
         block (1.0 = the off-peak reference). A run that would burn energy in
@@ -249,6 +255,7 @@ class MPCOptimizer:
         q_solar = solar_series or [0.0] * n_blocks
         q_residual = residual_series or [0.0] * n_blocks
         q_occupancy = occupancy_series or [0.0] * n_blocks
+        q_aux = aux_series or [0.0] * n_blocks
         prices = price_series or []
 
         actions: list[str] = []
@@ -278,6 +285,7 @@ class MPCOptimizer:
             if glow is not None:
                 qr = self._afterglow(glow_elapsed, glow)
             qo = q_occupancy[i] if i < len(q_occupancy) else 0.0
+            qa = q_aux[i] if i < len(q_aux) else 0.0
 
             # Determine available actions this block
             available = [MODE_IDLE]
@@ -305,6 +313,7 @@ class MPCOptimizer:
                         self._afterglow(glow_elapsed + j * dt_minutes, glow) for j in range(self._lookahead_blocks)
                     ]
                 future_occupancy = q_occupancy[i:] if q_occupancy else None
+                future_aux = q_aux[i:] if q_aux else None
                 future_prices = prices[i:] if prices else None
                 for action in available:
                     cost = self._evaluate_action(
@@ -320,6 +329,7 @@ class MPCOptimizer:
                         future_solar=future_solar,
                         future_residual=future_residual,
                         future_occupancy=future_occupancy,
+                        future_aux=future_aux,
                         future_prices=future_prices,
                         rebound_charge=charge,
                         heat_run=run,
@@ -342,6 +352,7 @@ class MPCOptimizer:
                     schedule_heat_series=schedule_heat_series,
                     q_solar=q_solar,
                     q_occupancy=q_occupancy,
+                    q_aux=q_aux,
                     continuing=continuing,
                     # Waiting stops the radiator run in progress (its afterglow, from now)
                     # or idles on after one the plan stopped; else the room's own residual
@@ -371,6 +382,7 @@ class MPCOptimizer:
                     schedule_cool_series=schedule_cool_series,
                     q_solar=q_solar,
                     q_occupancy=q_occupancy,
+                    q_aux=q_aux,
                     q_residual=q_residual[i:],
                     continuing=last_action == MODE_COOLING,
                     rebound_charge=charge,
@@ -392,6 +404,7 @@ class MPCOptimizer:
                 q_solar=qs,
                 q_residual=qr,
                 q_occupancy=qo,
+                q_aux=qa,
                 rebound_charge=charge,
             )
             if best_action == MODE_IDLE:
@@ -416,6 +429,7 @@ class MPCOptimizer:
                     q_solar=qs,
                     q_residual=qr,
                     q_occupancy=qo,
+                    q_aux=qa,
                     rebound_charge=charge,
                 )
                 pf = max(pf, MIN_POWER_FRACTION) if pf_mode == best_action else MIN_POWER_FRACTION
@@ -438,6 +452,7 @@ class MPCOptimizer:
                         q_solar=qs,
                         q_residual=qr,
                         q_occupancy=qo,
+                        q_aux=qa,
                         rebound_charge=charge,
                     )
                     pf = max(pf, MIN_POWER_FRACTION) if pf_mode == MODE_COOLING else MIN_POWER_FRACTION
@@ -471,6 +486,7 @@ class MPCOptimizer:
                 q_solar=qs,
                 q_residual=qr if Q == 0.0 else 0.0,
                 q_occupancy=qo,
+                q_aux=qa,
                 q_rebound=qb,
             )
             next_temp = max(temp_lo, min(next_temp, temp_hi))
@@ -521,6 +537,7 @@ class MPCOptimizer:
         *,
         q_solar: list[float],
         q_occupancy: list[float],
+        q_aux: list[float] | None = None,
         continuing: bool = False,
         q_residual: list[float] | None = None,
         glow: tuple[float, float] | None = None,
@@ -568,6 +585,7 @@ class MPCOptimizer:
         if rise is None:
             return 0
         residual = q_residual or []
+        aux = q_aux or []
         # A short run's stored heat is spent within the radiator lookahead (two decay times),
         # so for a block further away it cannot be the answer: skip the check there
         if self._radiator and not continuing and rise - i <= self._lookahead_blocks:
@@ -589,6 +607,7 @@ class MPCOptimizer:
                 dt_minutes,
                 q_solar,
                 q_occupancy,
+                aux,
                 residual,
                 glow,
                 glow_elapsed,
@@ -605,6 +624,7 @@ class MPCOptimizer:
                 dt_minutes,
                 q_solar,
                 q_occupancy,
+                aux,
                 residual,
                 glow,
                 glow_elapsed,
@@ -628,6 +648,7 @@ class MPCOptimizer:
                 dt_minutes,
                 q_solar=q_solar[j] if j < len(q_solar) else 0.0,
                 q_occupancy=q_occupancy[j] if j < len(q_occupancy) else 0.0,
+                q_aux=aux[j] if j < len(aux) else 0.0,
                 q_residual=qr,
             )
             target = goal[j + 1]
@@ -645,6 +666,7 @@ class MPCOptimizer:
         *,
         q_solar: list[float],
         q_occupancy: list[float],
+        q_aux: list[float] | None = None,
         q_residual: list[float],
         continuing: bool,
         rebound_charge: float | None,
@@ -674,6 +696,7 @@ class MPCOptimizer:
 
         if next((j for j in range(i + 1, n) if falls(j) and goal[j] < T_room), None) is None:
             return 0
+        aux = q_aux or []
         wait = max(PREHEAT_CONTINUE_BLOCKS, self._min_run_for(MODE_COOLING)) if continuing else 1
         T = T_room
         charge = rebound_charge
@@ -694,6 +717,7 @@ class MPCOptimizer:
                 dt_minutes,
                 q_solar=q_solar[j] if j < len(q_solar) else 0.0,
                 q_occupancy=q_occupancy[j] if j < len(q_occupancy) else 0.0,
+                q_aux=aux[j] if j < len(aux) else 0.0,
                 q_residual=(q_residual[j - i] if j - i < len(q_residual) else 0.0) if waiting else 0.0,
                 q_rebound=qb,
             )
@@ -713,6 +737,7 @@ class MPCOptimizer:
         dt_minutes: float,
         q_solar: list[float],
         q_occupancy: list[float],
+        q_aux: list[float],
         residual: list[float],
         glow: tuple[float, float] | None,
         glow_elapsed: float,
@@ -743,6 +768,7 @@ class MPCOptimizer:
                 dt_minutes,
                 q_solar=q_solar[j] if j < len(q_solar) else 0.0,
                 q_occupancy=q_occupancy[j] if j < len(q_occupancy) else 0.0,
+                q_aux=q_aux[j] if j < len(q_aux) else 0.0,
                 q_residual=qr,
             )
             target = heat_target_series[j + 1]
@@ -760,6 +786,7 @@ class MPCOptimizer:
         solar_series: list[float] | None = None,
         residual_series: list[float] | None = None,
         occupancy_series: list[float] | None = None,
+        aux_series: list[float] | None = None,
         rebound_charge: float | None = None,
     ) -> list[float]:
         """Replay a plan's actions under different disturbance series.
@@ -775,6 +802,7 @@ class MPCOptimizer:
         q_solar = solar_series or [0.0] * n_blocks
         q_residual = residual_series or [0.0] * n_blocks
         q_occupancy = occupancy_series or [0.0] * n_blocks
+        q_aux = aux_series or [0.0] * n_blocks
 
         temp_lo, temp_hi = self._temp_bounds(T_room)
         temperatures: list[float] = [T_room]
@@ -792,6 +820,7 @@ class MPCOptimizer:
             qs = q_solar[i] if i < len(q_solar) else 0.0
             qr = q_residual[i] if i < len(q_residual) else 0.0
             qo = q_occupancy[i] if i < len(q_occupancy) else 0.0
+            qa = q_aux[i] if i < len(q_aux) else 0.0
             qb, charge = _rebound_step(charge, Q, dt_minutes)
             next_temp = self.model.predict(
                 current_temp,
@@ -801,6 +830,7 @@ class MPCOptimizer:
                 q_solar=qs,
                 q_residual=qr if Q == 0.0 else 0.0,
                 q_occupancy=qo,
+                q_aux=qa,
                 q_rebound=qb,
             )
             next_temp = max(temp_lo, min(next_temp, temp_hi))
@@ -823,6 +853,7 @@ class MPCOptimizer:
         future_solar: list[float] | None = None,
         future_residual: list[float] | None = None,
         future_occupancy: list[float] | None = None,
+        future_aux: list[float] | None = None,
         future_prices: list[float] | None = None,
         rebound_charge: float | None = None,
         heat_run: tuple[float, float] | None = None,
@@ -848,6 +879,7 @@ class MPCOptimizer:
         solar = future_solar or []
         residual = future_residual or []
         occupancy = future_occupancy or []
+        aux = future_aux or []
         synthesis_enabled = (
             action == MODE_HEATING
             and self._lookahead_blocks > LOOKAHEAD_BASE_BLOCKS
@@ -871,6 +903,7 @@ class MPCOptimizer:
                 q_solar=solar[0] if solar else 0.0,
                 q_residual=residual[0] if residual else 0.0,
                 q_occupancy=occupancy[0] if occupancy else 0.0,
+                q_aux=aux[0] if aux else 0.0,
                 rebound_charge=rebound_charge,
             )
 
@@ -879,6 +912,7 @@ class MPCOptimizer:
         for j in range(lookahead):
             qs = solar[j] if j < len(solar) else 0.0
             qo = occupancy[j] if j < len(occupancy) else 0.0
+            qa = aux[j] if j < len(aux) else 0.0
             # Simulate HVAC for the mode's min run (not just 1 block) to correctly
             # value sustained heating/cooling over the lookahead horizon.
             block_Q = Q if j < run_blocks else 0.0
@@ -897,6 +931,7 @@ class MPCOptimizer:
                     dt_minutes,
                     q_solar=qs,
                     q_occupancy=qo,
+                    q_aux=qa,
                     rebound_charge=charge,
                 )
                 pf_j = max(pf_j, MIN_POWER_FRACTION) if pf_mode == MODE_HEATING else MIN_POWER_FRACTION
@@ -936,6 +971,7 @@ class MPCOptimizer:
                 q_solar=qs,
                 q_residual=qr if block_Q == 0.0 else 0.0,
                 q_occupancy=qo,
+                q_aux=qa,
                 q_rebound=qb,
             )
             # Clamp temperature in lookahead to prevent cost explosion
@@ -973,6 +1009,7 @@ class MPCOptimizer:
         q_solar: float,
         q_residual: float,
         q_occupancy: float,
+        q_aux: float = 0.0,
         rebound_charge: float | None = None,
     ) -> float:
         """Power fraction a HEATING/COOLING decision would actually be applied with.
@@ -992,6 +1029,7 @@ class MPCOptimizer:
             q_solar=q_solar,
             q_residual=q_residual,
             q_occupancy=q_occupancy,
+            q_aux=q_aux,
             rebound_charge=rebound_charge,
         )
         return pf if mode == action and pf > 0.0 else 1.0
@@ -1059,6 +1097,7 @@ class MPCOptimizer:
         q_solar: float = 0.0,
         q_residual: float = 0.0,
         q_occupancy: float = 0.0,
+        q_aux: float = 0.0,
         rebound_charge: float | None = None,
     ) -> tuple[float, str]:
         """Analytical closed-form optimal heating/cooling power.
@@ -1099,6 +1138,12 @@ class MPCOptimizer:
                 T_drift += beta * self.model.Q_occupancy * q_occupancy / alpha
             else:
                 T_drift += self.model.Q_occupancy * q_occupancy * dt_h
+        # Add predicted ancillary gain to drift (running oven, water heater loss, …)
+        if q_aux > 0:
+            if alpha > 0.01:
+                T_drift += beta * self.model.Q_aux * q_aux / alpha
+            else:
+                T_drift += self.model.Q_aux * q_aux * dt_h
         # AC rebound: the air still warming back towards the building mass
         if rebound_charge is not None and rebound_charge > 0:
             fast = self.model.Q_fast * mean_rebound(rebound_charge, 0.0, dt_minutes)
