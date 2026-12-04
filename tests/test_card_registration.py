@@ -129,3 +129,16 @@ async def test_a_reload_registers_the_panel_only_once(card_hass):
 
     # One setup registers main + legacy alias; the reload registers neither again.
     assert register.call_count == 2
+
+
+def _built_card_bundle() -> Path:
+    return Path(__file__).resolve().parents[1] / "custom_components" / DOMAIN / "frontend" / f"{DOMAIN}-card.js"
+
+
+async def test_the_built_card_bundle_still_answers_the_legacy_tag():
+    """v3.0 rename smoke test: old `custom:roommind-room-card` YAML keeps rendering."""
+    bundle = _built_card_bundle()
+    if not bundle.exists():  # frontend not built in this environment (pytest-only CI)
+        pytest.skip("card bundle not built")
+    source = bundle.read_text()
+    assert '"roommind-room-card"' in source or "roommind-room-card" in source

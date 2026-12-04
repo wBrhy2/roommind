@@ -1384,5 +1384,6 @@
   "covers.schedule_default_name": "{room} covers",
   "schedules.also_in": "Also in {rooms}",
   "schedules.covers_in": "Covers: {rooms}",
-  "schedules.temperature_in": "Temperature: {rooms}"
+  "schedules.temperature_in": "Temperature: {rooms}",
+  "panel.credit": "ThermalAccountant is a maintained fork of RoomMind by SnazzyBean, continued separately since v2.0 with multi-source energy and cost optimization."
 }

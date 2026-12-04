@@ -247,6 +247,16 @@ export class ThermalAccountantPanel extends LitElement {
         box-sizing: border-box;
       }
 
+      .credit {
+        padding: 0 24px 20px;
+        max-width: 1200px;
+        margin: 0 auto;
+        box-sizing: border-box;
+        font-size: var(--rs-font-xs, 12px);
+        color: var(--secondary-text-color);
+        text-align: center;
+      }
+
       @media (max-width: 600px) {
         .content {
           padding: 16px;
@@ -488,6 +498,7 @@ export class ThermalAccountantPanel extends LitElement {
       }
 
       <div class="content">${this._renderTab()}</div>
+      <footer class="credit">${localize("panel.credit", l)}</footer>
     `;
   }
 

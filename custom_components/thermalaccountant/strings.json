@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "ThermalAccountant",
-        "description": "Set up ThermalAccountant for room climate control. You set up the rooms afterwards in the ThermalAccountant panel in the sidebar."
+        "description": "Set up ThermalAccountant for room climate control. You set up the rooms afterwards in the ThermalAccountant panel in the sidebar.\n\nThermalAccountant is a maintained fork of RoomMind by SnazzyBean (MIT licensed), continued separately since v2.0 with a focus on multiple energy sources and cost optimization."
       }
     },
     "abort": {
