@@ -11,5 +11,7 @@ jobs:
     name: Hassfest
     runs-on: "ubuntu-latest"
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
       - name: Check files using the hassfest tool
         uses: "home-assistant/actions/hassfest@master"
