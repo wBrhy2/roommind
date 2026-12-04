@@ -122,12 +122,18 @@ def _python(version: str) -> Path:
 
 
 def _check_frontend() -> None:
+    """Warn (never build) when the served bundle may be stale.
+
+    Building is the caller's choice: run `npm run build` in frontend/ yourself.
+    sim deliberately does not touch the toolchain.
+    """
     bundle = thermalaccountant_src() / "frontend" / "thermalaccountant-panel.js"
     src = REPO_ROOT / "frontend" / "src"
     newest = max((p.stat().st_mtime for p in src.rglob("*") if p.is_file()), default=0)
-    if not bundle.exists() or bundle.stat().st_mtime < newest:
-        print("building frontend (bundle older than frontend/src) ...", flush=True)
-        subprocess.run(["npm", "run", "build", "--silent"], cwd=REPO_ROOT / "frontend", check=True)
+    if not bundle.exists():
+        print("warning: panel bundle not built (npm run build in frontend/); the sidebar panel will be unavailable", flush=True)
+    elif bundle.stat().st_mtime < newest:
+        print("warning: panel bundle older than frontend/src (npm run build in frontend/)", flush=True)
 
 
 def _wait_ready(inst: Instance, timeout: float = READY_TIMEOUT_S) -> bool:
