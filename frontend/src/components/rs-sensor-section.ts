@@ -6,6 +6,7 @@ import { localize } from "../utils/localize";
 import { getSelectValue, openEntityInfo } from "../utils/events";
 import { tempUnit, formatTemp, toDisplayDelta, toCelsiusDelta } from "../utils/temperature";
 import { formatMinutes, formatNumber, formatPercent } from "../utils/format";
+import { entityReportAgeSeconds } from "../utils/report-age";
 import { tokens } from "../styles/tokens";
 import { inputStyles } from "../styles/input-styles";
 import { formStyles } from "../styles/form-styles";
@@ -50,8 +51,6 @@ export class RsSensorSection extends LitElement {
   @property({ type: String }) public humiditySensor = "";
   /** Backup temperature sensors, ordered: the first that reported within the staleness window wins. */
   @property({ attribute: false }) public backupTemperatureSensors: string[] = [];
-  /** null = follow the global setting; true/false overrides it for this room. */
-  @property({ attribute: false }) public deviceBackupEnabled: boolean | null = null;
   /** Manual calibration in °C added to a source's reading before RoomMind uses it. */
   @property({ attribute: false }) public sensorCalibration: Record<string, number> = {};
   /** "Calibrate from": reference entity per source. The seed aligned to it live, the learned EMA measures against it. */
@@ -532,14 +531,13 @@ export class RsSensorSection extends LitElement {
       .map((e) => e.entity_id)
       .filter((id) => !id.substring(id.indexOf(".") + 1).startsWith("roommind_"));
     this._areaIds = new Set(areaIds);
-    // Candidates as before: input_number helpers only through the picker. Climate devices
-    // measure next to the radiator or at the air inlet: pickable, but never suggested
+    // Candidates: input_number helpers only through the picker. Climate units measure their
+    // own intake air and are corrected by the learned head offset: full-ranked candidates.
     const inArea = (kind: SensorKind) =>
       this.hass?.states
         ? areaIds.filter(
             (id) =>
               !id.startsWith("input_number.") &&
-              !id.startsWith("climate.") &&
               (kind !== "ventilation" || id.startsWith("fan.")) &&
               this._accepts(kind, id),
           )
@@ -865,16 +863,12 @@ export class RsSensorSection extends LitElement {
   /** "reported 4 min ago" on the resolver's own freshness clock, falling back to the state timestamp. */
   private _reportedAgo(entityId: string, l: string): string {
     const detail = this._sourceDetail(entityId);
-    let ageMin = detail?.age_min ?? null;
-    if (ageMin == null) {
-      const st = this.hass.states[entityId];
-      const stamp = st?.last_reported ?? st?.last_updated;
-      const ts = stamp ? Date.parse(stamp) : NaN;
-      if (!st || st.state === "unavailable" || st.state === "unknown" || !Number.isFinite(ts)) {
-        return localize("sensors.no_report", l);
-      }
-      ageMin = Math.max(0, (Date.now() - ts) / 60000);
-    }
+    // Live details carry the resolver's clock, last_seen included; only a source
+    // with no detail line yet is read straight from the state object here.
+    const ageS =
+      detail?.age_min != null ? detail.age_min * 60 : entityReportAgeSeconds(this.hass.states[entityId]);
+    if (ageS == null) return localize("sensors.no_report", l);
+    const ageMin = ageS / 60;
     if (ageMin < 1) return localize("sensors.reported_now", l);
     return localize("sensors.reported_ago", l, { time: formatMinutes(ageMin, l) });
   }
@@ -1250,11 +1244,11 @@ export class RsSensorSection extends LitElement {
     ></rs-number-field>`;
   }
 
-  /** Below the ranked sources: the live readout and the learned-correction / AC-fallback switches. */
+  /** Below the ranked sources: the live readout and the learned-correction switch. */
   private _renderTempTail(l: string) {
     const src = this.live?.temp_source;
     return html`<div class="temp-backup">
-      ${this._renderSourceTable(this.backupTemperatureSensors ?? [], l)}
+      ${this._renderSourceTable(l)}
       <rs-list-row
         switch
         wrap
@@ -1263,15 +1257,6 @@ export class RsSensorSection extends LitElement {
         .checked=${this.sensorAutoCalibrate}
         @toggle-changed=${(e: CustomEvent<boolean>) =>
           this._fireSensorChanged("sensor_auto_calibrate", e.detail)}
-      ></rs-list-row>
-      <rs-list-row
-        switch
-        wrap
-        .heading=${localize("sensors.device_backup", l)}
-        .secondary=${localize("sensors.device_backup_info", l)}
-        .checked=${this.deviceBackupEnabled === true}
-        @toggle-changed=${(e: CustomEvent<boolean>) =>
-          this._fireSensorChanged("device_backup_enabled", e.detail)}
       ></rs-list-row>
       ${src && src !== "primary" && src !== "managed"
         ? html`<p class="note">
@@ -1284,18 +1269,21 @@ export class RsSensorSection extends LitElement {
   }
 
   /** Live per-source readout: value in charge, corrections applied, silence so far. */
-  private _renderSourceTable(list: string[], l: string) {
+  private _renderSourceTable(l: string) {
     const details = this.live?.temp_source_details ?? [];
     if (details.length < 2) return nothing;
     return html`<div class="src-table">
       <div class="backup-heading">${localize("sensors.src_table_title", l)}</div>
       ${details.map((d) => {
-        const order =
-          d.kind === "primary" ? "1" : d.kind === "device" ? "AC" : String(list.indexOf(d.entity) + 2);
+        const order = String(this._tempRanked().indexOf(d.entity) + 1);
         const off = d.manual + (d.learned || d.learned_raw || 0);
         return html`<div class="src-row${d.active ? " src-active" : ""}">
           <span class="backup-order">${order}</span>
-          <span class="backup-name">${this._entityName(d.entity)}</span>
+          <span class="backup-name"
+            >${this._entityName(d.entity)}${d.unit
+              ? ` · ${localize(d.corrected ? "sensors.device_sensor" : "sensors.device_sensor_uncorrected", l)}`
+              : ""}</span
+          >
           <span class="src-val">${formatTemp(d.value, this.hass)}</span>
           <span class="src-off"
             >(${off > 0 ? "+" : ""}${toDisplayDelta(off, this.hass).toFixed(1)})</span
@@ -1312,7 +1300,6 @@ export class RsSensorSection extends LitElement {
 
   private _sourceLabel(kind: string, entity: string, l: string): string {
     if (kind === "backup") return `${localize("sensors.source_backup", l)}: ${this._entityName(entity)}`;
-    if (kind === "device") return `${localize("sensors.source_device", l)}: ${this._entityName(entity)}`;
     if (kind === "cache") return localize("sensors.source_cache", l);
     return localize("sensors.source_none", l);
   }

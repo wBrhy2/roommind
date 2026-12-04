@@ -41,6 +41,7 @@ export interface CoverScheduleEntry {
 
 export interface TempSourceDetail {
   entity: string;
+  /** "primary", "backup", "cache" or null-ish; climate units are primary/backup like any view. */
   kind: string;
   value: number;
   age_min: number | null;
@@ -49,6 +50,10 @@ export interface TempSourceDetail {
   /** In-progress EMA before the confidence gate applies it (display only). */
   learned_raw?: number;
   learned_n: number;
+  /** True when the source is a climate unit's own sensor. */
+  unit?: boolean;
+  /** True when a learned head offset backed the unit reading this cycle. */
+  corrected?: boolean;
   active: boolean;
 }
 
@@ -222,8 +227,6 @@ export interface RoomConfig {
   temperature_sensor: string;
   /** Ordered backup temperature sensors; the first that reported within the staleness window wins. */
   backup_temperature_sensors?: string[];
-  /** null = follow the global default. */
-  device_backup_enabled?: boolean | null;
   /** Manual °C correction per source entity, added before use. */
   sensor_calibration?: Record<string, number>;
   /** "Calibrate from": entity -> reference entity. The seed aligned to it live, the learned EMA measures against it. */
@@ -477,7 +480,6 @@ export interface GlobalSettings {
   forecast_wind_entity?: string;
   outdoor_unavailable_notify?: boolean;
   sensor_stale_minutes?: number;
-  sensor_device_backup_enabled?: boolean;
   climate_control_active?: boolean;
   learning_disabled_rooms?: string[];
   hidden_rooms?: string[];

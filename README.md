@@ -4,12 +4,25 @@
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.2%2B-blue.svg)](https://www.home-assistant.io/)
 
 
-This fork of roommind is now being maintained separately from the original roommind. My focus is on adding and managing multiple energy sources and energy cost optimization. The fork occured at v2.0. The reason is just that integrating my energy management entities created too many changes in the original program. Without knowing the original creator's plans, I unfortunately can't account for them. The pull to bring my features in was far too sweeping and broke his progress. For that reason, I am maintaining my own version for myself here, and anyone is welcome to use it. Hopefully the useful parts of my approach can be used to inspire features back in the original roommind that are compatible with the long term roadmap.
+This fork of roommind is now being maintained separately from the original roommind. 
+
+There are now several differences, even in the main philosophy behind how sensors are allowed to report.
+
+My focus is on adding and managing multiple energy sources and energy cost optimization. The fork occured at v2.0. The reason is just that integrating my energy management entities created too many changes in the original program. Without knowing the original creator's plans, I unfortunately can't account for them. The pull to bring my features in was far too sweeping and broke his progress. For that reason, I am maintaining my own version for myself here.
+
+For the Power management, I took a very granular approach that converts everything to $/kwh, regardless of fuel type. I am working from experience with grids that have dynamic pricing, even just a schedule is not enough. Add to that situations like mine, where there are 3 different power sources, and one of them has 2 different schedules with up to 4 blocks per day and well... a simple time of day schedule just doesn't cut it.
+
+As for the sensors, I know that helpers can be used to make multi-source sensors aggregated, and you could write scripts to prioritize, average, drop stale, etc... but it's a whole other DIY step. So I am making multi-source sensors broken down such as for forecast (sun forecast may not be available on the same stream as your weather forecast etc.). I also scrubbed all of the agressive blocking of using the AC unit's thermistor. I get that it's usually considered less accurate, but it is highly reliable. It's usually very high quality and high availbility (if it's down, the whole AC is down). Not everyone has a bunch of extra sensors, and zigbee battery sensors kinda suck overall. Especially for reliability. Multiply that by needing 5-10 of them, and you're always chasing failed sensors. So I am not only allowing multiple sensors, a proirity order, staleness rules, and inter-sensor calibration.
 
 Further below, I kept the details of the original roommind, and here is what I have added.
 
 ## Features and changes to the multi-energy source and cost focused fork
 
+- **Multi-source temperature, no special cases** - Rooms rank temperature sources in trust order (sensors, `input_number` helpers and the devices' own sensors alike); the first that reported within the staleness window is the room's truth. A quiet-but-agreeing higher-priority source stays in charge, because a change-only sensor in a stable room is silent, not dead.
+- **Unit sensors are full citizens** - The original project treats an AC's own thermistor as a last-resort reading that must never steer. That premise is stripped: rank a climate device like any sensor. Its `current_temperature` is corrected by the learned head offset (per run mode) and can be the truth; until the offset is learned it still steers comfort - it just doesn't teach the thermal model, and the offset learner never calibrates a unit against itself. A room with no extra hardware is fully controllable.
+- **Device-real freshness** - A `last_seen` attribute (Zigbee2MQTT, epoch or ISO) outranks Home Assistant's bus stamps: a retained replay re-dates an old measurement, but it is still the device's clock that decides staleness. Every ranked source shows "reported X ago" in the room's sensor settings.
+- **Inter-sensor calibration** - Manual per-source offsets (a `+`/`-` correction in the room's units), or "calibrate from" a chosen ranked reference: one-shot align to it from the live readings, then the learned offset keeps fine-tuning against that instrument while it reports. Learning progress shows before it applies, so you can watch a correction being built.
+- **Migration** - The "AC reading as last resort" switches are gone; a room that had it enabled gets its first AC appended to the ranked backups automatically on load.
 - **Time-of-use tariff awareness** - Reads the current tariff tier from a cost sensor, period sensor, or period flags. Builds a tariff timeline for the next 16 hours.
 - **Future tariff planning** - Uses tariff calendars, manual tariff windows, next-change rate sensors, or next-change sensors. Supports a mode with no future view.
 - **Tariff price history and dictionary** - Stores observed prices per tier. Shows live and last-known prices. Maps unknown provider period names to tiers.
@@ -33,7 +46,7 @@ Further below, I kept the details of the original roommind, and here is what I h
 
 - **Self-Learning MPC** - Per-room thermal model (Extended Kalman Filter) that learns your home's heating/cooling behavior over time. Rooms with a compressor run MPC on conservative stand-in values while the model learns - clamped power, setpoints kept near the target - instead of the on/off fallback other rooms get.
 - **Proportional Valve Control** - TRVs receive calculated setpoints instead of simple on/off, producing smoother temperature curves with less overshoot.
-- **Multi-Source Temperature** - Rooms can list backup sensors in trust order; the first that reported within the staleness timeout is the truth, quiet-but-agreeing sensors stay in charge, the AC's own offset-corrected reading is an opt-in last resort for comfort (never for learning), and instrument bias is corrected by manual calibration plus a learned offset.
+- **Multi-Source Temperature** - Rooms rank any number of temperature sources in trust order: dedicated sensors, helpers, and the devices' own sensors alike. The first source that reported within the staleness window is the truth, quiet-but-agreeing sources stay in charge, and instrument bias is corrected by manual calibration, a learned offset and - for units - the per-mode head offset. See the fork features above.
 - **Solar Gain Awareness** - Estimates solar irradiance from sun position and weather data. The model learns each room's solar response and reduces unnecessary heating.
 - **Multi-Scheduler** - Multiple `schedule.*` entities per room with selector switching via `input_boolean` or `input_number`.
 - **Manual Override** - Boost, eco, or custom temperature with configurable duration and instant UI feedback.
@@ -111,11 +124,11 @@ Manual Override > Vacation > Presence Away > Schedule Block > Comfort / Eco  (+M
 
 ### Full Control vs. Managed Mode
 
-An external temperature sensor is really where RoomMind starts to shine. It is the single most impactful addition for any room, unlocking the full potential of the thermal model, MPC optimization, and proportional device control.
+A ranked temperature source is really where RoomMind starts to shine. Any source unlocks it - a dedicated room sensor, or the devices' own sensors, corrected by their learned head offset. Full control needs no hardware you do not already have.
 
 | | Full Control | Managed Mode |
 |---|---|---|
-| **When** | External temperature sensor assigned | No external sensor |
+| **When** | A ranked temperature source exists (sensor or unit's own) | No source ranked at all |
 | **How** | RoomMind decides heating/cooling/idle | Device self-regulates |
 | **Setpoints** | Proportional boost (e.g. 28°C to force heating at 80% power) | Exact target sent to device |
 | **Thermal model** | EKF learns room behavior, MPC optimizes | No learning, no optimization |

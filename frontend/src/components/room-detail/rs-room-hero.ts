@@ -590,15 +590,11 @@ export class RsRoomHero extends LitElement {
         );
       }
       const src = live.temp_source;
-      if (src === "backup" || src === "device" || src === "cache") {
+      if (src === "backup" || src === "cache") {
         facts.push(
           html`<span class="warn"
             ><ha-icon icon="mdi:thermostat-alert" aria-hidden="true"></ha-icon>${localize(
-              src === "backup"
-                ? "detail.hero.source_backup"
-                : src === "device"
-                  ? "detail.hero.source_device"
-                  : "detail.hero.source_cache",
+              src === "backup" ? "detail.hero.source_backup" : "detail.hero.source_cache",
               l,
             )}</span
           >`,

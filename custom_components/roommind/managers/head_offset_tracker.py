@@ -75,11 +75,14 @@ class HeadOffsetTracker:
         self.dirty = True
 
     def offset(self, entity_id: str, intent: str) -> float:
-        """Learned offset (K) for ``intent`` ("heat"/"cool"/"idle"), 0.0 until enough readings."""
+        """Learned offset (K) for ``intent`` ("heat"/"cool"/"idle"), 0.0 until enough readings.
+
+        On a grid with hysteresis: hundredths of EMA noise moved the setpoint of a
+        whole-degree device across a rounding edge (a 1 K setback jump from 0.02 K).
+        """
         entry = self._offsets.get(entity_id, {}).get(intent)
         if entry is None or entry[1] < HEAD_OFFSET_MIN_SAMPLES:
-            return 0.0        # On a grid with hysteresis: hundredths of EMA noise moved the setpoint of a
-        # whole-degree device across a rounding edge (a 1 K setback jump from 0.02 K)
+            return 0.0
         key = (entity_id, intent)
         applied = self._applied.get(key)
         if applied is None or abs(entry[0] - applied) > HEAD_OFFSET_HYSTERESIS_K:
@@ -87,12 +90,24 @@ class HeadOffsetTracker:
             self._applied[key] = applied
         return applied
 
+    def fine_offset(self, entity_id: str, intent: str) -> float:
+        """The un-stepped EMA for ``intent`` - full precision, for correcting measurements.
+
+        ``offset()`` steps in half degrees so a setpoint never jitters; quantizing
+        a *reading* with it would bias the room's truth by up to a quarter degree.
+        """
+        entry = self._offsets.get(entity_id, {}).get(intent)
+        if entry is None or entry[1] < HEAD_OFFSET_MIN_SAMPLES:
+            return 0.0
+        return entry[0]
+
     def has(self, entity_id: str, intent: str) -> bool:
         """True once enough readings back the offset for ``intent``.
 
         The 0.0 that ``offset()`` hands out before calibration cannot be told
         apart from a genuinely unbiased unit - callers that must not trust an
-        unlearned reading (AC-as-backup sensor) gate on this instead.
+        unlearned reading (the ranked unit view's trainable gate) gate on this
+        instead.
         """
         entry = self._offsets.get(entity_id, {}).get(intent)
         return entry is not None and entry[1] >= HEAD_OFFSET_MIN_SAMPLES

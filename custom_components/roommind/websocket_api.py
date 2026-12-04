@@ -165,7 +165,6 @@ _ROOM_SAVE_FIELDS = (
     "temperature_sensor",
     "humidity_sensor",
     "backup_temperature_sensors",
-    "device_backup_enabled",
     "sensor_calibration",
     "sensor_calibrate_from",
     "sensor_auto_calibrate",
@@ -240,7 +239,6 @@ _SETTINGS_SAVE_FIELDS = (
     "outdoor_temp_sensor",
     "outdoor_humidity_sensor",
     "sensor_stale_minutes",
-    "sensor_device_backup_enabled",
     "outdoor_cooling_min",
     "outdoor_heating_max",
     "control_mode",
@@ -811,12 +809,12 @@ async def websocket_list_rooms(
         ],
         vol.Optional("temperature_sensor"): str,
         vol.Optional("humidity_sensor"): str,
-        # Multi-source temperature: ordered backups, AC-reading last resort,
-        # manual calibration per entity (°C added to its reading), learned-offset master.
+        # Ranked temperature views in trust order (climate units are full sources,
+        # corrected by their learned head offset), manual calibration per entity
+        # (°C added to its reading), learned-offset master.
         # sensor_calibrate_from maps entity -> reference entity: the seed offset was
         # aligned to the reference live, and the learned EMA measures against it.
         vol.Optional("backup_temperature_sensors"): [str],
-        vol.Optional("device_backup_enabled"): vol.Any(None, bool),
         vol.Optional("sensor_calibration"): {str: vol.All(vol.Coerce(float), vol.Range(min=-10, max=10))},
         vol.Optional("sensor_calibrate_from"): {str: str},
         vol.Optional("sensor_auto_calibrate"): bool,
@@ -1283,7 +1281,6 @@ async def websocket_get_settings(
         vol.Optional("outdoor_temp_sensor"): str,
         vol.Optional("outdoor_humidity_sensor"): str,
         vol.Optional("sensor_stale_minutes"): vol.All(vol.Coerce(float), vol.Range(min=10, max=1440)),
-        vol.Optional("sensor_device_backup_enabled"): bool,
         vol.Optional("outdoor_cooling_min"): vol.Coerce(float),
         vol.Optional("outdoor_heating_max"): vol.Coerce(float),
         vol.Optional("control_mode"): vol.In([CONTROL_MODE_MPC, CONTROL_MODE_BANGBANG]),

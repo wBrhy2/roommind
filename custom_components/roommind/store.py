@@ -27,6 +27,7 @@ from .const import (
 from .utils.device_utils import (
     devices_to_legacy,
     ensure_room_has_devices,
+    get_ac_eids,
     get_room_heating_system_type,
     legacy_to_devices,
     migrate_heat_pump_devices,
@@ -109,10 +110,28 @@ def _migrate_override_fields(room: dict) -> dict:
     return room
 
 
+def _migrate_device_backup_ranking(room: dict) -> None:
+    """The "AC reading as last resort" switch is gone: rooms that trusted it rank the unit now.
+
+    A room with the old opt-in flag gets its first AC appended to the ranked
+    backups, so the reading it already relied on keeps steering - as a ranked
+    source with a head offset, not as a hidden special case.
+    """
+    allowed = room.pop("device_backup_enabled", None)
+    if allowed is not True:
+        return
+    backups = room.get("backup_temperature_sensors") or []
+    acs = get_ac_eids(room.get("devices", [])) or [str(e) for e in room.get("acs", [])]
+    first_ac = next((e for e in acs if e and e not in backups and e != room.get("temperature_sensor")), None)
+    if first_ac:
+        room["backup_temperature_sensors"] = [*backups, first_ac]
+
+
 def _migrate_room(room: dict) -> dict:
     """Apply all read-time migrations (safety net)."""
     _migrate_room_temps(room)
     _migrate_override_fields(room)
+    _migrate_device_backup_ranking(room)
     migrate_heat_pump_devices(room.get("devices", []))
     ensure_room_has_devices(room)
     return room
@@ -292,10 +311,9 @@ class RoomMindStore:
             "devices": config.get("devices", []),
             "temperature_sensor": config.get("temperature_sensor", ""),
             "humidity_sensor": config.get("humidity_sensor", ""),
-            # Prioritized temperature views: first fresh sensor is truth; the AC's own
-            # reading is the opt-in last resort; calibration = manual + learned per entity.
+            # Ranked temperature views: first fresh view is truth, climate units
+            # included (head-offset corrected); calibration = manual + learned per entity.
             "backup_temperature_sensors": config.get("backup_temperature_sensors", []),
-            "device_backup_enabled": config.get("device_backup_enabled", None),
             "sensor_calibration": config.get("sensor_calibration", {}),
             "sensor_calibrate_from": config.get("sensor_calibrate_from", {}),
             "sensor_auto_calibrate": config.get("sensor_auto_calibrate", True),

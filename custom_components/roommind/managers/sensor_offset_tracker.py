@@ -1,14 +1,15 @@
 """Learned calibration offsets between the temperature views of a room.
 
-The room's truth is whatever its highest-priority fresh sensor says (see the
-coordinator's multi-source resolution). Every other sensor is a view of that
-truth: ``raw + offset = truth``. The offset is the sum of a manual calibration
+The room's truth is whatever its highest-priority fresh view says (see the
+coordinator's multi-source resolution). Every other source is a view of that
+truth: ``base + offset = truth``. The offset is the sum of a manual calibration
 (stored on the room) and this slow EMA, fed only with simultaneous pairs where
-the truth came from a fresh real sensor - never from the AC's own reading, so
-the loop can never calibrate instruments against each other's bias. A room can
-name a reference instrument per sensor ("calibrate from", stored on the room):
-the EMA then measures against that sensor's calibrated reading while it is
-fresh, falling back to the room's truth when it is not.
+both sides are trainable - fresh, and a unit's own sensor only once its head
+offset corrects it, so the loop calibrates instruments against corrected
+readings and never against a bias. A room can name a reference instrument per
+sensor ("calibrate from", stored on the room): the EMA then measures against
+that sensor's corrected reading while it is fresh, falling back to the room's
+truth when it is not.
 
 Keyed by entity id: a sensor is the same instrument whichever room reads it.
 """

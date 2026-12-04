@@ -24,8 +24,6 @@ export class RsSettingsSensors extends RsSettingsBase {
   @property({ type: Boolean }) public outdoorUnavailableNotify = true;
   /** Multi-source temperature: minutes without a report before a sensor counts as stale. */
   @property({ type: Number }) public sensorStaleMinutes = 180;
-  /** Master default for rooms: regulate on the AC's offset-corrected reading when nothing reported. */
-  @property({ type: Boolean }) public sensorDeviceBackupEnabled = false;
 
   private _filterTemperature = (entity: HassEntity): boolean => {
     return entity.attributes?.device_class === "temperature";
@@ -250,15 +248,6 @@ export class RsSettingsSensors extends RsSettingsBase {
             this._fire("sensorStaleMinutes", e.detail.value)}
         ></rs-number-field>
         <span class="field-hint">${localize("settings.sensor_stale_hint", l)}</span>
-        <rs-list-row
-          switch
-          wrap
-          .heading=${localize("settings.device_backup_master", l)}
-          .secondary=${localize("settings.device_backup_master_hint", l)}
-          .checked=${this.sensorDeviceBackupEnabled}
-          @toggle-changed=${(e: CustomEvent<boolean>) =>
-            this._fire("sensorDeviceBackupEnabled", e.detail)}
-        ></rs-list-row>
       </div>
     `;
   }

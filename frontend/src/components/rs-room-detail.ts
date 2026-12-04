@@ -134,7 +134,6 @@ const ROOM_FIELDS: [string, RoomFieldSync][] = [
     "backup_temperature_sensors",
     plain("_backupTempSensors", (c) => c?.backup_temperature_sensors ?? []),
   ],
-  ["device_backup_enabled", plain("_deviceBackupEnabled", (c) => c?.device_backup_enabled ?? null)],
   ["sensor_calibration", plain("_sensorCalibration", (c) => c?.sensor_calibration ?? {})],
   ["sensor_calibrate_from", plain("_sensorCalibrateFrom", (c) => c?.sensor_calibrate_from ?? {})],
   ["sensor_auto_calibrate", plain("_sensorAutoCalibrate", (c) => c?.sensor_auto_calibrate ?? true)],
@@ -317,7 +316,6 @@ export class RsRoomDetail extends LitElement {
   @state() private _occupancyManualResumeDelay = DEFAULT_OCCUPANCY_MANUAL_RESUME_DELAY;
   @state() private _co2Sensor = "";
   @state() private _backupTempSensors: string[] = [];
-  @state() private _deviceBackupEnabled: boolean | null = null;
   @state() private _sensorCalibration: Record<string, number> = {};
   @state() private _sensorCalibrateFrom: Record<string, string> = {};
   @state() private _sensorAutoCalibrate = true;
@@ -914,7 +912,6 @@ export class RsRoomDetail extends LitElement {
         .temperatureSensor=${this._selectedTempSensor}
         .humiditySensor=${this._selectedHumiditySensor}
         .backupTemperatureSensors=${this._backupTempSensors}
-        .deviceBackupEnabled=${this._deviceBackupEnabled}
         .sensorCalibration=${this._sensorCalibration}
         .sensorCalibrateFrom=${this._sensorCalibrateFrom}
         .sensorAutoCalibrate=${this._sensorAutoCalibrate}
@@ -1146,7 +1143,6 @@ export class RsRoomDetail extends LitElement {
             .temperatureSensor=${this._selectedTempSensor}
             .humiditySensor=${this._selectedHumiditySensor}
         .backupTemperatureSensors=${this._backupTempSensors}
-        .deviceBackupEnabled=${this._deviceBackupEnabled}
         .sensorCalibration=${this._sensorCalibration}
         .sensorCalibrateFrom=${this._sensorCalibrateFrom}
         .sensorAutoCalibrate=${this._sensorAutoCalibrate}
@@ -1523,8 +1519,6 @@ export class RsRoomDetail extends LitElement {
       this._vocThreshold = value as number | null;
     } else if (key === "backup_temperature_sensors") {
       this._backupTempSensors = value as string[];
-    } else if (key === "device_backup_enabled") {
-      this._deviceBackupEnabled = value as boolean | null;
     } else if (key === "sensor_calibration") {
       this._sensorCalibration = value as Record<string, number>;
     } else if (key === "sensor_calibrate_from") {

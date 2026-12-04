@@ -63,13 +63,13 @@ def _setup(hass, mock_config_entry, *, primary_age_s=60.0, backup_age_s=60.0, st
     base = make_mock_states_get(temp="20.0", humidity="50.0")
 
     def _get(eid):
+        extra = states_extra or {}
+        if eid in extra:  # extras can override PRIMARY/BACKUP too (last_seen demos)
+            return extra[eid]
         if eid == PRIMARY:
             return _sensor_state("20.0", primary_age_s)
         if eid == BACKUP:
             return _sensor_state(backup_val[0], backup_age_s)
-        extra = states_extra or {}
-        if eid in extra:
-            return extra[eid]
         return base(eid)
 
     backup_val = ["19.5"]
@@ -113,7 +113,7 @@ class TestSourceResolution:
         assert state["current_temp_raw"] is None
 
     @pytest.mark.asyncio
-    async def test_all_stale_no_device_regulates_but_does_not_train(self, hass, mock_config_entry):
+    async def test_all_stale_regulates_on_newest_but_does_not_train(self, hass, mock_config_entry):
         coordinator, _ = _setup(hass, mock_config_entry, primary_age_s=4 * 3600, backup_age_s=5 * 3600)
         _setup.backup_val[0] = "20.0"
         data = await coordinator._async_update_data()
@@ -157,49 +157,97 @@ class TestSourceResolution:
         state = data["rooms"][AREA]
         assert state["current_temp"] == pytest.approx(19.5)
 
-    @pytest.mark.asyncio
-    async def test_ac_backup_requires_global_or_room_allow(self, hass, mock_config_entry):
-        ac = _ac_state("heat", 22.5, 30.0)  # fresh AC reading, 2.5 above a quiet primary
-        extra = {AC: ac}
-        room_over = {
-            "backup_temperature_sensors": [],
-            "device_backup_enabled": True,
-            "devices": [{"entity_id": AC, "type": "ac", "role": "auto", "heating_system_type": ""}],
-            "acs": [AC],
-        }
-        # Global off, room on -> eligible once the head offset is learned. No offset yet: not eligible,
-        # the stale primary still steers (regulate-on-stale).
-        coordinator, _ = _setup(hass, mock_config_entry, primary_age_s=4 * 3600, states_extra=extra, room_over=room_over)
-        data = await coordinator._async_update_data()
-        assert data["rooms"][AREA]["temp_source"] == "primary"
+class TestRankedUnitSources:
+    """Climate entities are full-ranked temperature views: no opt-in, no special kind.
 
-        # Seed a learned idle offset of +2.5 K directly: 22.5 reads as 20.0 room, agreeing
-        coordinator._head_offsets._offsets[AC] = {"idle": [2.5, 50]}
-        data = await coordinator._async_update_data()
-        # Primary quiet (20.0) vs corrected AC (20.0): agreement keeps the priority truth
-        assert data["rooms"][AREA]["temp_source"] == "primary"
+    The unit reads its own intake air; the learned head offset corrects that
+    bias. Until it is learned the view still steers comfort, it just does not
+    teach physics (the model and the other instruments' corrections).
+    """
 
-        # Now the room moved and the primary missed it: the AC view takes over for comfort
-        extra[AC] = _ac_state("heat", 25.0, 30.0)
-        data = await coordinator._async_update_data()
-        state = data["rooms"][AREA]
-        assert state["temp_source"] == "device"
-        assert state["current_temp"] == pytest.approx(22.5)  # corrected, steers comfort
-        assert state["current_temp_raw"] is None  # never a training source
+    _AC_ROOM = {
+        "temperature_sensor": AC,
+        "backup_temperature_sensors": [],
+        "devices": [{"entity_id": AC, "type": "ac", "role": "auto", "heating_system_type": ""}],
+        "acs": [AC],
+    }
 
     @pytest.mark.asyncio
-    async def test_ac_backup_respects_global_disable(self, hass, mock_config_entry):
-        extra = {AC: _ac_state("heat", 25.0, 30.0)}
-        room_over = {
-            "backup_temperature_sensors": [],
-            "devices": [{"entity_id": AC, "type": "ac", "role": "auto", "heating_system_type": ""}],
-            "acs": [AC],
-        }
-        # device_backup_enabled unset (inherit) + global off -> never used
-        coordinator, _ = _setup(hass, mock_config_entry, primary_age_s=4 * 3600, states_extra=extra, room_over=room_over)
-        coordinator._head_offsets._offsets[AC] = {"idle": [2.5, 50]}
-        data = await coordinator._async_update_data()
-        assert data["rooms"][AREA]["temp_source"] == "primary"
+    async def test_uncorrected_unit_first_steers_but_never_trains(self, hass, mock_config_entry):
+        extra = {AC: _ac_state("heat", 22.5, 30.0, action="heating")}
+        room_over = {**self._AC_ROOM, "backup_temperature_sensors": [BACKUP]}
+        coordinator, _ = _setup(hass, mock_config_entry, room_over=room_over, states_extra=extra)
+        state = (await coordinator._async_update_data())["rooms"][AREA]
+        assert state["current_temp"] == pytest.approx(22.5)
+        assert state["temp_source"] == "primary"
+        assert state["temp_source_entity"] == AC
+        assert state["current_temp_raw"] is None  # biased: comfort yes, physics no
+        assert coordinator._sensor_offsets.count(BACKUP) == 0
+
+    @pytest.mark.asyncio
+    async def test_corrected_unit_first_trains(self, hass, mock_config_entry):
+        extra = {AC: _ac_state("heat", 22.3, 30.0, action="heating")}
+        room_over = {**self._AC_ROOM, "backup_temperature_sensors": [BACKUP]}
+        coordinator, _ = _setup(hass, mock_config_entry, room_over=room_over, states_extra=extra)
+        await coordinator._async_update_data()  # first cycle runs the one-time store load
+        coordinator._head_offsets._offsets[AC] = {"heat": [2.3, 50]}
+        state = (await coordinator._async_update_data())["rooms"][AREA]
+        assert state["current_temp"] == pytest.approx(20.0)  # 22.3 - 2.3 learned bias
+        assert state["temp_source"] == "primary"
+        assert state["current_temp_raw"] == pytest.approx(20.0)  # corrected: trainable
+        # The backup (19.5) is measured against the corrected unit view like any truth
+        assert coordinator._sensor_offsets.count(BACKUP) == 1
+        assert coordinator._sensor_offsets.peek(BACKUP) > 0.0
+
+    @pytest.mark.asyncio
+    async def test_unit_ranked_second_wins_when_the_sensor_goes_quiet(self, hass, mock_config_entry):
+        extra = {AC: _ac_state("heat", 25.0, 30.0, action="heating")}
+        room_over = {**self._AC_ROOM, "temperature_sensor": PRIMARY, "backup_temperature_sensors": [AC]}
+        coordinator, _ = _setup(
+            hass, mock_config_entry, primary_age_s=4 * 3600, room_over=room_over, states_extra=extra
+        )
+        await coordinator._async_update_data()  # first cycle runs the one-time store load
+        coordinator._head_offsets._offsets[AC] = {"heat": [2.5, 50]}
+        state = (await coordinator._async_update_data())["rooms"][AREA]
+        # Quiet primary 20.0 vs fresh corrected 22.5: disagreement - the room moved, the unit is right
+        assert state["temp_source"] == "backup"
+        assert state["temp_source_entity"] == AC
+        assert state["current_temp"] == pytest.approx(22.5)
+        assert state["current_temp_raw"] == pytest.approx(22.5)
+
+    @pytest.mark.asyncio
+    async def test_head_offset_never_feeds_itself(self, hass, mock_config_entry):
+        extra = {AC: _ac_state("heat", 22.3, 30.0, action="heating")}
+        coordinator, _ = _setup(hass, mock_config_entry, room_over=self._AC_ROOM, states_extra=extra)
+        await coordinator._async_update_data()  # first cycle runs the one-time store load
+        coordinator._head_offsets._offsets[AC] = {"heat": [2.3, 50]}
+        await coordinator._async_update_data()
+        # Truth is the unit itself: the self-referential feed is skipped, offset untouched
+        assert coordinator._head_offsets._offsets[AC]["heat"] == [2.3, 50]
+
+    @pytest.mark.asyncio
+    async def test_last_seen_demotes_a_replayed_value(self, hass, mock_config_entry):
+        # z2m re-published PRIMARY's retained value a minute ago, but the device
+        # itself has been silent for 5 days: last_seen wins over the bus stamps
+        primary = _sensor_state("18.7", 60.0)
+        primary.attributes = {"last_seen": time.time() - 5 * 86400}
+        coordinator, _ = _setup(hass, mock_config_entry, states_extra={PRIMARY: primary})
+        _setup.backup_val[0] = "20.0"
+        state = (await coordinator._async_update_data())["rooms"][AREA]
+        assert state["temp_source"] == "backup"
+        assert state["temp_source_entity"] == BACKUP
+        assert state["current_temp"] == pytest.approx(20.0)
+
+    def test_last_seen_parsing_formats(self):
+        # Mirrors the frontend util's coverage: seconds, milliseconds, ISO, junk
+        now_epoch = time.time()
+        assert RoomMindCoordinator._last_seen_age_s(now_epoch - 120) == pytest.approx(120, abs=1)
+        assert RoomMindCoordinator._last_seen_age_s((now_epoch - 60) * 1000) == pytest.approx(60, abs=1)
+        iso = datetime.fromtimestamp(now_epoch - 3600, tz=timezone.utc).isoformat()
+        assert RoomMindCoordinator._last_seen_age_s(iso) == pytest.approx(3600, abs=2)
+        assert RoomMindCoordinator._last_seen_age_s(now_epoch + 7200) == 0.0  # future: fresh, not stale
+        assert RoomMindCoordinator._last_seen_age_s("not a date") is None
+        assert RoomMindCoordinator._last_seen_age_s(None) is None
 
 
 class TestOffsetLearning:
