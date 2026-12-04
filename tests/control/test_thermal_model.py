@@ -382,7 +382,7 @@ def test_ekf_serialization_roundtrip():
     assert restored.confidence == pytest.approx(ekf.confidence, abs=0.01)
 
     # Verify serialization metadata
-    assert data["ekf_version"] == 7
+    assert data["ekf_version"] == 8
 
 
 def test_ekf_get_model_c1_normalization():
@@ -1634,7 +1634,7 @@ def test_ekf_from_dict_6d_roundtrip():
     ekf.update(T_measured=20.0, T_outdoor=5.0, mode="idle", dt_minutes=5.0, q_occupancy=1.0)
     ekf.update(T_measured=20.5, T_outdoor=5.0, mode="idle", dt_minutes=5.0, q_occupancy=1.0)
     data = ekf.to_dict()
-    assert data["ekf_version"] == 7
+    assert data["ekf_version"] == 8
     assert data["n_aux"] == 1
     restored = ThermalEKF.from_dict(data)
     for i in range(8):
@@ -1868,7 +1868,7 @@ def test_to_dict_writes_current_version():
     ekf = ThermalEKF()
     ekf.update(T_measured=20.0, T_outdoor=10.0, mode="idle", dt_minutes=5.0)
     data = ekf.to_dict()
-    assert data["ekf_version"] == 7
+    assert data["ekf_version"] == 8
 
 
 def test_from_dict_v4_at_bound_preserves_counters_and_modes():

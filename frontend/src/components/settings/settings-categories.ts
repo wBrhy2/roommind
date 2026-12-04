@@ -13,6 +13,7 @@ export type SettingsCategoryId =
   | "sensors"
   | "price"
   | "learning"
+  | "model"
   | "mold"
   | "valve"
   | "compressor"
@@ -94,6 +95,12 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         icon: "mdi:brain",
         title: "settings.learning_title",
         intro: "settings.intro.learning",
+      },
+      {
+        id: "model",
+        icon: "mdi:speedometer-medium",
+        title: "settings.model_title",
+        intro: "settings.intro.model",
       },
     ],
   },

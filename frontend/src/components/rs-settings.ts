@@ -22,7 +22,7 @@ import type {
   TouTierInfo,
   TouTierSource,
 } from "../types";
-import { localize } from "../utils/localize";
+import { localize, type TranslationKey } from "../utils/localize";
 import { errorText } from "../utils/errors";
 import { fireSaveStatus } from "../utils/events";
 import { VACATION_SENTINEL } from "../utils/constants";
@@ -51,6 +51,7 @@ import "./settings/rs-settings-coil-dry";
 import "./settings/rs-settings-mold";
 import "./settings/rs-settings-notifications";
 import "./settings/rs-settings-learning";
+import "./settings/rs-settings-model";
 import "./settings/rs-settings-reset";
 import "./settings/rs-settings-orphans";
 
@@ -91,6 +92,7 @@ const SETTINGS: [keyof GlobalSettings, SettingSync][] = [
   ["group_by_floor", plain("groupByFloor", false)],
   ["climate_control_active", plain("climateControlActive", true)],
   ["learning_disabled_rooms", plain("learningDisabledRooms", [])],
+  ["model_complexity", plain("modelComplexity", 3)],
   ["outdoor_temp_sensor", plain("outdoorTempSensor", "")],
   ["outdoor_humidity_sensor", plain("outdoorHumiditySensor", "")],
   ["outdoor_cooling_min", plain("outdoorCoolingMin", 16)],
@@ -238,6 +240,7 @@ export class RsSettings extends LitElement {
   @state() private _groupByFloor = false;
   @state() private _climateControlActive = true;
   @state() private _learningDisabledRooms: string[] = [];
+  @state() private _modelComplexity = 3;
   @state() private _outdoorTempSensor = "";
   @state() private _touEnabled = false;
   @state() private _touTierSource: TouTierSource = "auto";
@@ -683,6 +686,13 @@ export class RsSettings extends LitElement {
           .controlMode=${this._controlMode}
           @setting-changed=${this._onSettingChanged}
         ></rs-settings-learning>`;
+      case "model":
+        return html`<rs-settings-model
+          .hass=${this.hass}
+          .rooms=${this.rooms}
+          .modelComplexity=${this._modelComplexity}
+          @setting-changed=${this._onSettingChanged}
+        ></rs-settings-model>`;
       case "reset":
         return html`<rs-settings-reset
           .hass=${this.hass}
@@ -806,6 +816,10 @@ export class RsSettings extends LitElement {
           : localize("settings.summary.tou_enabled", l);
         return { text, on: true };
       }
+      case "model":
+        return {
+          text: localize(`settings.model_level_${this._modelComplexity}` as TranslationKey, l),
+        };
       case "learning": {
         const ids = learningRoomIds(this.rooms);
         const paused = this._learningDisabledRooms.filter((id) => ids.includes(id)).length;

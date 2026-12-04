@@ -82,6 +82,7 @@ NORMAL_ROOM_KEYS = {
     "shading_factor",
     "q_occupancy",
     "q_aux",
+    "complexity",
     "q_residual",
     "n_observations",
     "blind_position",

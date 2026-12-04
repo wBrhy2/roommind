@@ -184,7 +184,9 @@ AC_BOOST_DELTA_MAX = 50.0  # Comfort-end AC cap (°C); finite value above any re
 # uncalibrated, the MPC plans from the seed model with a clamped output instead.
 PRIOR_MPC_SETPOINT_DELTA_C = 2.0  # Proportional setpoints stay within ±2 °C of the target while learning
 PRIOR_MPC_PF_FLOOR = 0.5  # Power-fraction ceiling at confidence 0, rising to 1.0 as the model calibrates
-PRIOR_MPC_ASSUMED_CAPACITY_W = 2500.0  # Heater size assumed for an uncalibrated compressor room (W), when the room sets none
+PRIOR_MPC_ASSUMED_CAPACITY_W = (
+    2500.0  # Heater size assumed for an uncalibrated compressor room (W), when the room sets none
+)
 PRIOR_MPC_LEGACY_HEATER_W = 800.0  # The size the EKF default prior already implies (beta_h 3.0 °C/h ↔ 800 W), so the W→β map keeps legacy rooms unchanged
 PRIOR_MPC_Q_MIN_W = 100.0
 PRIOR_MPC_Q_MAX_W = 20000.0
@@ -227,10 +229,29 @@ AUX_ENERGY_WINDOW_MIN = 10.0  # kWh-counter readings are averaged over this wind
 AUX_EMA_TAU_MIN = 10.0  # Duty EMA time constant: an on/off source reads its duty, not the sample
 AUX_UNAVAILABLE_GRACE = 3  # Consecutive unreadable cycles tolerated before the duty decays to 0
 AUX_INNOV_EMA_ALPHA = 0.02  # |innovation| EMA weight per update (~35-update half life), model selection
-AUX_SRC_MIN_UPDATES = 40  # Per-source estimator updates before it may win the room
-AUX_SRC_SWITCH_MARGIN = 0.10  # The challenger must beat the incumbent's innovation EMA by 10 %
-AUX_SRC_MIN_GAIN_K = 0.02  # …and by at least this many K absolute, so two good fits don't flip on noise
-AUX_SRC_SWITCH_HOLD = 20  # Updates between two estimator switches (anti-flap)
+# Ladder selection uses the shared MODEL_COMPLEXITY / LADDER_* constants below.
+
+# ---------------------------------------------------------------------------
+# Thermal model complexity ladder (Settings → Model complexity).
+# Levels are cumulative: each adds channels to the one below, so a room's
+# learned state collapses to a lower level by dropping the top channels, and
+# the lower model can be bootstrapped from the higher one at any time.
+#   1 Core        - [T, alpha, beta_h, beta_c]: envelope loss + heating/cooling rates
+#   2 Standard    - + beta_s (sun), beta_o (occupancy), beta_f (AC air lag)
+#   3 Ancillary   - + beta_a ancillary heat channels (aggregate + per-source shadow)
+#   4 Structure   - reserved: interior boundary conductances toward hallways/rooms
+# Every level trains on every observation regardless of the ceiling; the
+# ceiling only gates which one may serve. Selection is by accuracy (innovation
+# EMA) with a parsimony rule: the simplest level within tolerance of the best
+# fit serves, so complexity is only ever used when it earns its keep.
+# ---------------------------------------------------------------------------
+MODEL_COMPLEXITY_LEVELS = (1, 2, 3)  # 4 is reserved for interior boundaries
+MODEL_COMPLEXITY_DEFAULT = 3  # Today's model: every channel trains and serves
+LADDER_MIN_UPDATES = 40  # Shadow-level samples before it may serve
+LADDER_TOLERANCE_REL = 0.10  # A better model must also beat the serving one by 10 % relative
+LADDER_TOLERANCE_ABS = 0.002  # ...or this K absolute (upgrade direction only; small numerical guard)
+LADDER_PARSIMONY_K = 0.003  # Tighter floor for the downgrade direction only: parsimony ties
+LADDER_SWITCH_HOLD = 20  # Updates between two serving-level switches (anti-flap)
 
 # Update interval in seconds
 UPDATE_INTERVAL = 30

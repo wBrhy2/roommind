@@ -57,6 +57,7 @@ Further below, I kept the details of the original roommind, and here is what I h
 ![Dashboard](docs/images/page-dashboard.png)
 
 - **Self-Learning MPC** - Per-room thermal model (Extended Kalman Filter) that learns your home's heating/cooling behavior over time.
+- **Model Complexity Levels** - Settings choose how many channels the thermal model learns: Core (losses and heater rates), Standard (plus sun, occupancy, AC air lag), Full (plus ancillary heat). Every level trains on every observation, so switching keeps all learned data and flips back without a relearn. The simplest model that predicts within tolerance of the best fit serves; the settings page shows each room's ladder with structure, one-step error, explained share (R²) and sample counts per level, and rooms can set their own ceiling.
 - **Proportional Valve Control** - TRVs receive calculated setpoints instead of simple on/off, producing smoother temperature curves with less overshoot.
 - **Multi-Source Temperature** - Rooms rank any number of temperature sources in trust order: dedicated sensors, helpers, and the devices' own sensors alike. The first source that reported within the staleness window is the truth, quiet-but-agreeing sources stay in charge, and instrument bias is corrected by manual calibration, a learned offset and - for units - the per-mode head offset. See the fork features above.
 - **Solar Gain Awareness** - Estimates solar irradiance from sun position and weather data. The model learns each room's solar response and reduces unnecessary heating.

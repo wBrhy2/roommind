@@ -20,6 +20,7 @@ from custom_components.roommind.websocket_api import (
     websocket_get_diagnostics,
     websocket_get_settings,
     websocket_list_rooms,
+    websocket_model_ladder,
     websocket_override_clear,
     websocket_override_set,
     websocket_save_room,
@@ -2071,14 +2072,14 @@ async def test_analytics_model_has_occupancy_sensors_false(ws_hass, store, conne
 
 
 def test_register_websocket_commands(hass):
-    """async_register_websocket_commands registers all 15 commands."""
+    """async_register_websocket_commands registers all 16 commands."""
     from unittest.mock import patch
 
     from custom_components.roommind.websocket_api import async_register_websocket_commands
 
     with patch("custom_components.roommind.websocket_api.websocket_api.async_register_command") as mock_reg:
         async_register_websocket_commands(hass)
-        assert mock_reg.call_count == 15
+        assert mock_reg.call_count == 16
 
 
 # ---------------------------------------------------------------------------
@@ -4767,3 +4768,36 @@ async def test_rooms_save_accepts_parked_climate_modes(ws_hass, store, connectio
         {"id": 131, "type": "roommind/rooms/save", "area_id": "living_room_abc12345", "climate_mode": "auto"},
     )
     assert store.get_room("living_room_abc12345")["climate_mode"] == "auto"
+
+
+@pytest.mark.asyncio
+async def test_model_ladder_command_reports_levels(ws_hass, store, connection):
+    """roommind/model/ladder answers with each learned room's ladder picture."""
+    from custom_components.roommind.control.thermal_model import RoomModelManager
+
+    coordinator = MagicMock()
+    mgr = RoomModelManager()
+    mgr.update("kitchen", 20.0, 5.0, "idle", 3.0)
+    coordinator._model_manager = mgr
+    ws_hass.data[DOMAIN]["coordinator"] = coordinator
+    await store.async_save_settings({"model_complexity": 2})
+
+    msg = {"id": 77, "type": "roommind/model/ladder"}
+    await websocket_model_ladder.__wrapped__(ws_hass, connection, msg)
+
+    payload = connection.send_result.call_args[0][1]
+    assert payload["default_ceiling"] == 2
+    kitchen = payload["rooms"]["kitchen"]
+    ids = [e["id"] for e in kitchen["levels"]]
+    assert ids == ["l1", "l2", "agg"]
+    agg = next(e for e in kitchen["levels"] if e["id"] == "agg")
+    assert agg["rc"] == "1R1C"
+    assert "beta_a" in agg["channels"]
+
+
+@pytest.mark.asyncio
+async def test_model_ladder_without_coordinator(ws_hass, store, connection):
+    ws_hass.data[DOMAIN]["coordinator"] = None
+    msg = {"id": 78, "type": "roommind/model/ladder"}
+    await websocket_model_ladder.__wrapped__(ws_hass, connection, msg)
+    assert connection.send_result.call_args[0][1] == {"rooms": {}, "default_ceiling": 3}

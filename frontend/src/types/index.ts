@@ -72,6 +72,8 @@ export interface RoomLiveData {
   active_schedule_index: number;
   window_open: boolean;
   confidence: number | null;
+  /** Model complexity picture for this room: what serves under what ceiling. */
+  complexity?: { ceiling: number; served: string; shadows: number[]; has_src: boolean } | null;
   mpc_active: boolean;
   temp_source?: string | null;
   temp_source_entity?: string | null;
@@ -315,6 +317,8 @@ export interface RoomConfig {
   covers_window_hold?: boolean;
   cover_min_positions?: Record<string, number>;
   ignore_presence?: boolean;
+  /** Complexity ceiling override: null = follow Settings → Model complexity. */
+  model_complexity_max?: 1 | 2 | 3 | null;
   is_outdoor?: boolean;
   valve_protection_exclude?: string[];
   heat_source_orchestration?: boolean;
@@ -336,6 +340,33 @@ export interface RoomConfig {
   /** Gates the whole tariff schedule section on this room's card. */
   tou_schedule_enabled?: boolean;
   live?: RoomLiveData;
+}
+
+/** One run of the complexity ladder for one room (roommind/model/ladder). */
+export interface ModelLadderEntry {
+  id: "l1" | "l2" | "agg" | "src";
+  level: number;
+  rc: string;
+  channels: string[];
+  status: "serving" | "trained" | "warming" | "capped" | "not built";
+  innovation_ema_k: number | null;
+  r2: number | null;
+  n_updates: number;
+  params: Record<string, number | number[]>;
+  sources?: string[];
+  beta_a_channels?: number;
+}
+
+export interface ModelLadder {
+  ceiling: number;
+  served: string;
+  best_fit: string | null;
+  levels: ModelLadderEntry[];
+}
+
+export interface ModelLadderResponse {
+  rooms: Record<string, ModelLadder>;
+  default_ceiling: number;
 }
 
 /** Normalized tariff tier used by the Time-of-Use module. */
@@ -510,6 +541,8 @@ export interface GlobalSettings {
   sensor_frozen_minutes?: number;
   climate_control_active?: boolean;
   learning_disabled_rooms?: string[];
+  /** Thermal model complexity ceiling served globally (1 core, 2 standard, 3 ancillary). */
+  model_complexity?: number;
   hidden_rooms?: string[];
   prediction_enabled?: boolean;
   vacation_temp?: number;

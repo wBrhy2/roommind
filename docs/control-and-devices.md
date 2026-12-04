@@ -302,3 +302,38 @@ Known limits:
 - Heat that flows toward a corridor or another room is still absorbed into the
   room's learned loss rate toward the outdoors, not modeled as a zone link.
   True multi-zone boundaries are a separate step.
+
+## Model Complexity
+
+Settings → Model complexity chooses how many channels each room's thermal
+model learns. Three levels, each adding channels to the one below:
+
+| Level | Channels | Models |
+| --- | --- | --- |
+| Core | loss rate, heating and cooling rates | envelope and heater only |
+| Standard | + sun, occupancy, AC air lag | the model before ancillary heat |
+| Full | + ancillary heat channels | also the per-source model when 2-4 sources are declared |
+
+Every level runs its own copy of the filter on the same observations, so
+changing the ceiling never throws data away: the simpler model keeps training
+in the background and the complex one is ready the moment it is allowed
+again. A new shadow model starts from the full model's current state with its
+extra channels dropped, and re-learns what the simpler structure needs (its
+loss rate grows to absorb the sun, occupancy or heat it no longer models
+separately).
+
+The simplest level whose error is within tolerance of the best fit is the one
+that serves the room. Complexity is therefore only used where it earns its
+keep: a room with no sun and no appliances is controlled by the core model as
+soon as it proves accurate enough, and a room whose oven data is solid keeps
+the ancillary channels.
+
+The settings page shows, per room and level: the structure and its channels,
+the mean one-step error, the explained share of the room's movement (R²) and
+the sample count, plus which level serves. A per-room override caps that room
+below the global setting; use it when a room's sensor set does not support a
+level's channels, or to keep a difficult room simple.
+
+Interior boundaries (rooms losing heat toward hallways and other rooms as
+their own channels) are the reserved next level; until then those losses stay
+inside the learned loss rate, as described under Ancillary Heat Sources.

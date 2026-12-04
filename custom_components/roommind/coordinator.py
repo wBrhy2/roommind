@@ -56,6 +56,8 @@ from .const import (
     MODE_FAN,
     MODE_HEATING,
     MODE_IDLE,
+    MODEL_COMPLEXITY_DEFAULT,
+    MODEL_COMPLEXITY_LEVELS,
     OUTDOOR_UNAVAILABLE_NOTIFICATION_ID,
     OUTDOOR_UNAVAILABLE_NOTIFY_CYCLES,
     OVERRIDE_CUSTOM,
@@ -257,6 +259,21 @@ _NO_AIR_QUALITY: dict[str, Any] = {
     "air_quality_reason": None,
     "ventilation_active": False,
 }
+
+
+def _resolve_model_complexity(room: dict, settings: dict) -> int:
+    """Model complexity ceiling for a room: its override, else the global setting.
+
+    Out-of-range or missing values fall back to the full level, which is
+    today's behavior: every channel trains and the best fit serves.
+    """
+    room_max = room.get("model_complexity_max")
+    if isinstance(room_max, int) and not isinstance(room_max, bool) and room_max in MODEL_COMPLEXITY_LEVELS:
+        return room_max
+    level = settings.get("model_complexity", MODEL_COMPLEXITY_DEFAULT)
+    if isinstance(level, int) and not isinstance(level, bool) and level in MODEL_COMPLEXITY_LEVELS:
+        return level
+    return MODEL_COMPLEXITY_DEFAULT
 
 
 def _orchestrated_training_power(heat_source_plan: HeatSourcePlan) -> float:
@@ -997,11 +1014,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         moves again. Freezing *on* target is equilibrium, not a suspect.
         """
         now = time.time() if now is None else now
-        ranked = [
-            str(e)
-            for e in (room.get("temperature_sensor"), *room.get("backup_temperature_sensors", []))
-            if e
-        ]
+        ranked = [str(e) for e in (room.get("temperature_sensor"), *room.get("backup_temperature_sensors", [])) if e]
         # Revival first: a suspended instrument that moves again is trusted again.
         # Compare the same calibrated quantity the verdict was made on, so a
         # manual offset cannot masquerade as movement.
@@ -1291,7 +1304,9 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         if not room.get("is_outdoor", False):
             room = await self._async_adopt_device_setpoints(room, settings, manual_hold=manual_hold)
 
-        current_temp, current_temp_raw, current_humidity, has_external_sensor = self._read_room_sensors(room, area_id, settings)
+        current_temp, current_temp_raw, current_humidity, has_external_sensor = self._read_room_sensors(
+            room, area_id, settings
+        )
 
         # --- Outdoor room: skip all control logic ---
         if room.get("is_outdoor", False):
@@ -1590,6 +1605,11 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 q_occupancy = 1.0
                 break
             # unavailable/unknown/off → skip (conservative: no occupancy heat)
+
+        # Model complexity ceiling (Settings → Model complexity): global with a
+        # per-room override. Below the full level the manager builds shadow
+        # models of the simpler levels and serves the best fit among them.
+        self._model_manager.set_ceiling(area_id, _resolve_model_complexity(room, settings))
 
         # Ancillary heat sources (ovens, water heaters, dryers): live duty for the model.
         # The tracker smooths each source to its real duty between cycles; the aggregate
@@ -2773,6 +2793,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             ),
             "active_schedule_index": self._get_active_schedule_index(room),
             "confidence": self._model_manager.get_confidence(area_id),
+            "complexity": self._model_manager.complexity_summary(area_id),
             "mpc_active": mpc_active,
             "prior_mpc_active": prior_mpc_active,
             "preheat": preheat,

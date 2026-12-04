@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant, callback
 from .const import (
     AUX_NOMINAL_W_MAX,
     AUX_SOURCES_MAX,
+    MODEL_COMPLEXITY_LEVELS,
     CLIMATE_MODES,
     CONFLICT_RESOLUTIONS,
     CONTROL_MODE_BANGBANG,
@@ -177,6 +178,7 @@ _ROOM_SAVE_FIELDS = (
     "occupancy_manual_enabled",
     "occupancy_manual_resume_delay",
     "aux_sources",
+    "model_complexity_max",
     "preheat_enabled",
     "prior_mpc_enabled",
     "prior_mpc_q_heat",
@@ -260,6 +262,7 @@ _SETTINGS_SAVE_FIELDS = (
     "outdoor_unavailable_notify",
     "climate_control_active",
     "learning_disabled_rooms",
+    "model_complexity",
     "hidden_rooms",
     "vacation_temp",
     "vacation_until",
@@ -653,6 +656,7 @@ async def websocket_list_rooms(
             "active_schedule_index": live.get("active_schedule_index", -1),
             "confidence": live.get("confidence"),
             "q_aux": live.get("q_aux", 0.0),
+            "complexity": live.get("complexity"),
             "mpc_active": live.get("mpc_active", False),
             "presence_away": live.get("presence_away", False),
             "occupancy_vacant": live.get("occupancy_vacant", False),
@@ -858,6 +862,8 @@ async def websocket_list_rooms(
         # on for rooms with a compressor (AC-type device or compressor-protection
         # group member), off elsewhere. The assumed heater size is watts.
         vol.Optional("prior_mpc_enabled"): vol.Any(None, bool),
+        # Complexity ceiling for this room's model ladder; None = follow the global setting.
+        vol.Optional("model_complexity_max"): vol.Any(None, vol.In(MODEL_COMPLEXITY_LEVELS)),
         vol.Optional("prior_mpc_q_heat"): vol.Any(
             None, vol.All(vol.Coerce(float), vol.Range(min=PRIOR_MPC_Q_MIN_W, max=PRIOR_MPC_Q_MAX_W))
         ),
@@ -892,9 +898,7 @@ async def websocket_list_rooms(
             }
         ],
         vol.Optional("follow_device_setpoint"): bool,
-        vol.Optional("device_override_hold_minutes"): vol.Any(
-            None, _device_override_hold_minutes
-        ),
+        vol.Optional("device_override_hold_minutes"): vol.Any(None, _device_override_hold_minutes),
         vol.Optional("climate_mode"): vol.In(CLIMATE_MODES),
         vol.Optional("schedules"): [{vol.Required("entity_id"): str}],
         vol.Optional("schedule_selector_entity"): str,
@@ -1323,6 +1327,8 @@ async def websocket_get_settings(
         vol.Optional("outdoor_unavailable_notify"): bool,
         vol.Optional("climate_control_active"): bool,
         vol.Optional("learning_disabled_rooms"): [str],
+        # Thermal model complexity ceiling served globally (1 core, 2 standard, 3 ancillary)
+        vol.Optional("model_complexity"): vol.In(MODEL_COMPLEXITY_LEVELS),
         vol.Optional("hidden_rooms"): [str],
         vol.Optional("prediction_enabled"): bool,
         vol.Optional("vacation_temp"): vol.Coerce(float),
@@ -1836,6 +1842,32 @@ async def websocket_get_activity(
 
 
 # ---------------------------------------------------------------------------
+# Model complexity ladder picture (settings table)
+# ---------------------------------------------------------------------------
+
+
+@websocket_api.websocket_command({vol.Required("type"): "roommind/model/ladder"})
+@websocket_api.async_response
+async def websocket_model_ladder(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict,
+) -> None:
+    """Per-room ladder diagnostics: spec, fit and serving state of every level."""
+    coordinator = _get_coordinator(hass)
+    store = hass.data[DOMAIN]["store"]
+    default_ceiling = store.get_settings().get("model_complexity", 3)
+    if coordinator is None:
+        connection.send_result(msg["id"], {"rooms": {}, "default_ceiling": default_ceiling})
+        return
+    rooms_with_models = set(coordinator._model_manager.get_room_ids())
+    result = {area_id: coordinator._model_manager.ladder_diagnostics(area_id) for area_id in rooms_with_models}
+    connection.send_result(
+        msg["id"], {"rooms": result, "default_ceiling": default_ceiling if isinstance(default_ceiling, int) else 3}
+    )
+
+
+# ---------------------------------------------------------------------------
 # Reset thermal model (per room)
 # ---------------------------------------------------------------------------
 
@@ -2014,6 +2046,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_get_analytics)
     websocket_api.async_register_command(hass, websocket_get_activity)
     websocket_api.async_register_command(hass, websocket_thermal_reset)
+    websocket_api.async_register_command(hass, websocket_model_ladder)
     websocket_api.async_register_command(hass, websocket_thermal_reset_all)
     websocket_api.async_register_command(hass, websocket_boost_learning)
     websocket_api.async_register_command(hass, websocket_get_diagnostics)

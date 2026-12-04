@@ -43,11 +43,12 @@ import time
 
 from ..const import (
     AUX_INNOV_EMA_ALPHA,
-    AUX_SRC_MIN_GAIN_K,
-    AUX_SRC_MIN_UPDATES,
     AUX_SRC_MODEL_MAX,
-    AUX_SRC_SWITCH_HOLD,
-    AUX_SRC_SWITCH_MARGIN,
+    LADDER_MIN_UPDATES,
+    LADDER_PARSIMONY_K,
+    LADDER_SWITCH_HOLD,
+    LADDER_TOLERANCE_ABS,
+    LADDER_TOLERANCE_REL,
     PRIOR_MPC_LEGACY_HEATER_W,
     RESIDUAL_SCALE_EMA_ALPHA,
     RESIDUAL_SCALE_MAX,
@@ -392,9 +393,14 @@ class ThermalEKF:
     # Base state dimensions: [T, alpha, beta_h, beta_c, beta_s, beta_o, beta_f]
     _N_BASE: int = 7
 
-    def __init__(self, T_init: float = 20.0, n_aux: int = 1) -> None:
+    def __init__(self, T_init: float = 20.0, n_aux: int = 1, tier: int = 3) -> None:
         self._n_aux: int = max(1, int(n_aux))
         self._N: int = self._N_BASE + self._n_aux
+        # Complexity level: 1 core (loss + hvac rates), 2 standard (+ sun, occupancy,
+        # AC air lag), 3 ancillary (+ beta_a channels). Inactive channels sit at 0
+        # (so they contribute nothing to u), get no Jacobian column (so no Kalman
+        # gain, no process noise), and a derived lower-level model simply truncates.
+        self._tier: int = max(1, min(3, int(tier)))
         self._x: list[float] = [
             T_init,
             self._DEFAULT_ALPHA,
@@ -405,6 +411,9 @@ class ThermalEKF:
             self._DEFAULT_BETA_F,
             *([self._DEFAULT_BETA_A] * self._n_aux),
         ]
+        if self._tier < 2:
+            for i in (4, 5, 6):
+                self._x[i] = 0.0
         diag = self._p_init_diag(self._n_aux)
         self._P: list[list[float]] = [[diag[i] if i == j else 0.0 for j in range(self._N)] for i in range(self._N)]
         self._n_updates: int = 0
@@ -433,8 +442,30 @@ class ThermalEKF:
         # EMA of |innovation| over non-outlier updates (AUX_INNOV_EMA_ALPHA):
         # RoomModelManager picks the active estimator with it (aggregate vs per-source aux).
         self._innov_ema: float | None = None
+        # Squared-innovation EMA and the measurement's own variance EMA: together they
+        # give the fit share (1 - innov²/var, R² of the one-step prediction) the settings
+        # table shows per complexity level.
+        self._innov2_ema: float | None = None
+        self._meas_ema: float | None = None
+        self._meas_var_ema: float = 0.0
         # Which states the last predict step could observe (F[0][i] != 0).
         self._excited: list[bool] = [True] * self._N
+        # Set when a shadow model is bootstrapped from a fitter one: ladder
+        # eligibility counts this model's own updates since that point.
+        self.derived_at: int | None = None
+
+    def _is_active(self, idx: int) -> bool:
+        """Whether this state index is trainable at the model's complexity tier."""
+        if idx in (1, 2, 3):
+            return True
+        if idx < self._N_BASE:
+            return self._tier >= 2
+        return self._tier >= 3
+
+    @property
+    def tier(self) -> int:
+        """Complexity level this model was trained at (1 core, 2 standard, 3 ancillary)."""
+        return self._tier
 
     @classmethod
     def _p_init_diag(cls, n_aux: int = 1) -> list[float]:
@@ -584,6 +615,18 @@ class ThermalEKF:
     def innovation_ema(self) -> float | None:
         """EMA of |innovation| over non-outlier updates, None before the first one."""
         return self._innov_ema
+
+    @property
+    def r2(self) -> float | None:
+        """Share of the room's measured movement this model explains, 0-1.
+
+        1 - (innovation variance EMA / measurement variance EMA) over recent
+        non-outlier updates: one-step R². None until there is signal to speak
+        of (a room that never moves has no fit to grade).
+        """
+        if self._innov2_ema is None or self._meas_var_ema <= 0.01:
+            return None
+        return max(0.0, min(1.0, 1.0 - self._innov2_ema / self._meas_var_ema))
 
     @property
     def n_aux(self) -> int:
@@ -812,7 +855,7 @@ class ThermalEKF:
             (3, q_cool_w, self._BETA_C_MIN, self._BETA_C_MAX),
             (7, q_aux_w, self._BETA_A_MIN, self._BETA_A_MAX),
         ):
-            if q_w is None:
+            if q_w is None or not self._is_active(idx):
                 continue
             beta = float(min(max(float(q_w) * per_w, lo), hi))
             if abs(self._x[idx] - beta) > 1e-9:
@@ -827,7 +870,7 @@ class ThermalEKF:
         that never runs still plans with its nominal size instead of zero.
         Extra sources beyond the state channels are left out.
         """
-        if self._n_updates:
+        if self._n_updates or self._tier < 3:
             return False
         per_w = self._DEFAULT_BETA_H / PRIOR_MPC_LEGACY_HEATER_W
         changed = False
@@ -958,14 +1001,18 @@ class ThermalEKF:
                 F[0][3] = -power_fraction * dt_h
             elif mode == "idle" and q_residual > 0:
                 F[0][2] = q_residual * dt_h
-            F[0][6] = fast * dt_h
-            # Solar: dT_new/d_beta_s = q_solar * dt_h
-            F[0][4] = q_solar * dt_h
-            # Occupancy: dT_new/d_beta_o = q_occupancy * dt_h
-            F[0][5] = q_occupancy * dt_h
-            # Aux: dT_new/d_beta_aᵢ = qᵢ * dt_h
-            for j, qv in enumerate(q_aux or ()):
-                F[0][self._N_BASE + j] = qv * dt_h
+            # Levels 2+ model sun, occupancy and the AC air/mass lag; level 1 leaves
+            # those columns zero so the channels neither learn nor move.
+            if self._tier >= 2:
+                F[0][6] = fast * dt_h
+                # Solar: dT_new/d_beta_s = q_solar * dt_h
+                F[0][4] = q_solar * dt_h
+                # Occupancy: dT_new/d_beta_o = q_occupancy * dt_h
+                F[0][5] = q_occupancy * dt_h
+            # Aux: dT_new/d_beta_aᵢ = qᵢ * dt_h (level 3)
+            if self._tier >= 3:
+                for j, qv in enumerate(q_aux or ()):
+                    F[0][self._N_BASE + j] = qv * dt_h
         else:
             decay = math.exp(-alpha * dt_h)
             one_minus_decay = 1.0 - decay
@@ -978,14 +1025,16 @@ class ThermalEKF:
                 F[0][3] = -power_fraction * (1.0 / alpha) * one_minus_decay
             elif mode == "idle" and q_residual > 0:
                 F[0][2] = q_residual * (1.0 / alpha) * one_minus_decay
-            F[0][6] = fast * (1.0 / alpha) * one_minus_decay
-            # Solar: dT_new/d_beta_s = q_solar * (1/alpha) * (1 - exp(-alpha*dt))
-            F[0][4] = q_solar * (1.0 / alpha) * one_minus_decay
-            # Occupancy: dT_new/d_beta_o = q_occupancy * (1/alpha) * (1 - exp(-alpha*dt))
-            F[0][5] = q_occupancy * (1.0 / alpha) * one_minus_decay
-            # Aux: dT_new/d_beta_aᵢ = qᵢ * (1/alpha) * (1 - exp(-alpha*dt))
-            for j, qv in enumerate(q_aux or ()):
-                F[0][self._N_BASE + j] = qv * (1.0 / alpha) * one_minus_decay
+            if self._tier >= 2:
+                F[0][6] = fast * (1.0 / alpha) * one_minus_decay
+                # Solar: dT_new/d_beta_s = q_solar * (1/alpha) * (1 - exp(-alpha*dt))
+                F[0][4] = q_solar * (1.0 / alpha) * one_minus_decay
+                # Occupancy: dT_new/d_beta_o = q_occupancy * (1/alpha) * (1 - exp(-alpha*dt))
+                F[0][5] = q_occupancy * (1.0 / alpha) * one_minus_decay
+            # Aux: dT_new/d_beta_aᵢ = qᵢ * (1/alpha) * (1 - exp(-alpha*dt)) (level 3)
+            if self._tier >= 3:
+                for j, qv in enumerate(q_aux or ()):
+                    F[0][self._N_BASE + j] = qv * (1.0 / alpha) * one_minus_decay
         return F
 
     def _predict_step(
@@ -1036,13 +1085,14 @@ class ThermalEKF:
         # Solar gain is learned from sunny steps without heating only: while
         # heating, the innovation is dominated by how far the emitter's real
         # output differs from beta_h * power_fraction, and beta_s would absorb it.
-        solar_learnable = q_solar > 0 and mode != "heating"
+        solar_learnable = q_solar > 0 and mode != "heating" and self._tier >= 2
         self._excited[4] = solar_learnable
         # An aux channel is learnable only while its source delivers: a device
         # that is off says nothing about its gain, and letting unobservable
-        # drift in (like beta_s at night) pegs it.
+        # drift in (like beta_s at night) pegs it. Level 1 and 2 models keep the
+        # channels dark entirely: frozen at zero, no drift.
         for j, qv in enumerate(q_aux):
-            self._excited[self._N_BASE + j] = qv > 0.0
+            self._excited[self._N_BASE + j] = qv > 0.0 and self._tier >= 3
 
         # Covariance prediction: P = F @ P @ F^T + Q_noise
         N = self._N
@@ -1061,9 +1111,9 @@ class ThermalEKF:
             self._Q_BETA_H if (mode == "heating" or (mode == "idle" and q_residual > 0)) else 0.0,
             self._Q_BETA_C if mode == "cooling" else 0.0,
             self._Q_BETA_S if solar_learnable else 0.0,
-            self._Q_BETA_O if q_occupancy > 0 else 0.0,
-            self._Q_BETA_F if fast != 0.0 else 0.0,
-            *[(self._Q_BETA_A if qv > 0.0 else 0.0) for qv in q_aux],
+            self._Q_BETA_O if (q_occupancy > 0 and self._tier >= 2) else 0.0,
+            self._Q_BETA_F if (fast != 0.0 and self._tier >= 2) else 0.0,
+            *[(self._Q_BETA_A if (qv > 0.0 and self._tier >= 3) else 0.0) for qv in q_aux],
         ]
 
         # FP = F @ P
@@ -1118,6 +1168,20 @@ class ThermalEKF:
                 self._innov_ema = sample
             else:
                 self._innov_ema += AUX_INNOV_EMA_ALPHA * (sample - self._innov_ema)
+            # Fit share (R²) inputs: squared innovation against the measurement's
+            # own variance, both EMA'd with the same window.
+            ema = AUX_INNOV_EMA_ALPHA
+            self._innov2_ema = (
+                sample * sample
+                if self._innov2_ema is None
+                else self._innov2_ema + ema * (sample * sample - self._innov2_ema)
+            )
+            if self._meas_ema is None:
+                self._meas_ema = T_measured
+            else:
+                delta = T_measured - self._meas_ema
+                self._meas_ema += ema * delta
+                self._meas_var_ema += ema * (delta * (T_measured - self._meas_ema) - self._meas_var_ema)
 
         if S < 1e-12:
             return  # Numerical safety
@@ -1199,16 +1263,23 @@ class ThermalEKF:
 
     def to_dict(self) -> dict:
         """Serialize EKF state for persistence."""
-        # ekf_version 7 stores the full state and covariance at this filter's
-        # layout (base params + n_aux aux channels). Pre-7 layouts carried a
-        # 6D block plus a beta_f side-channel; they load through the legacy
-        # path in from_dict and gain the aux channel's default.
+        # ekf_version 8 stores the full state and covariance at this filter's
+        # layout (base params + n_aux aux channels) plus its complexity tier.
+        # Version 7 (same layout, always tier 3) and the pre-7 6D block plus
+        # beta_f side-channel both load through the legacy path and gain the
+        # aux channel's and tier's defaults.
         return {
-            "ekf_version": 7,
+            "ekf_version": 8,
+            "tier": self._tier,
             "n_aux": self._n_aux,
             "x": list(self._x),
             "P": [list(row) for row in self._P],
             "innov_ema": self._innov_ema,
+            "fit": {
+                "innov2": self._innov2_ema,
+                "meas_ema": self._meas_ema,
+                "meas_var": self._meas_var_ema,
+            },
             "n_updates": self._n_updates,
             "last_update_at": self._last_update_at,
             "n_heating": self._n_heating,
@@ -1259,7 +1330,10 @@ class ThermalEKF:
         n_aux = data.get("n_aux", 1) if ekf_version >= 7 else 1
         if not isinstance(n_aux, int) or not 1 <= n_aux <= 16:
             n_aux = 1
-        ekf = cls(n_aux=n_aux)
+        tier = data.get("tier", 3) if ekf_version >= 8 else 3
+        if not isinstance(tier, int) or not 1 <= tier <= 3:
+            tier = 3
+        ekf = cls(n_aux=n_aux, tier=tier)
 
         if ekf_version >= 7:
             x = data.get("x")
@@ -1278,6 +1352,14 @@ class ThermalEKF:
             innov = data.get("innov_ema")
             if isinstance(innov, (int, float)):
                 ekf._innov_ema = float(innov)
+            fit = data.get("fit")
+            if isinstance(fit, dict):
+                i2 = fit.get("innov2")
+                m0 = fit.get("meas_ema")
+                mv = fit.get("meas_var")
+                ekf._innov2_ema = float(i2) if isinstance(i2, (int, float)) else None
+                ekf._meas_ema = float(m0) if isinstance(m0, (int, float)) else None
+                ekf._meas_var_ema = float(mv) if isinstance(mv, (int, float)) else 0.0
         else:
             # Older layouts lack trailing parameters (5D: beta_o, 6D: beta_f); their
             # defaults are appended, so learned values are kept. The aux channel
@@ -1428,31 +1510,114 @@ class RoomModelManager:
     Provides a simple facade so the coordinator can update observations and
     request predictions without worrying about per-room bookkeeping.
 
-    Each room has an aggregate estimator (one aux channel fed a nominal-watt
-    weighted duty mix). When a room declares two to ``AUX_SRC_MODEL_MAX``
-    ancillary sources, a per-source estimator shadows it: fed the individual
-    duties, one aux channel each. Both see every observation; the one with the
-    smaller innovation EMA by ``AUX_SRC_SWITCH_MARGIN`` serves predictions and
-    control (``get_estimator`` / ``get_model``), switching at most once per
-    ``AUX_SRC_SWITCH_HOLD`` updates. The loser keeps training so the choice
-    can flip back when the room's usage changes.
+    Each room runs a complexity ladder of models on the same observation
+    stream (Settings → Model complexity):
+
+    - ``l1`` Core:      envelope loss + heating/cooling rates only
+    - ``l2`` Standard:  + sun, occupancy, AC air/mass lag
+    - ``agg`` Ancillary: + one aggregate ancillary heat channel (level 3)
+    - ``src`` Ancillary per-source: level 3 with one heat channel per declared
+      source; created while the room lists two to ``AUX_SRC_MODEL_MAX`` sources
+
+    Ladder members below the full model are created only once the room's
+    ceiling can use them (``set_ceiling``) and are bootstrapped from the
+    aggregate model's current state, so lowering complexity never loses the
+    lower view and raising it back does not start from zero. Every trained
+    member keeps receiving every observation; the ceiling only gates which may
+    serve. Serving follows accuracy with a parsimony rule: of the eligible
+    members at or below the ceiling, the *simplest* whose innovation EMA is
+    within tolerance of the best fit serves, switching at most once per
+    ``LADDER_SWITCH_HOLD`` updates. Interior boundary channels (level 4) will
+    extend the same ladder.
     """
+
+    _LEVEL_ORDER = ("l1", "l2", "agg", "src")
 
     def __init__(self) -> None:
         self._estimators: dict[str, ThermalEKF] = {}
         self._src: dict[str, _SrcModel] = {}
-        self._src_active: set[str] = set()
-        self._src_hold: dict[str, int] = {}
+        # Shadow models of the simpler levels, {area: {level: ThermalEKF}}
+        self._simple: dict[str, dict[int, ThermalEKF]] = {}
+        # Which ladder member serves: "l1" | "l2" | "agg" | "src"
+        self._served: dict[str, str] = {}
+        self._hold: dict[str, int] = {}
+        self._ceiling: dict[str, int] = {}
 
     def get_room_ids(self) -> list[str]:
         """Return list of room IDs with learned models."""
         return list(self._estimators.keys())
 
+    # -- ceiling -------------------------------------------------------------
+
+    def set_ceiling(self, area_id: str, level: int) -> bool:
+        """Cap the complexity level that may serve *area_id* (1..3).
+
+        Returns True when the cap changed. All trained models keep training
+        above the cap; the served pick is re-evaluated so an ineligible
+        serving model hands over immediately.
+        """
+        level = max(1, min(3, int(level)))
+        if self._ceiling.get(area_id, 3) == level:
+            return False
+        self._ceiling[area_id] = level
+        if level < 3:
+            # Shadows only exist while the cap can use them; the full model keeps
+            # training regardless, so raising the cap back is instant.
+            self._ensure_simple(area_id, 1)
+            if level >= 2:
+                self._ensure_simple(area_id, 2)
+        self._select(area_id)
+        return True
+
+    def get_ceiling(self, area_id: str) -> int:
+        """The complexity ceiling *area_id* serves under (default full)."""
+        return self._ceiling.get(area_id, 3)
+
+    def _ensure_simple(self, area_id: str, level: int) -> ThermalEKF | None:
+        """Create the shadow model of one simpler level, bootstrapped from the aggregate."""
+        if level >= 3:
+            return self._estimators.get(area_id)
+        models = self._simple.setdefault(area_id, {})
+        if level in models:
+            return models[level]
+        agg = self._estimators.get(area_id)
+        est = ThermalEKF(tier=level)
+        if agg is not None:
+            # Bootstrap: the aggregate's learned physics, minus the channels this
+            # level does not model (they are frozen at zero and re-absorbed into
+            # alpha as the shadow trains on the same stream). The own-update clock
+            # starts here, so eligibility waits for real experience of this level.
+            est._x = list(agg._x)
+            for i in (4, 5, 6, 7):
+                if not est._is_active(i):
+                    est._x[i] = 0.0
+            est._P = [list(row) for row in agg._P]
+            est._n_updates = agg._n_updates
+            est._n_heating = agg._n_heating
+            est._n_cooling = agg._n_cooling
+            est._n_idle = agg._n_idle
+            est._initialized = agg._initialized
+            est._k_window = agg._k_window
+            est._k_window_n = agg._k_window_n
+            est._residual_scale = agg._residual_scale
+            est._residual_scale_n = agg._residual_scale_n
+            est._residual_tau = agg._residual_tau
+            est._residual_tau_n = agg._residual_tau_n
+            est.derived_at = agg._n_updates
+        models[level] = est
+        return est
+
     def get_estimator(self, area_id: str) -> ThermalEKF:
-        """Return the *active* estimator for *area_id*, creating the aggregate one if needed."""
-        src = self._src.get(area_id)
-        if src is not None and area_id in self._src_active:
-            return src.est
+        """Return the *serving* estimator for *area_id*, creating the aggregate one if needed."""
+        served = self._served.get(area_id, "agg")
+        if served == "src":
+            src = self._src.get(area_id)
+            if src is not None:
+                return src.est
+        elif served in ("l1", "l2"):
+            est = self._simple.get(area_id, {}).get(int(served[1]))
+            if est is not None:
+                return est
         if area_id not in self._estimators:
             self._estimators[area_id] = ThermalEKF()
         return self._estimators[area_id]
@@ -1461,23 +1626,24 @@ class RoomModelManager:
         """Create or rebuild the per-source shadow estimator for *area_id*.
 
         *sources* is ``(entity_id, nominal_w)`` per declared source, in room
-        config order. Empty or over-cap lists remove the shadow model; a
-        changed entity list rebuilds it, hot-started from the aggregate
-        model's learned base parameters (the two see the same stream, so the
-        shared physics is worth keeping) and seeded to the declared watts.
+        config order. Lists shorter than two or longer than the cap remove the
+        shadow model; a changed entity list rebuilds it, hot-started from the
+        aggregate model's learned base parameters (the two see the same stream,
+        so the shared physics is worth keeping) and seeded to the declared watts.
         """
         sig = tuple(eid for eid, _ in sources)
         if len(sig) < 2 or len(sig) > AUX_SRC_MODEL_MAX:
             # One source duplicates the aggregate signal; more channels than the cap
             # leave rarely-run betas unobservable. Either way: aggregate only.
             self._src.pop(area_id, None)
-            self._src_active.discard(area_id)
+            if self._served.get(area_id) == "src":
+                self._served[area_id] = "agg"
             return
         current = self._src.get(area_id)
         if current is not None and current.sig == sig:
             return
         agg = self._estimators.get(area_id)
-        est = ThermalEKF(n_aux=len(sig))
+        est = ThermalEKF(n_aux=len(sig), tier=3)
         # Seed before the hot-start copies the aggregate model's observation
         # counters: the seed is for a filter that has observed nothing *itself*,
         # and the new aux channels qualify even when the base block is inherited.
@@ -1501,52 +1667,241 @@ class RoomModelManager:
             est._residual_scale_n = agg._residual_scale_n
             est._residual_tau = agg._residual_tau
             est._residual_tau_n = agg._residual_tau_n
+            est.derived_at = agg._n_updates
         self._src[area_id] = _SrcModel(sig, est)
-        self._src_active.discard(area_id)
-        self._src_hold[area_id] = AUX_SRC_SWITCH_HOLD
+        self._hold[area_id] = LADDER_SWITCH_HOLD
+
+    # -- ladder selection ------------------------------------------------------
+
+    def _candidates(self, area_id: str) -> list[tuple[str, ThermalEKF]]:
+        """Serving-order candidates: simplest first, capped by the room's ceiling.
+
+        Below the full level only the shadows may serve (the aggregate keeps
+        training but steps out of the running); at the full level the shadows
+        created by an earlier cap step back out.
+        """
+        ceiling = self.get_ceiling(area_id)
+        out: list[tuple[str, ThermalEKF]] = []
+        simple = self._simple.get(area_id, {})
+        if ceiling < 3:
+            if 1 in simple:
+                out.append(("l1", simple[1]))
+            if ceiling >= 2 and 2 in simple:
+                out.append(("l2", simple[2]))
+            return out
+        agg = self._estimators.get(area_id)
+        if agg is not None:
+            out.append(("agg", agg))
+        src = self._src.get(area_id)
+        if src is not None:
+            out.append(("src", src.est))
+        return out
+
+    def _eligible(self, est: ThermalEKF) -> bool:
+        """Whether a model has enough *own* experience to be judged on fit."""
+        if est.innovation_ema is None:
+            return False
+        base = est.derived_at if est.derived_at is not None else 0
+        return est._n_updates - base >= LADDER_MIN_UPDATES
 
     def _select(self, area_id: str) -> None:
-        """Pick the active estimator from both models' innovation EMAs (margin + hold)."""
-        src = self._src.get(area_id)
-        if src is None:
-            self._src_active.discard(area_id)
+        """Pick the serving ladder member: best fit, parsimony only for ties.
+
+        An upgrade (more complex model) must beat the serving one by the switch
+        margin; a downgrade (simpler model) may take over when its fit is within
+        a tight tolerance of the best. That asymmetry keeps a room on the simple
+        model when complexity buys nothing, while a real accuracy gain still
+        earns its channels.
+        """
+        cands = self._candidates(area_id)
+        if not cands:
+            self._served.pop(area_id, None)
             return
-        hold = self._src_hold.get(area_id, 0)
+        scored: list[tuple[str, float]] = []
+        for code, est in cands:
+            ema = est.innovation_ema
+            if ema is not None and self._eligible(est):
+                scored.append((code, ema))
+        if not scored:
+            # Nothing proven yet: keep serving the full model (the default view).
+            self._served.setdefault(area_id, "agg")
+            return
+        scores = dict(scored)
+        best_code, best = min(scored, key=lambda pair: pair[1])
+        current = self._served.get(area_id, "agg")
+        if current not in scores:
+            # The ceiling (or a rebuilt model) took the serving member out of the
+            # running: hand over immediately, no hold on a forced switch.
+            self._served[area_id] = best_code
+            self._hold[area_id] = LADDER_SWITCH_HOLD
+            return
+        if current == best_code:
+            pars = max(best * LADDER_TOLERANCE_REL, LADDER_PARSIMONY_K)
+            chosen = next((code for code, _ema in scored if scores[code] <= best + pars), best_code)
+        else:
+            need = max(scores[current] * LADDER_TOLERANCE_REL, LADDER_TOLERANCE_ABS)
+            chosen = best_code if scores[current] - best >= need else current
+        if chosen == current:
+            hold = self._hold.get(area_id, 0)
+            if hold > 0:
+                self._hold[area_id] = hold - 1
+            return
+        hold = self._hold.get(area_id, 0)
         if hold > 0:
-            self._src_hold[area_id] = hold - 1
+            self._hold[area_id] = hold - 1
             return
-        agg = self._estimators.get(area_id)
-        if agg is None or src.est._n_updates < AUX_SRC_MIN_UPDATES:
-            return
-        agg_score, src_score = agg.innovation_ema, src.est.innovation_ema
-        if agg_score is None or src_score is None or agg_score <= 0.0:
-            return
-        active = area_id in self._src_active
-        if not active:
-            # The challenger needs both a relative and an absolute lead: with two
-            # well-fitting models the near-zero scores flip on numerical noise.
-            if agg_score - src_score >= max(agg_score * AUX_SRC_SWITCH_MARGIN, AUX_SRC_MIN_GAIN_K):
-                self._src_active.add(area_id)
-                self._src_hold[area_id] = AUX_SRC_SWITCH_HOLD
-        elif src_score - agg_score >= max(src_score * AUX_SRC_SWITCH_MARGIN, AUX_SRC_MIN_GAIN_K):
-            self._src_active.discard(area_id)
-            self._src_hold[area_id] = AUX_SRC_SWITCH_HOLD
+        self._served[area_id] = chosen
+        self._hold[area_id] = LADDER_SWITCH_HOLD
 
     def effective_aux_q(self, area_id: str, q_aux_mix: float, duties: list[float] | None) -> float:
-        """The scalar aux signal that matches the *active* estimator's ``get_model``.
+        """The scalar aux signal that matches the *serving* estimator's ``get_model``.
 
         ``RCModel.Q_aux`` from a per-source model sums that model's betas, so the
-        paired signal is the beta-weighted mix of duties; the aggregate model's
-        is the nominal-weighted mix as computed by the tracker.
+        paired signal is the beta-weighted mix of duties; every other ladder
+        member models the nominal-weighted mix as one channel. Simpler levels
+        than ancillary carry no aux channel and pair with a zero signal.
         """
+        if self._served.get(area_id) in ("l1", "l2"):
+            return 0.0
         src = self._src.get(area_id)
-        if src is None or area_id not in self._src_active or duties is None or len(duties) != len(src.sig):
+        if src is None or self._served.get(area_id) != "src" or duties is None or len(duties) != len(src.sig):
             return max(0.0, min(1.0, q_aux_mix))
         betas = src.est._x[ThermalEKF._N_BASE :]
         total = sum(betas)
         if total <= 0.0:
             return 0.0
         return max(0.0, min(1.0, sum(b * d for b, d in zip(betas, duties, strict=False)) / total))
+
+    # -- diagnostics -----------------------------------------------------------
+
+    _LEVEL_CHANNELS = {
+        1: ["alpha", "beta_h", "beta_c"],
+        2: ["alpha", "beta_h", "beta_c", "beta_s", "beta_o", "beta_f"],
+        3: ["alpha", "beta_h", "beta_c", "beta_s", "beta_o", "beta_f", "beta_a"],
+    }
+
+    def ladder_diagnostics(self, area_id: str) -> dict:
+        """Full ladder picture for the settings panel: spec, fit, and status per level.
+
+        Every level is described even when its shadow model was never built
+        (``status`` ``"not built"``): the settings table can then show what
+        turning it on would use, and which accuracies were measured once the
+        shadows exist.
+        """
+        ceiling = self.get_ceiling(area_id)
+        served = self._served.get(area_id, "agg")
+        agg = self._estimators.get(area_id)
+        src = self._src.get(area_id)
+        simple = self._simple.get(area_id, {})
+        entries: list[dict] = []
+        for level in (1, 2):
+            est = simple.get(level)
+            entries.append(
+                self._level_entry(
+                    f"l{level}",
+                    level,
+                    est,
+                    ceiling,
+                    served,
+                    channels=self._LEVEL_CHANNELS[level],
+                    extra={"beta_a_channels": 0 if level < 3 else 1},
+                )
+            )
+        entries.append(
+            self._level_entry(
+                "agg",
+                3,
+                agg,
+                ceiling,
+                served,
+                channels=[*self._LEVEL_CHANNELS[3]],
+                extra={"beta_a_channels": 1},
+            )
+        )
+        if src is not None:
+            entries.append(
+                self._level_entry(
+                    "src",
+                    3,
+                    src.est,
+                    ceiling,
+                    served,
+                    channels=[*self._LEVEL_CHANNELS[3], *("beta_a_src",) * len(src.sig)],
+                    extra={"beta_a_channels": len(src.sig), "sources": list(src.sig)},
+                )
+            )
+        best = None
+        scored = [(e["innovation_ema_k"], e["id"]) for e in entries if e["status"] in ("serving", "trained", "capped")]
+        if scored:
+            best = min(scored)[1]
+        return {"ceiling": ceiling, "served": served, "best_fit": best, "levels": entries}
+
+    def _level_entry(
+        self,
+        code: str,
+        level: int,
+        est: ThermalEKF | None,
+        ceiling: int,
+        served: str,
+        channels: list[str],
+        extra: dict,
+    ) -> dict:
+        params: dict[str, float | list[float]] = {}
+        innovation: float | None = None
+        r2: float | None = None
+        n_updates = 0
+        eligible = False
+        if est is not None:
+            innovation = None if est.innovation_ema is None else round(est.innovation_ema, 4)
+            r2 = None if est.r2 is None else round(est.r2, 3)
+            n_updates = est._n_updates
+            eligible = self._eligible(est)
+            params = {
+                "alpha": round(est._x[1], 4),
+                "beta_h": round(est._x[2], 3),
+                "beta_c": round(est._x[3], 3),
+            }
+            if level >= 2:
+                params.update(
+                    {
+                        "beta_s": round(est._x[4], 3),
+                        "beta_o": round(est._x[5], 3),
+                        "beta_f": round(est._x[6], 3),
+                    }
+                )
+            if level >= 3:
+                params["beta_a"] = [round(v, 3) for v in est._x[ThermalEKF._N_BASE :]]
+        if est is None:
+            status = "not built"
+        elif served == code:
+            status = "serving"
+        elif level > ceiling:
+            status = "capped"
+        elif not eligible:
+            status = "warming"
+        else:
+            status = "trained"
+        return {
+            "id": code,
+            "level": level,
+            "rc": "1R1C",
+            "channels": channels,
+            "status": status,
+            "innovation_ema_k": innovation,
+            "r2": r2,
+            "n_updates": n_updates,
+            "params": params,
+            **extra,
+        }
+
+    def complexity_summary(self, area_id: str) -> dict:
+        """Compact live picture for rooms/list: what serves and why it may differ."""
+        return {
+            "ceiling": self.get_ceiling(area_id),
+            "served": self._served.get(area_id, "agg"),
+            "shadows": sorted(self._simple.get(area_id, {})),
+            "has_src": area_id in self._src,
+        }
 
     def aux_diagnostics(self, area_id: str) -> dict | None:
         """Estimator comparison state for *area_id* (panel/diagnostics); None without a shadow model."""
@@ -1555,7 +1910,7 @@ class RoomModelManager:
             return None
         agg = self._estimators.get(area_id)
         return {
-            "active": "src" if area_id in self._src_active else "agg",
+            "active": "src" if self._served.get(area_id) == "src" else "agg",
             "sources": list(src.sig),
             "beta_src": [round(b, 3) for b in src.est._x[ThermalEKF._N_BASE :]],
             "beta_agg": round(agg._x[ThermalEKF._N_BASE], 3) if agg is not None else None,
@@ -1584,18 +1939,21 @@ class RoomModelManager:
         q_aux: float = 0.0,
         aux_duties: list[float] | None = None,
     ) -> None:
-        """Feed an observed transition to the room's estimators.
+        """Feed an observed transition to every trained model of the room.
 
         The aggregate model learns from ``q_aux`` (nominal-weighted mix), the
-        per-source shadow model - when the room has one - from ``aux_duties``.
-        Afterwards the better fit becomes the active estimator for predictions.
+        per-source shadow model - when the room has one - from ``aux_duties``;
+        the simpler ladder shadows see the same stream with their channels
+        frozen. Afterwards the best fit within the ceiling becomes the serving
+        model for predictions.
         """
         agg = self._estimators.get(area_id)
         if agg is None:
             agg = ThermalEKF()
             self._estimators[area_id] = agg
         src = self._src.get(area_id)
-        for est in (agg,) + ((src.est,) if src is not None else ()):
+        models = [agg] + ([src.est] if src is not None else []) + list(self._simple.get(area_id, {}).values())
+        for est in models:
             est.set_applicable_modes(can_heat, can_cool)
             est.update(
                 T_new,
@@ -1609,7 +1967,7 @@ class RoomModelManager:
                 q_rebound=q_rebound,
                 q_aux=q_aux if est is agg else (aux_duties or [0.0] * est.n_aux),
             )
-        if src is not None:
+        if src is not None or area_id in self._simple:
             self._select(area_id)
 
     def predict(
@@ -1645,19 +2003,12 @@ class RoomModelManager:
         has so switching one in does not plan from an unseeded stand-in.
         """
         changed = False
-        estimators = {id(e): e for e in [self.get_estimator(area_id)]}
-        agg = self._estimators.get(area_id)
-        src = self._src.get(area_id)
-        if agg is not None:
-            estimators[id(agg)] = agg
-        if src is not None:
-            estimators[id(src.est)] = src.est
-        for est in estimators.values():
+        for est in self._all_estimators(area_id) or [self.get_estimator(area_id)]:
             changed = est.seed_priors(q_heat_w, q_cool_w, q_aux_w) or changed
         return changed
 
     def _all_estimators(self, area_id: str) -> list[ThermalEKF]:
-        """Both models the room has (aggregate first); state like T-sync must reach each."""
+        """Every model the room has (aggregate first); state like T-sync must reach each."""
         out: list[ThermalEKF] = []
         agg = self._estimators.get(area_id)
         if agg is not None:
@@ -1665,6 +2016,8 @@ class RoomModelManager:
         src = self._src.get(area_id)
         if src is not None:
             out.append(src.est)
+        for level in sorted(self._simple.get(area_id, {})):
+            out.append(self._simple[area_id][level])
         return out
 
     def get_prediction_std(
@@ -1787,25 +2140,31 @@ class RoomModelManager:
         """Discard learned data for *area_id*."""
         self._estimators.pop(area_id, None)
         self._src.pop(area_id, None)
-        self._src_active.discard(area_id)
-        self._src_hold.pop(area_id, None)
+        self._simple.pop(area_id, None)
+        self._served.pop(area_id, None)
+        self._hold.pop(area_id, None)
+        self._ceiling.pop(area_id, None)
 
     def to_dict(self) -> dict:
         """Serialize all room estimators.
 
-        Layout v2 wraps each room's models so the per-source shadow and the
-        estimator choice survive restarts; v1 (and older) stored a bare EKF
-        dict per room.
+        Layout v3 wraps each room's ladder so the shadows, the per-source
+        model and the serving choice survive restarts. v2 stored the aggregate
+        plus src with an ``src_active`` flag; v1 a bare EKF dict per room.
         """
         out: dict[str, dict] = {}
-        for area_id in set(self._estimators) | set(self._src):
+        for area_id in set(self._estimators) | set(self._src) | set(self._simple):
             agg = self._estimators.get(area_id)
             src = self._src.get(area_id)
+            simple = self._simple.get(area_id, {})
             out[area_id] = {
-                "mgr_version": 2,
+                "mgr_version": 3,
+                "ceiling": self._ceiling.get(area_id, 3),
+                "served": self._served.get(area_id, "agg"),
+                "hold": self._hold.get(area_id, 0),
                 "agg": agg.to_dict() if agg is not None else None,
                 "src": {"sig": list(src.sig), "ekf": src.est.to_dict()} if src is not None else None,
-                "src_active": area_id in self._src_active,
+                "simple": {str(level): est.to_dict() for level, est in simple.items()},
             }
         return out
 
@@ -1821,6 +2180,19 @@ class RoomModelManager:
                 if "ekf_version" in entry:
                     mgr._estimators[area_id] = ThermalEKF.from_dict(entry)
                 continue
+            if entry.get("mgr_version") == 2:
+                # v2: aggregate + optional src + a boolean src_active flag
+                agg = entry.get("agg")
+                if isinstance(agg, dict):
+                    mgr._estimators[area_id] = ThermalEKF.from_dict(agg)
+                src = entry.get("src")
+                if isinstance(src, dict) and isinstance(src.get("sig"), list) and isinstance(src.get("ekf"), dict):
+                    est = ThermalEKF.from_dict(src["ekf"])
+                    if len(src["sig"]) == est.n_aux:
+                        mgr._src[area_id] = _SrcModel(tuple(str(s) for s in src["sig"]), est)
+                        if entry.get("src_active"):
+                            mgr._served[area_id] = "src"
+                continue
             agg = entry.get("agg")
             if isinstance(agg, dict):
                 mgr._estimators[area_id] = ThermalEKF.from_dict(agg)
@@ -1829,13 +2201,31 @@ class RoomModelManager:
                 est = ThermalEKF.from_dict(src["ekf"])
                 if len(src["sig"]) == est.n_aux:
                     mgr._src[area_id] = _SrcModel(tuple(str(s) for s in src["sig"]), est)
-                    if entry.get("src_active"):
-                        mgr._src_active.add(area_id)
+            simple = entry.get("simple")
+            if isinstance(simple, dict):
+                restored: dict[int, ThermalEKF] = {}
+                for level, ekf in simple.items():
+                    try:
+                        level_int = int(level)
+                    except (TypeError, ValueError):
+                        continue
+                    if level_int in (1, 2) and isinstance(ekf, dict):
+                        restored[level_int] = ThermalEKF.from_dict(ekf)
+                if restored:
+                    mgr._simple[area_id] = restored
+            ceiling = entry.get("ceiling")
+            if isinstance(ceiling, int) and 1 <= ceiling <= 3:
+                mgr._ceiling[area_id] = ceiling
+            served = entry.get("served")
+            if isinstance(served, str) and served in RoomModelManager._LEVEL_ORDER:
+                mgr._served[area_id] = served
+            hold = entry.get("hold")
+            if isinstance(hold, int) and hold > 0:
+                mgr._hold[area_id] = hold
         return mgr
 
     def __repr__(self) -> str:
         rooms = ", ".join(
-            f"{aid}({self.get_confidence(aid):.0%}{'/src' if aid in self._src_active else ''})"
-            for aid in self._estimators
+            f"{aid}({self.get_confidence(aid):.0%}/{self._served.get(aid, 'agg')})" for aid in self._estimators
         )
         return f"RoomModelManager([{rooms}])"

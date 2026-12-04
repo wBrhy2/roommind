@@ -328,6 +328,8 @@ class RoomMindStore:
             # on for compressor rooms) and the heater size (W) it assumes.
             "prior_mpc_enabled": config.get("prior_mpc_enabled", None),
             "prior_mpc_q_heat": config.get("prior_mpc_q_heat", None),
+            # Model complexity ceiling for this room; None = follow the global setting.
+            "model_complexity_max": config.get("model_complexity_max", None),
             "price_shift": config.get("price_shift", 0.0),
             # Time-of-Use participation and consent limits (blank = inherit global)
             "tou_store_enabled": config.get("tou_store_enabled", False),

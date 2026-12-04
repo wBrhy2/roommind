@@ -39,9 +39,7 @@ async def _run_with_oven(hass, entry):
 
     def states(entity_id: str):
         if entity_id == "sensor.oven_power":
-            return SimpleNamespace(
-                entity_id=entity_id, state="1500", attributes={"unit_of_measurement": "W"}
-            )
+            return SimpleNamespace(entity_id=entity_id, state="1500", attributes={"unit_of_measurement": "W"})
         return inner(entity_id)
 
     hass.states.get = MagicMock(side_effect=states)
