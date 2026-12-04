@@ -237,6 +237,11 @@ async def _async_check_version_mismatch(hass: HomeAssistant) -> None:
         ir.async_delete_issue(hass, DOMAIN, "restart_required")
 
 
+async def _async_asset_version(hass: HomeAssistant, js_path: Path) -> str:
+    """_asset_version off the event loop (HA 2026 flags blocking reads in custom setups)."""
+    return await hass.async_add_executor_job(_asset_version, js_path)
+
+
 async def _async_register_card(hass: HomeAssistant) -> None:
     """Load the dashboard card on every frontend page, so it needs no manual resource (#346).
 
@@ -255,7 +260,7 @@ async def _async_register_card(hass: HomeAssistant) -> None:
     except RuntimeError:
         _LOGGER.debug("ThermalAccountant card static path already registered")
 
-    add_extra_js_url(hass, f"{CARD_URL}?v={_asset_version(card_js)}")
+    add_extra_js_url(hass, f"{CARD_URL}?v={await _async_asset_version(hass, card_js)}")
     hass.data[DOMAIN]["card_registered"] = True
 
 
@@ -277,6 +282,8 @@ async def _async_register_panel(hass: HomeAssistant) -> None:
     except RuntimeError:
         _LOGGER.debug("ThermalAccountant static path already registered")
 
+    panel_version = await _async_asset_version(hass, panel_js)
+
     try:
         async_register_built_in_panel(
             hass,
@@ -292,7 +299,7 @@ async def _async_register_panel(hass: HomeAssistant) -> None:
                     "name": "thermalaccountant-panel",
                     "embed_iframe": False,
                     "trust_external": False,
-                    "js_url": f"{PANEL_URL}?v={_asset_version(panel_js)}",
+                    "js_url": f"{PANEL_URL}?v={panel_version}",
                 }
             },
         )
@@ -312,7 +319,7 @@ async def _async_register_panel(hass: HomeAssistant) -> None:
                     "name": "thermalaccountant-panel",
                     "embed_iframe": False,
                     "trust_external": False,
-                    "js_url": f"{PANEL_URL}?v={_asset_version(panel_js)}",
+                    "js_url": f"{PANEL_URL}?v={panel_version}",
                 }
             },
         )

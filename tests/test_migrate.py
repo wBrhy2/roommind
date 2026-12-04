@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from homeassistant.config_entries import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity_registry import RegistryEntryDisabler
@@ -175,7 +176,7 @@ async def test_t2_config_entry_disabled_rows_re_enable(real_hass):
 
 
 @pytest.mark.asyncio
-async def test_t4_legacy_folder_blocks_adoption(real_hass, tmp_path):
+async def test_t4_legacy_folder_blocks_setup(real_hass, tmp_path):
     legacy = MockConfigEntry(domain=LEGACY_DOMAIN, unique_id=LEGACY_DOMAIN)
     legacy.add_to_hass(real_hass)
     new = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN)
@@ -185,7 +186,8 @@ async def test_t4_legacy_folder_blocks_adoption(real_hass, tmp_path):
     (tmp_path / "custom_components" / LEGACY_DOMAIN).mkdir(parents=True)
     issues = ir.async_get(real_hass)
 
-    await migrate.async_migrate_from_legacy(real_hass, new)
+    with pytest.raises(ConfigEntryNotReady):
+        await migrate.async_migrate_from_legacy(real_hass, new)
 
     assert issues.async_get_issue(DOMAIN, "legacy_folder_present") is not None
     registry = er.async_get(real_hass)

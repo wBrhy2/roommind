@@ -17,13 +17,14 @@ find their intact RoomMind install waiting.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import shutil
 from pathlib import Path
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryNotReady
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -254,14 +255,25 @@ async def async_migrate_from_legacy(hass: HomeAssistant, entry: ConfigEntry) -> 
     """Entry point used by async_setup_entry: full RoomMind -> ThermalAccountant pass.
 
     Safe to call on every setup: each step is a no-op once it has run.
+    Raises ConfigEntryNotReady while the legacy folder is present: setup must not
+    continue and claim unique ids the orphans will need once adoption can run.
     """
+    # Entry setup can begin before the entity registry finishes loading (HA core
+    # orders this, harnesses with patched clocks may not). A legacy scan on an
+    # unloaded registry reads as empty and would skip adoption silently.
+    for _ in range(30):
+        if getattr(er.async_get(hass), "entities", None) is not None:
+            break
+        await asyncio.sleep(1)
     if not list(hass.config_entries.async_entries(LEGACY_DOMAIN)) and not has_legacy_entities(hass):
         ir.async_delete_issue(hass, DOMAIN, "legacy_folder_present")
         return
     if legacy_integration_present(hass):
         async_raise_legacy_folder_issue(hass)
-        _LOGGER.warning("Old %s integration folder still installed, entity adoption postponed", LEGACY_DOMAIN)
-        return
+        _LOGGER.warning("Old %s integration folder still installed, setup blocked until it is removed", LEGACY_DOMAIN)
+        raise ConfigEntryNotReady(
+            "Remove the custom_components/roommind folder (see the repairs screen) before ThermalAccountant can finish setup"
+        )
     moved = async_adopt_legacy_entities(hass, entry)
     if moved:
         _LOGGER.info("Adopted %d entities from the legacy %s integration", len(moved), LEGACY_DOMAIN)
