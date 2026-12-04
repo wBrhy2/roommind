@@ -1560,6 +1560,14 @@ const TAG = "thermalaccountant-room-card";
 // The get() guard covers a manually added Lovelace resource loading the bundle twice.
 void customElements.whenDefined("home-assistant").then(() => {
   if (!window.customElements.get(TAG)) window.customElements.define(TAG, ThermalAccountantRoomCard);
+  // v3.0 rename: keep existing `custom:roommind-room-card` YAML cards rendering
+  // after the rebrand. Same element class under the old tag, so no logic forks.
+  // Dropped in a later major once the migration notice has aged out.
+  const LEGACY_TAG = "roommind-room-card";
+  if (!window.customElements.get(LEGACY_TAG)) {
+    // One class may only own one tag (spec), hence the empty subclass alias.
+    window.customElements.define(LEGACY_TAG, class RoomMindRoomCardAlias extends ThermalAccountantRoomCard {});
+  }
 });
 
 declare global {

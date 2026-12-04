@@ -41,6 +41,7 @@ from .const import (
     DOMAIN,
     HEATING_BOOST_TARGET,
     HEATING_SYSTEM_RADIATOR,
+    HISTORY_DIR_NAME,
     HISTORY_ROTATE_CYCLES,
     HISTORY_WRITE_CYCLES,
     MAX_PREDICTION_DELTA,
@@ -477,7 +478,7 @@ class ThermalAccountantCoordinator(DataUpdateCoordinator):
 
         # Initialize history store (once)
         if self._history_store is None:
-            self._history_store = HistoryStore(self.hass.config.path(".storage/thermalaccountant_history"))
+            self._history_store = HistoryStore(self.hass.config.path(f".storage/{HISTORY_DIR_NAME}"))
 
         room_states: dict[str, dict] = {}
 

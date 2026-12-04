@@ -29,6 +29,14 @@
     "energy_price_replaced": {
       "title": "Electricity price is now Time-of-Use",
       "description": "The electricity price feature became part of Time-of-Use: your bound price source ({entity}) was carried over to the tariff settings, where it now drives the same price-aware heating and cooling — plus period names, calendars and manual tariff windows. Review the entries under Settings -> Time-of-Use; nothing else changed. This notice can be dismissed."
+    },
+    "legacy_folder_present": {
+      "title": "Remove the old RoomMind integration first",
+      "description": "ThermalAccountant found the legacy `{legacy}` integration folder still installed in `custom_components/`. While both folders exist, Home Assistant loads both integrations and the old one keeps its entities alive, so ThermalAccountant cannot adopt them. Delete the `custom_components/{legacy}` folder (HACS: remove the old RoomMind entry) and restart Home Assistant. Your rooms and models are already imported."
+    },
+    "renamed_entities": {
+      "title": "ThermalAccountant renamed entities from RoomMind",
+      "description": "These entities were kept and re-homed under the new name, so settings, automations and dashboards that still point at a `roommind_` entity id need one update:\n\n{entities}\n\nEverything else carried over: rooms, learned models and history files. If you want the old ids to keep working untouched, a rename alias is possible per-entity in the entity registry - but updating references once is cleaner."
     }
   },
   "entity": {

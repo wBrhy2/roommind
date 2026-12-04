@@ -3,14 +3,36 @@
 from __future__ import annotations
 
 import os
-from unittest.mock import AsyncMock, MagicMock
+from collections.abc import AsyncIterator
+from unittest.mock import AsyncMock, MagicMock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
+import pytest_asyncio
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from custom_components.thermalaccountant.control.mpc_controller import clear_command_cache
 from custom_components.thermalaccountant.store import ThermalAccountantStore
+
+
+@pytest_asyncio.fixture
+async def real_hass(tmp_path) -> AsyncIterator[HomeAssistant]:
+    """A real HomeAssistant (registries loadable, state machine live).
+
+    The default ``hass`` fixture below is a MagicMock and cannot exercise the
+    entity-registry migration API; registry/migration tests use this one.
+    """
+    hass = HomeAssistant(tmp_path)
+    hass.config_entries = config_entries.ConfigEntries(hass, {})
+    with patch("homeassistant.helpers.storage.Store.async_load", return_value=None):
+        registry = er.async_get(hass)
+        await registry.async_load()
+    yield hass
+    await hass.async_stop()
+    await hass.async_block_till_done()
 
 
 @pytest.fixture(autouse=True)

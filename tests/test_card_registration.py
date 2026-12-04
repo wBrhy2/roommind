@@ -106,9 +106,15 @@ async def test_the_panel_js_url_is_stamped_and_updates_on_reload(card_hass):
     card_hass.http.async_register_static_paths.assert_awaited_once()
     (config,) = card_hass.http.async_register_static_paths.await_args.args[0]
     assert config.url_path == PANEL_URL
-    _args, kwargs = register.call_args
+    main = [c for c in register.call_args_list if c.kwargs.get("frontend_url_path") == "thermalaccountant"]
+    assert len(main) == 1
+    _args, kwargs = main[0]
     assert kwargs["update"] is True, "a reload must rewrite the registered js_url"
     assert kwargs["config"]["_panel_custom"]["js_url"] == _stamped(PANEL_URL)
+    # v3.0 rename: a sidebar-less alias keeps old /lovelace/roommind bookmarks
+    alias = [c for c in register.call_args_list if c.kwargs.get("frontend_url_path") == "roommind"]
+    assert len(alias) == 1
+    assert "sidebar_title" not in alias[0].kwargs, "the alias must not add a second sidebar entry"
 
 
 async def test_a_reload_registers_the_panel_only_once(card_hass):
@@ -121,4 +127,5 @@ async def test_a_reload_registers_the_panel_only_once(card_hass):
         await _async_register_panel(card_hass)
         await _async_register_panel(card_hass)
 
-    register.assert_called_once()
+    # One setup registers main + legacy alias; the reload registers neither again.
+    assert register.call_count == 2

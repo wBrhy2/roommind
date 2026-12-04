@@ -21,10 +21,11 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN, PLATFORMS, VERSION
+from .const import DOMAIN, LEGACY_PANEL_URL_PATH, PLATFORMS, VERSION
 from .control.direct_valve import async_release_all_valves, clear_valve_cache
 from .coordinator import ThermalAccountantCoordinator
 from .deprecation import async_schedule_deprecation_check
+from .migrate import async_import_legacy_storage, async_migrate_from_legacy
 from .store import ThermalAccountantStore
 from .utils.area_utils import rooms_with_area
 from .utils.device_utils import configured_valves
@@ -65,9 +66,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     store = hass.data[DOMAIN].get("store")
     if not store:
         await _async_migrate_storage(hass)
+        # v3.0 rename: bring the old RoomMind storage over before the store loads.
+        await async_import_legacy_storage(hass)
         store = ThermalAccountantStore(hass)
         await store.async_load()
         hass.data[DOMAIN]["store"] = store
+
+    # v3.0 rename: re-home orphaned RoomMind entities (idempotent; each step is
+    # a no-op once done) BEFORE the platforms restore, so the entity classes
+    # find the migrated registry rows by unique id instead of creating new ones.
+    await async_migrate_from_legacy(hass, entry)
 
     # One-time notice after the electricity-price supersession: the stored
     # price source now drives the Time-of-Use engine (D1 replacement).
@@ -290,6 +298,26 @@ async def _async_register_panel(hass: HomeAssistant) -> None:
         )
     except ValueError:
         _LOGGER.debug("ThermalAccountant panel already registered")
+
+    # v3.0 rename: keep the old /lovelace/roommind bookmark resolving, same bundle,
+    # no sidebar entry of its own. Dropped with the legacy card alias in a later major.
+    try:
+        async_register_built_in_panel(
+            hass,
+            component_name="custom",
+            frontend_url_path=LEGACY_PANEL_URL_PATH,
+            update=True,
+            config={
+                "_panel_custom": {
+                    "name": "thermalaccountant-panel",
+                    "embed_iframe": False,
+                    "trust_external": False,
+                    "js_url": f"{PANEL_URL}?v={_asset_version(panel_js)}",
+                }
+            },
+        )
+    except ValueError:
+        _LOGGER.debug("Legacy ThermalAccountant panel alias already registered")
 
     hass.data[DOMAIN]["panel_registered"] = True
     _LOGGER.info("ThermalAccountant panel registered in sidebar")

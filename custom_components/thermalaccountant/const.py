@@ -9,6 +9,17 @@ from homeassistant.core import Context
 DOMAIN = "thermalaccountant"
 VERSION = "3.0.0"
 
+# v3.0 rename compatibility (ThermalAccountant was forked from RoomMind).
+# These literals must keep the old spelling; the name sweep must never touch
+# them. The migration layer in migrate.py plus the card/panel aliases use them.
+LEGACY_DOMAIN = "roommind"
+LEGACY_ENTITY_PREFIX = "roommind_"
+LEGACY_ACTIVITY_LOG_FILENAME = "roommind_activity.json"
+LEGACY_HISTORY_DIR = "roommind_history"
+LEGACY_PANEL_URL_PATH = "roommind"
+LEGACY_CARD_TAG = "roommind-room-card"
+HISTORY_DIR_NAME = f"{DOMAIN}_history"
+
 # Platforms
 PLATFORMS = [Platform.SENSOR, Platform.SWITCH, Platform.BINARY_SENSOR, Platform.CLIMATE]
 

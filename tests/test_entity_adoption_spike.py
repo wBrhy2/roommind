@@ -20,30 +20,10 @@ Validates the properties the v3.0 migration depends on:
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
-from unittest.mock import patch
-
 import pytest
-import pytest_asyncio
-from homeassistant import config_entries
-from homeassistant.const import EVENT_HOMEASSISTANT_START
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_registry import RegistryEntryDisabler
-
-
-@pytest_asyncio.fixture
-async def real_hass(tmp_path) -> AsyncIterator[HomeAssistant]:
-    """A real HomeAssistant with a working config-entry manager and state machine."""
-    hass = HomeAssistant(tmp_path)
-    hass.config_entries = config_entries.ConfigEntries(hass, {})
-    with patch("homeassistant.helpers.storage.Store.async_load", return_value=None):
-        registry = er.async_get(hass)
-        await registry.async_load()
-    yield hass
-    hass.bus.async_fire(EVENT_HOMEASSISTANT_START)
-    await hass.async_stop()
-    await hass.async_block_till_done()
 
 
 def _legacy_pair(hass: HomeAssistant):
