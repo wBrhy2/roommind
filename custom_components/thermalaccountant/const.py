@@ -232,17 +232,17 @@ HEAD_OFFSET_HYSTERESIS_K = 0.375  # The applied offset moves only once the learn
 SLOW_SYSTEM_START_PENALTY = 1.0
 
 # ---------------------------------------------------------------------------
-# Ancillary heat sources (ovens, water heaters, dryers, …) — see AuxHeatTracker
+# Ancillary heat sources (ovens, water heaters, dryers, …) — see AncillaryHeatTracker
 # and ThermalEKF's beta_a channels.
 # ---------------------------------------------------------------------------
-AUX_SOURCES_MAX = 8  # Sources a room can declare at all (panel validation)
-AUX_SRC_MODEL_MAX = 4  # A per-source estimator trains only up to this many sources
-AUX_DEFAULT_NOMINAL_W = 2000.0  # Weight assumed for a source declared without one
-AUX_NOMINAL_W_MAX = 20000.0  # Panel range ceiling for a declared nominal load
-AUX_ENERGY_WINDOW_MIN = 10.0  # kWh-counter readings are averaged over this window (minutes)
-AUX_EMA_TAU_MIN = 10.0  # Duty EMA time constant: an on/off source reads its duty, not the sample
-AUX_UNAVAILABLE_GRACE = 3  # Consecutive unreadable cycles tolerated before the duty decays to 0
-AUX_INNOV_EMA_ALPHA = 0.02  # |innovation| EMA weight per update (~35-update half life), model selection
+ANCILLARY_SOURCES_MAX = 8  # Sources a room can declare at all (panel validation)
+ANCILLARY_SRC_MODEL_MAX = 4  # A per-source estimator trains only up to this many sources
+ANCILLARY_DEFAULT_NOMINAL_W = 2000.0  # Weight assumed for a source declared without one
+ANCILLARY_NOMINAL_W_MAX = 20000.0  # Panel range ceiling for a declared nominal load
+ANCILLARY_ENERGY_WINDOW_MIN = 10.0  # kWh-counter readings are averaged over this window (minutes)
+ANCILLARY_EMA_TAU_MIN = 10.0  # Duty EMA time constant: an on/off source reads its duty, not the sample
+ANCILLARY_UNAVAILABLE_GRACE = 3  # Consecutive unreadable cycles tolerated before the duty decays to 0
+ANCILLARY_INNOV_EMA_ALPHA = 0.02  # |innovation| EMA weight per update (~35-update half life), model selection
 # Ladder selection uses the shared MODEL_COMPLEXITY / LADDER_* constants below.
 
 # ---------------------------------------------------------------------------

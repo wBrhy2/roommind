@@ -127,7 +127,7 @@ def _build_entity_states(hass: HomeAssistant, config: dict) -> dict[str, dict[st
     ids: list[str] = [config.get(k, "") for k in _ROOM_ENTITY_KEYS]
     for key in _ROOM_ENTITY_LIST_KEYS:
         ids.extend(config.get(key) or [])
-    for key in ("schedules", "cover_schedules", "aux_sources"):
+    for key in ("schedules", "cover_schedules", "ancillary_sources"):
         ids.extend(str(s.get("entity_id", "")) if isinstance(s, dict) else "" for s in config.get(key) or [])
     now = time.time()
     result: dict[str, dict[str, Any]] = {}

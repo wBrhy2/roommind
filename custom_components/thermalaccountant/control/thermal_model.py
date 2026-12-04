@@ -42,8 +42,8 @@ import math
 import time
 
 from ..const import (
-    AUX_INNOV_EMA_ALPHA,
-    AUX_SRC_MODEL_MAX,
+    ANCILLARY_INNOV_EMA_ALPHA,
+    ANCILLARY_SRC_MODEL_MAX,
     LADDER_MIN_UPDATES,
     LADDER_PARSIMONY_K,
     LADDER_SWITCH_HOLD,
@@ -439,7 +439,7 @@ class ThermalEKF:
         self._err_day: str | None = None
         self._err_sum: float = 0.0
         self._err_n: int = 0
-        # EMA of |innovation| over non-outlier updates (AUX_INNOV_EMA_ALPHA):
+        # EMA of |innovation| over non-outlier updates (ANCILLARY_INNOV_EMA_ALPHA):
         # RoomModelManager picks the active estimator with it (aggregate vs per-source aux).
         self._innov_ema: float | None = None
         # Squared-innovation EMA and the measurement's own variance EMA: together they
@@ -1167,10 +1167,10 @@ class ThermalEKF:
             if self._innov_ema is None:
                 self._innov_ema = sample
             else:
-                self._innov_ema += AUX_INNOV_EMA_ALPHA * (sample - self._innov_ema)
+                self._innov_ema += ANCILLARY_INNOV_EMA_ALPHA * (sample - self._innov_ema)
             # Fit share (R²) inputs: squared innovation against the measurement's
             # own variance, both EMA'd with the same window.
-            ema = AUX_INNOV_EMA_ALPHA
+            ema = ANCILLARY_INNOV_EMA_ALPHA
             self._innov2_ema = (
                 sample * sample
                 if self._innov2_ema is None
@@ -1517,7 +1517,7 @@ class RoomModelManager:
     - ``l2`` Standard:  + sun, occupancy, AC air/mass lag
     - ``agg`` Ancillary: + one aggregate ancillary heat channel (level 3)
     - ``src`` Ancillary per-source: level 3 with one heat channel per declared
-      source; created while the room lists two to ``AUX_SRC_MODEL_MAX`` sources
+      source; created while the room lists two to ``ANCILLARY_SRC_MODEL_MAX`` sources
 
     Ladder members below the full model are created only once the room's
     ceiling can use them (``set_ceiling``) and are bootstrapped from the
@@ -1632,7 +1632,7 @@ class RoomModelManager:
         so the shared physics is worth keeping) and seeded to the declared watts.
         """
         sig = tuple(eid for eid, _ in sources)
-        if len(sig) < 2 or len(sig) > AUX_SRC_MODEL_MAX:
+        if len(sig) < 2 or len(sig) > ANCILLARY_SRC_MODEL_MAX:
             # One source duplicates the aggregate signal; more channels than the cap
             # leave rarely-run betas unobservable. Either way: aggregate only.
             self._src.pop(area_id, None)

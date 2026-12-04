@@ -464,7 +464,7 @@ export class RsAnalyticsModel extends LitElement {
         value: m.occupancy_learned ? rate(model.Q_occupancy) : null,
       });
     }
-    if (model && m?.has_aux_sources) {
+    if (model && m?.has_ancillary_sources) {
       // Q_aux is the full-scale gain of whichever ancillary model serves the room
       tiles.push({
         id: "aux_gain",

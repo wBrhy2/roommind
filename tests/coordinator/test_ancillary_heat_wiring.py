@@ -30,7 +30,7 @@ def _inner_states():
 
 async def _run_with_oven(hass, entry):
     room = _room_for_guard()
-    room["aux_sources"] = [
+    room["ancillary_sources"] = [
         {"entity_id": "sensor.oven_power", "kind": "power", "nominal_w": 3000, "label": "Oven"},
     ]
     store = _make_store_mock({room["area_id"]: room})

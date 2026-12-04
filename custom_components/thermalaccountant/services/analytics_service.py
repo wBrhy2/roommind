@@ -411,7 +411,7 @@ async def build_analytics_data(
                 "prediction_std_idle": round(pred_std_idle, 4),
                 "prediction_std_heating": round(pred_std_heat, 4),
                 "has_occupancy_sensors": has_occupancy_sensors,
-                "has_aux_sources": len(room_config.get("aux_sources", [])) > 0,
+                "has_ancillary_sources": len(room_config.get("ancillary_sources", [])) > 0,
                 "solar_learned": _observed(est, _SOLAR_STATE),
                 "occupancy_learned": _observed(est, _OCCUPANCY_STATE),
                 "aux_learned": _observed(est, _AUX_STATE),

@@ -95,7 +95,7 @@ from .control.solar import compute_q_solar_norm
 from .control.thermal_model import RoomModelManager
 from .managers.ac_coil_dry_manager import AcCoilDryManager, CoilDryRoomResult
 from .managers.air_quality_manager import AirQualityTracker, VentilationController
-from .managers.aux_heat_tracker import AuxHeatTracker
+from .managers.ancillary_heat_tracker import AncillaryHeatTracker
 from .managers.compressor_group_manager import (
     CompressorGroupConfig,
     CompressorGroupManager,
@@ -338,7 +338,7 @@ class ThermalAccountantCoordinator(DataUpdateCoordinator):
         # AC rebound charge (air pulled below the building mass while cooling)
         self._rebound_tracker = AcReboundTracker()
         # Ancillary heat sources (ovens, water heaters, dryers): duty capture for the thermal model
-        self._aux_tracker = AuxHeatTracker()
+        self._ancillary_tracker = AncillaryHeatTracker()
         # Inputs the model learned from this cycle, recorded for the analytics backtest
         self._model_inputs: dict[str, dict[str, float]] = {}
         # Offset of each AC's own sensor from the room sensor while it runs (setpoints in the device's frame)
@@ -473,7 +473,7 @@ class ThermalAccountantCoordinator(DataUpdateCoordinator):
             self._head_offsets.load_state(settings.get("ac_head_offsets", {}))
             self._sensor_offsets.load_state(settings.get("sensor_cal_offsets", {}))
             self._ventilation.load_state(settings.get("ventilation_state", {}))
-            self._aux_tracker.load_state(settings.get("aux_heat_state", {}))
+            self._ancillary_tracker.load_state(settings.get("ancillary_heat_state", {}))
             self._model_loaded = True
 
         # Initialize history store (once)
@@ -644,9 +644,9 @@ class ThermalAccountantCoordinator(DataUpdateCoordinator):
             await store.async_save_thermal_data(self._model_manager.to_dict())
 
         # Ancillary heat source duties (piggyback on the thermal save cycle)
-        if self._aux_tracker.dirty and self._thermal_save_count == 0:
-            await store.async_save_settings({"aux_heat_state": self._aux_tracker.to_dict()})
-            self._aux_tracker.dirty = False
+        if self._ancillary_tracker.dirty and self._thermal_save_count == 0:
+            await store.async_save_settings({"ancillary_heat_state": self._ancillary_tracker.to_dict()})
+            self._ancillary_tracker.dirty = False
 
         # Rotate history periodically
         self._history_rotate_count += 1
@@ -1615,9 +1615,9 @@ class ThermalAccountantCoordinator(DataUpdateCoordinator):
         # Ancillary heat sources (ovens, water heaters, dryers): live duty for the model.
         # The tracker smooths each source to its real duty between cycles; the aggregate
         # mix feeds the aggregate estimator, the per-source duties the shadow model.
-        q_aux_mix, aux_duties = self._aux_tracker.read_signals(area_id, room, self.hass.states.get, time.time())
+        q_aux_mix, aux_duties = self._ancillary_tracker.read_signals(area_id, room, self.hass.states.get, time.time())
         if aux_duties:
-            sources = self._aux_tracker.source_list(room)
+            sources = self._ancillary_tracker.source_list(room)
             self._model_manager.ensure_src(area_id, [(eid, nominal) for eid, nominal, _kind in sources])
             # While the room has learned nothing, plan with the declared wattage
             self._model_manager.ensure_priors(
@@ -3814,7 +3814,7 @@ class ThermalAccountantCoordinator(DataUpdateCoordinator):
         self._residual_tracker.remove_room(area_id)
         self._residual_learner.remove_room(area_id)
         self._rebound_tracker.remove_room(area_id)
-        self._aux_tracker.remove_room(area_id)
+        self._ancillary_tracker.remove_room(area_id)
         self._cover_orchestrator.remove_room(area_id)
         self._entity_areas.discard(area_id)
         self._mode_on_since.pop(area_id, None)

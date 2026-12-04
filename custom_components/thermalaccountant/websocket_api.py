@@ -12,8 +12,8 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
 from .const import (
-    AUX_NOMINAL_W_MAX,
-    AUX_SOURCES_MAX,
+    ANCILLARY_NOMINAL_W_MAX,
+    ANCILLARY_SOURCES_MAX,
     CLIMATE_MODES,
     CONFLICT_RESOLUTIONS,
     CONTROL_MODE_BANGBANG,
@@ -177,7 +177,7 @@ _ROOM_SAVE_FIELDS = (
     "occupancy_eco_delay",
     "occupancy_manual_enabled",
     "occupancy_manual_resume_delay",
-    "aux_sources",
+    "ancillary_sources",
     "model_complexity_max",
     "preheat_enabled",
     "prior_mpc_enabled",
@@ -841,15 +841,15 @@ async def websocket_list_rooms(
             vol.Coerce(int), vol.Range(min=MIN_OCCUPANCY_MANUAL_RESUME_DELAY_MINUTES, max=240)
         ),
         # Ancillary heat sources (ovens, water heaters, dryers): live duty feeds the model's beta_a
-        vol.Optional("aux_sources"): vol.All(
-            vol.Length(max=AUX_SOURCES_MAX),
+        vol.Optional("ancillary_sources"): vol.All(
+            vol.Length(max=ANCILLARY_SOURCES_MAX),
             [
                 vol.Schema(
                     {
                         vol.Required("entity_id"): str,
                         vol.Optional("kind", default=""): vol.In(["", "power", "binary", "energy"]),
                         vol.Optional("nominal_w", default=0.0): vol.All(
-                            vol.Coerce(float), vol.Range(min=0, max=AUX_NOMINAL_W_MAX)
+                            vol.Coerce(float), vol.Range(min=0, max=ANCILLARY_NOMINAL_W_MAX)
                         ),
                         vol.Optional("label", default=""): str,
                     }

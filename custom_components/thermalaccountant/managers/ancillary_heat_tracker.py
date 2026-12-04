@@ -7,7 +7,7 @@ declared source into a live duty fraction (0-1 of its nominal load) and smears
 short on/off cycles into their true duty, so the EKF's ``beta_a`` channel learns
 from a signal that matches what the room actually received between cycles.
 
-Source kinds (room config ``aux_sources``):
+Source kinds (room config ``ancillary_sources``):
   - ``power``: a numeric power sensor; duty = reading / nominal_w
   - ``binary``: an on/off state (binary_sensor, switch, or a device whose mode
     state names an active phase); duty = 1 while active
@@ -15,7 +15,7 @@ Source kinds (room config ``aux_sources``):
     window / nominal_w
 
 Kind may be left empty to auto-detect from the entity. A source that cannot be
-read keeps its last duty for ``AUX_UNAVAILABLE_GRACE`` cycles, then decays to 0
+read keeps its last duty for ``ANCILLARY_UNAVAILABLE_GRACE`` cycles, then decays to 0
 (conservative, like the occupancy sensors' treatment of unknown).
 """
 
@@ -29,10 +29,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..const import (
-    AUX_DEFAULT_NOMINAL_W,
-    AUX_EMA_TAU_MIN,
-    AUX_ENERGY_WINDOW_MIN,
-    AUX_UNAVAILABLE_GRACE,
+    ANCILLARY_DEFAULT_NOMINAL_W,
+    ANCILLARY_EMA_TAU_MIN,
+    ANCILLARY_ENERGY_WINDOW_MIN,
+    ANCILLARY_UNAVAILABLE_GRACE,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -66,7 +66,7 @@ class _SourceState:
     samples: list[tuple[float, float]] = field(default_factory=list)
 
 
-class AuxHeatTracker:
+class AncillaryHeatTracker:
     """Per-room duty signals for declared ancillary heat sources.
 
     ``read_signals`` is called once per coordinator cycle; it owns only the
@@ -89,7 +89,7 @@ class AuxHeatTracker:
         the enforcing layer; the coordinator must not crash on legacy data).
         """
         out: list[tuple[str, float, str]] = []
-        for entry in room.get("aux_sources", []) or []:
+        for entry in room.get("ancillary_sources", []) or []:
             if not isinstance(entry, dict):
                 continue
             eid = str(entry.get("entity_id", "") or "")
@@ -102,7 +102,7 @@ class AuxHeatTracker:
             kind = str(entry.get("kind", "") or "")
             if kind not in ("", "power", "binary", "energy"):
                 kind = ""
-            out.append((eid, nominal if nominal > 0 else AUX_DEFAULT_NOMINAL_W, kind))
+            out.append((eid, nominal if nominal > 0 else ANCILLARY_DEFAULT_NOMINAL_W, kind))
         return out
 
     # -- signal reading ------------------------------------------------------
@@ -161,7 +161,7 @@ class AuxHeatTracker:
         state_obj = get_state(eid)
         if state_obj is None or str(state_obj.state) in ("unavailable", "unknown"):
             st.miss += 1
-            if st.miss > AUX_UNAVAILABLE_GRACE:
+            if st.miss > ANCILLARY_UNAVAILABLE_GRACE:
                 # Gone for a while: assume no heat, and let the EMA bring it down
                 self._step(st, 0.0, now)
             return st.duty
@@ -169,7 +169,7 @@ class AuxHeatTracker:
         target = self._target_for(resolved, state_obj, nominal_w, st, now)
         if target is None:
             st.miss += 1
-            if st.miss > AUX_UNAVAILABLE_GRACE:
+            if st.miss > ANCILLARY_UNAVAILABLE_GRACE:
                 self._step(st, 0.0, now)
             return st.duty
         st.miss = 0
@@ -213,7 +213,7 @@ class AuxHeatTracker:
             watts = self._scaled_number(state_obj, _POWER_UNITS, default_factor=1.0)
             if watts is None or watts < 0.0:
                 return None
-            return min(1.0, watts / nominal_w) if nominal_w > 0 else min(1.0, watts / AUX_DEFAULT_NOMINAL_W)
+            return min(1.0, watts / nominal_w) if nominal_w > 0 else min(1.0, watts / ANCILLARY_DEFAULT_NOMINAL_W)
         if kind == "energy":
             value_wh = self._scaled_number(state_obj, _ENERGY_UNITS, default_factor=None)
             if value_wh is None or value_wh < 0.0:
@@ -233,10 +233,10 @@ class AuxHeatTracker:
             watts = delta_wh / (dt_min / 60.0)
             # Rolling window: a counter that stops moving drops the window mean
             # to zero within the window on its own (a stat idling reads 0 W).
-            horizon = now - AUX_ENERGY_WINDOW_MIN * 60.0
+            horizon = now - ANCILLARY_ENERGY_WINDOW_MIN * 60.0
             st.samples = [(t, w) for t, w in st.samples if t >= horizon] + [(now, watts)]
             window_w = sum(w for _, w in st.samples) / len(st.samples)
-            scale = nominal_w if nominal_w > 0 else AUX_DEFAULT_NOMINAL_W
+            scale = nominal_w if nominal_w > 0 else ANCILLARY_DEFAULT_NOMINAL_W
             return min(1.0, max(0.0, window_w / scale))
         return None
 
@@ -263,13 +263,13 @@ class AuxHeatTracker:
             st.last_step = now
             self.dirty = True
             return
-        dt_min = (now - st.last_step) / 60.0 if st.last_step is not None else AUX_EMA_TAU_MIN
+        dt_min = (now - st.last_step) / 60.0 if st.last_step is not None else ANCILLARY_EMA_TAU_MIN
         st.last_step = now
         if dt_min <= 0:
             return
         # The EMA time constant smears a stat cycling faster than the poll
         # interval into its real duty instead of aliasing to 0/1 samples.
-        alpha = 1.0 - math.exp(-dt_min / AUX_EMA_TAU_MIN)
+        alpha = 1.0 - math.exp(-dt_min / ANCILLARY_EMA_TAU_MIN)
         prev = st.duty
         st.duty += alpha * (target - st.duty)
         # Only worth persisting when the duty visibly moved (an idle room's

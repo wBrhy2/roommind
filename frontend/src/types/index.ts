@@ -221,12 +221,12 @@ export interface CompressorGroup {
 }
 
 /** How a room's ancillary heat source reports itself; "" auto-detects from the entity. */
-export type AuxSourceKind = "" | "power" | "binary" | "energy";
+export type AncillarySourceKind = "" | "power" | "binary" | "energy";
 
 /** One declared ancillary heat source (oven, water heater, dryer, …). */
-export interface AuxSource {
+export interface AncillarySource {
   entity_id: string;
-  kind: AuxSourceKind;
+  kind: AncillarySourceKind;
   /** Nameplate load in watts; the duty weights and the model's full-scale prior. */
   nominal_w: number;
   label: string;
@@ -261,7 +261,7 @@ export interface RoomConfig {
   humidity_sensor: string;
   occupancy_sensors?: string[];
   /** Ancillary heat sources (ovens, water heaters, dryers) feeding the model's beta_a channel. */
-  aux_sources?: AuxSource[];
+  ancillary_sources?: AncillarySource[];
   occupancy_eco_enabled?: boolean;
   occupancy_eco_delay?: number;
   /** "Manual while occupied": sensors suspend control while the room is used (#590). */
@@ -797,7 +797,7 @@ export interface AnalyticsData {
     solar_learned?: boolean;
     occupancy_learned?: boolean;
     /** Ancillary heat sources: declared, learned, and which estimator currently serves the room */
-    has_aux_sources?: boolean;
+    has_ancillary_sources?: boolean;
     aux_learned?: boolean;
     aux?: AuxDiagnostics | null;
     solar_gain_now?: number;

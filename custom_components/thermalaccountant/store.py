@@ -168,6 +168,7 @@ class ThermalAccountantStore:
         device_migrated = 0
         hp_migrated = 0
         override_migrated = 0
+        ancillary_migrated = 0
         for room in self._data.values():
             if "devices" not in room:
                 ensure_room_has_devices(room)
@@ -181,6 +182,15 @@ class ThermalAccountantStore:
                 _migrate_room_temps(room)
                 _migrate_override_fields(room)
                 override_migrated += 1
+            # "aux" named the appliance feature before it was renamed ancillary
+            # (aux is reserved for secondary heaters): rewrite the room key.
+            if "aux_sources" in room:
+                room.setdefault("ancillary_sources", room.pop("aux_sources"))
+                ancillary_migrated += 1
+        legacy_aux_state = self._settings.pop("aux_heat_state", None)
+        if legacy_aux_state is not None and "ancillary_heat_state" not in self._settings:
+            self._settings["ancillary_heat_state"] = legacy_aux_state
+            ancillary_migrated += 1
         # D1 supersession: the electricity price feature is served by the TOU
         # engine now. Carry a bound legacy price source over to the tariff
         # settings — and switch the engine on, that is what the old feature
@@ -194,7 +204,7 @@ class ThermalAccountantStore:
             if not self._settings.get("tou_enabled"):
                 self._settings["tou_enabled"] = True
         orphan_settings_removed = [k for k in _ORPHAN_SETTINGS_KEYS if self._settings.pop(k, None) is not None]
-        if device_migrated or hp_migrated or override_migrated or orphan_settings_removed:
+        if device_migrated or hp_migrated or override_migrated or ancillary_migrated or orphan_settings_removed:
             await self._async_save()
         if device_migrated:
             _LOGGER.info("Migrated %d room(s) to unified device model", device_migrated)
@@ -202,6 +212,8 @@ class ThermalAccountantStore:
             _LOGGER.info("Migrated %d room(s) from heat_pump to ac device type", hp_migrated)
         if override_migrated:
             _LOGGER.info("Migrated %d room(s) to split override heat/cool", override_migrated)
+        if ancillary_migrated:
+            _LOGGER.info("Renamed %d legacy aux heat item(s) to ancillary", ancillary_migrated)
         if orphan_settings_removed:
             _LOGGER.info("Removed orphan setting(s): %s", ", ".join(orphan_settings_removed))
 
@@ -320,7 +332,7 @@ class ThermalAccountantStore:
             "sensor_frozen_check": config.get("sensor_frozen_check", None),
             "occupancy_sensors": config.get("occupancy_sensors", []),
             # Ancillary heat sources: [{entity_id, kind, nominal_w, label}] feeding the beta_a channel
-            "aux_sources": config.get("aux_sources", []),
+            "ancillary_sources": config.get("ancillary_sources", []),
             "occupancy_eco_enabled": config.get("occupancy_eco_enabled", False),
             "occupancy_eco_delay": config.get("occupancy_eco_delay", DEFAULT_OCCUPANCY_ECO_DELAY_MINUTES),
             "preheat_enabled": config.get("preheat_enabled", True),

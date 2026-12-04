@@ -779,3 +779,55 @@ async def test_price_entity_migration_keeps_an_existing_tariff_source(store):
 async def test_price_migration_silent_without_legacy_source(store):
     await store.async_load()
     assert store.migrated_price_source == ""
+
+
+@pytest.mark.asyncio
+async def test_legacy_aux_keys_become_ancillary_on_load(hass):
+    """The appliance feature's old "aux" keys migrate in place; "aux" is reserved for secondary heaters."""
+    from custom_components.thermalaccountant.store import ThermalAccountantStore
+
+    s = ThermalAccountantStore(hass)
+    s._store = AsyncMock()
+    s._store.async_load = AsyncMock(
+        return_value={
+            "version": 1,
+            "key": "thermalaccountant",
+            "rooms": {"kit": {"aux_sources": [{"entity_id": "sensor.oven_power"}]}},
+            "settings": {"aux_heat_state": {"duties": {"sensor.oven_power": 0.5}}},
+            "thermal_data": {},
+        }
+    )
+    s._store.async_save = AsyncMock()
+
+    await s.async_load()
+
+    room = s.get_rooms()["kit"]
+    assert room["ancillary_sources"] == [{"entity_id": "sensor.oven_power"}]
+    assert "aux_sources" not in room
+    assert s._settings["ancillary_heat_state"] == {"duties": {"sensor.oven_power": 0.5}}
+    assert "aux_heat_state" not in s._settings
+    s._store.async_save.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_ancillary_keys_survive_second_load_without_touch(hass):
+    """No rewrite (and no save) once the keys are already ancillary."""
+    from custom_components.thermalaccountant.store import ThermalAccountantStore
+
+    s = ThermalAccountantStore(hass)
+    s._store = AsyncMock()
+    s._store.async_load = AsyncMock(
+        return_value={
+            "version": 1,
+            "key": "thermalaccountant",
+            "rooms": {"kit": {"ancillary_sources": [{"entity_id": "sensor.oven_power"}], "devices": []}},
+            "settings": {"ancillary_heat_state": {"duties": {}}},
+            "thermal_data": {},
+        }
+    )
+    s._store.async_save = AsyncMock()
+
+    await s.async_load()
+
+    assert s.get_rooms()["kit"]["ancillary_sources"]
+    s._store.async_save.assert_not_awaited()
