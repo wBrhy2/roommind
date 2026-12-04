@@ -2,8 +2,8 @@
 
 > ThermalAccountant is the new name (v3.0) of this RoomMind fork. It was published as "RoomMind" up to v2.x; the rename changed the integration domain and ids, not the behavior, and v2 installs migrate automatically. See [NOTICE](NOTICE) and [docs/migration-3.0.md](docs/migration-3.0.md).
 
-[![HACS Default](https://img.shields.io/badge/HACS-Default-orange.svg)](https://github.com/hacs/integration)
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.2%2B-blue.svg)](https://www.home-assistant.io/)
+[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=wBrhy2&repository=thermalaccountant&category=integration)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.5%2B-blue.svg)](https://www.home-assistant.io/)
 
 
 This fork of RoomMind is now being maintained separately from the original RoomMind project. 
@@ -105,13 +105,12 @@ Panel and dashboards:
 ### HACS (Recommended)
 
 1. Open HACS in Home Assistant
-2. Search for "ThermalAccountant" and install
-3. Restart Home Assistant
-4. Go to **Settings > Devices & Services > Add Integration > ThermalAccountant**
-
-Until this repository is merged into the HACS default list, add
-`https://github.com/wBrhy2/thermalaccountant` as a custom repository first
-(HACS -> three-dot menu -> Custom repositories).
+2. While this repository is not yet in the HACS default list, add it as a
+   custom repository first (HACS -> three-dot menu -> Custom repositories ->
+   `https://github.com/wBrhy2/thermalaccountant`)
+3. Search for "ThermalAccountant" and install
+4. Restart Home Assistant
+5. Go to **Settings > Devices & Services > Add Integration > ThermalAccountant**
 
 Migrating from RoomMind v2? ThermalAccountant adopts your rooms, models and
 entities on first setup. Read [docs/migration-3.0.md](docs/migration-3.0.md)
