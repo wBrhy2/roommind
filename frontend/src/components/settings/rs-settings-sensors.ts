@@ -24,6 +24,9 @@ export class RsSettingsSensors extends RsSettingsBase {
   @property({ type: Boolean }) public outdoorUnavailableNotify = true;
   /** Multi-source temperature: minutes without a report before a sensor counts as stale. */
   @property({ type: Number }) public sensorStaleMinutes = 180;
+  /** Global default for the frozen-source suspension; each room can override. */
+  @property({ type: Boolean }) public sensorFrozenCheckEnabled = false;
+  @property({ type: Number }) public sensorFrozenMinutes = 30;
 
   private _filterTemperature = (entity: HassEntity): boolean => {
     return entity.attributes?.device_class === "temperature";
@@ -248,6 +251,33 @@ export class RsSettingsSensors extends RsSettingsBase {
             this._fire("sensorStaleMinutes", e.detail.value)}
         ></rs-number-field>
         <span class="field-hint">${localize("settings.sensor_stale_hint", l)}</span>
+      </div>
+
+      <div class="settings-section">
+        <rs-list-row
+          switch
+          wrap
+          .heading=${localize("settings.sensor_frozen", l)}
+          .secondary=${localize("settings.sensor_frozen_hint", l)}
+          .checked=${this.sensorFrozenCheckEnabled}
+          @toggle-changed=${(e: CustomEvent<boolean>) =>
+            this._fire("sensorFrozenCheckEnabled", e.detail)}
+        ></rs-list-row>
+        ${
+          this.sensorFrozenCheckEnabled
+            ? html`<rs-number-field
+                .label=${localize("settings.sensor_frozen_minutes", l)}
+                .info=${localize("settings.sensor_frozen_minutes_info", l)}
+                suffix="min"
+                .min=${15}
+                .max=${120}
+                .step=${5}
+                .value=${this.sensorFrozenMinutes}
+                @value-changed=${(e: CustomEvent<{ value: number }>) =>
+                  this._fire("sensorFrozenMinutes", e.detail.value)}
+              ></rs-number-field>`
+            : nothing
+        }
       </div>
     `;
   }

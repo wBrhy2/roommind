@@ -54,6 +54,8 @@ export interface TempSourceDetail {
   unit?: boolean;
   /** True when a learned head offset backed the unit reading this cycle. */
   corrected?: boolean;
+  /** True while the room suspends this source as a frozen/replayed reading. */
+  suspended?: boolean;
   active: boolean;
 }
 
@@ -80,6 +82,8 @@ export interface RoomLiveData {
   temp_source_entity?: string | null;
   temp_source_age_min?: number | null;
   temp_source_details?: TempSourceDetail[];
+  /** entity_id -> reason text for sources the room currently suspends (frozen readings). */
+  sensor_suspended?: Record<string, string>;
   presence_away: boolean;
   occupancy_vacant?: boolean;
   /** True while "manual while occupied" keeps the room out of RoomMind's hands (#590). */
@@ -233,6 +237,8 @@ export interface RoomConfig {
   sensor_calibrate_from?: Record<string, string>;
   /** Learned-corrections master for this room's sources. */
   sensor_auto_calibrate?: boolean;
+  /** Room override for frozen-source suspension; null/undefined = follow the global setting. */
+  sensor_frozen_check?: boolean | null;
   humidity_sensor: string;
   occupancy_sensors?: string[];
   occupancy_eco_enabled?: boolean;
@@ -480,6 +486,9 @@ export interface GlobalSettings {
   forecast_wind_entity?: string;
   outdoor_unavailable_notify?: boolean;
   sensor_stale_minutes?: number;
+  /** Global default for freezing suspended sources; each room can override. */
+  sensor_frozen_check_enabled?: boolean;
+  sensor_frozen_minutes?: number;
   climate_control_active?: boolean;
   learning_disabled_rooms?: string[];
   hidden_rooms?: string[];

@@ -238,6 +238,15 @@ SENSOR_OFFSET_MIN_N = 3  # learned offset applies only after this many observati
 # older than this is not live, so the frontend only offers fresh sources.
 CALIBRATE_FROM_MAX_AGE_MIN = 5
 
+# Frozen-source suspension: a controlling view that shows no drift while the
+# room drives hard and sits measurably off target is a replayed or dead
+# reading, not a stable room - suspend it, fall to the next ranked view, and
+# resume it automatically the moment it moves again.
+SENSOR_FROZEN_MINUTES_DEFAULT = 30  # continuous minutes of heating/cooling before the verdict
+SENSOR_FROZEN_DRIFT_C = 0.1  # less than this total swing counts as "no signal of change"
+SENSOR_FROZEN_RESUME_C = 0.2  # movement of a suspended source that clears the suspension
+SENSOR_FROZEN_TARGET_BAND_C = 0.5  # frozen AT target is equilibrium, not a suspect instrument
+
 # Coordinator throttle intervals (in cycles of UPDATE_INTERVAL)
 HISTORY_WRITE_CYCLES = 6  # ~3 min at 30s cycle
 THERMAL_SAVE_CYCLES = 30  # ~15 min

@@ -168,3 +168,66 @@ def dismiss_mold_notification(
     """Dismiss the persistent mold notification for a room."""
     notification_id = f"{NOTIF_PREFIX}{area_id}_{tag_suffix}"
     async_dismiss(hass, notification_id)
+
+
+STALL_NOTIF_PREFIX = "roommind_stall_"
+
+
+def sensor_stall_notification_id(entity_id: str) -> str:
+    """Stable id so one suspended source is exactly one notification, across cycles."""
+    return f"{STALL_NOTIF_PREFIX}{entity_id}"
+
+
+def dismiss_sensor_stall_notification(hass: HomeAssistant, entity_id: str) -> None:
+    """Clear the persistent notice when a suspended source starts moving again."""
+    async_dismiss(hass, sensor_stall_notification_id(entity_id))
+
+
+async def async_send_sensor_stall_notification(
+    hass: HomeAssistant,
+    area_id: str,
+    entity_id: str,
+    entity_name: str,
+    reason: str,
+    targets: list[dict],
+) -> asyncio.Task[None] | None:
+    """Announce a suspended source: a persistent notification always, push to targets too.
+
+    The persistent notice is the system-level record the dashboard bell shows,
+    keyed per source so repeated cycles do not pile up; pushes are best-effort
+    on top of it, never a replacement.
+    """
+    title = "RoomMind: sensor suspended"
+    message = (
+        f"{entity_name} was suspended as a temperature source in this room: {reason}. "
+        "It returns automatically once it reports a change."
+    )
+    async_create(
+        hass,
+        message,
+        title=title,
+        notification_id=sensor_stall_notification_id(entity_id),
+    )
+    recipients: list[str] = []
+    for target in targets:
+        entity = target.get("entity_id", "")
+        if not entity:
+            continue
+        if target.get("notify_when", "always") == "home_only" and target.get("person_entity"):
+            if not _is_person_home(hass, target["person_entity"]):
+                continue
+        recipients.append(entity)
+    if not recipients:
+        return None
+
+    async def _deliver() -> None:
+        for entity in recipients:
+            try:
+                async with asyncio.timeout(NOTIFY_TIMEOUT_S):
+                    await _async_notify(hass, entity, message, title, f"stall_{entity_id}")
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning("Failed to send sensor-stall notification to %s: %r", entity, err)
+
+    return hass.async_create_background_task(
+        _deliver(), name=f"roommind_stall_{area_id}"
+    )

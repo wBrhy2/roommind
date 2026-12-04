@@ -137,6 +137,7 @@ const ROOM_FIELDS: [string, RoomFieldSync][] = [
   ["sensor_calibration", plain("_sensorCalibration", (c) => c?.sensor_calibration ?? {})],
   ["sensor_calibrate_from", plain("_sensorCalibrateFrom", (c) => c?.sensor_calibrate_from ?? {})],
   ["sensor_auto_calibrate", plain("_sensorAutoCalibrate", (c) => c?.sensor_auto_calibrate ?? true)],
+  ["sensor_frozen_check", plain("_sensorFrozenCheck", (c) => c?.sensor_frozen_check ?? null)],
   ["co2_threshold", plain("_co2Threshold", (c) => c?.co2_threshold ?? DEFAULT_CO2_THRESHOLD)],
   ["voc_sensor", plain("_vocSensor", (c) => c?.voc_sensor ?? "")],
   ["voc_threshold", plain("_vocThreshold", (c) => c?.voc_threshold ?? null)],
@@ -319,6 +320,7 @@ export class RsRoomDetail extends LitElement {
   @state() private _sensorCalibration: Record<string, number> = {};
   @state() private _sensorCalibrateFrom: Record<string, string> = {};
   @state() private _sensorAutoCalibrate = true;
+  @state() private _sensorFrozenCheck: boolean | null = null;
   @state() private _co2Threshold = DEFAULT_CO2_THRESHOLD;
   @state() private _vocSensor = "";
   @state() private _vocThreshold: number | null = null;
@@ -915,6 +917,7 @@ export class RsRoomDetail extends LitElement {
         .sensorCalibration=${this._sensorCalibration}
         .sensorCalibrateFrom=${this._sensorCalibrateFrom}
         .sensorAutoCalibrate=${this._sensorAutoCalibrate}
+        .sensorFrozenCheck=${this._sensorFrozenCheck}
         .occupancySensors=${this._selectedOccupancySensors}
         .occupancyEcoEnabled=${this._occupancyEcoEnabled}
         .occupancyEcoDelay=${this._occupancyEcoDelay}
@@ -1146,6 +1149,7 @@ export class RsRoomDetail extends LitElement {
         .sensorCalibration=${this._sensorCalibration}
         .sensorCalibrateFrom=${this._sensorCalibrateFrom}
         .sensorAutoCalibrate=${this._sensorAutoCalibrate}
+        .sensorFrozenCheck=${this._sensorFrozenCheck}
             .occupancySensors=${this._selectedOccupancySensors}
             .occupancyEcoEnabled=${this._occupancyEcoEnabled}
             .occupancyEcoDelay=${this._occupancyEcoDelay}
@@ -1525,6 +1529,8 @@ export class RsRoomDetail extends LitElement {
       this._sensorCalibrateFrom = value as Record<string, string>;
     } else if (key === "sensor_auto_calibrate") {
       this._sensorAutoCalibrate = value as boolean;
+    } else if (key === "sensor_frozen_check") {
+      this._sensorFrozenCheck = value as boolean | null;
     } else if (key === "ventilation_entity") {
       this._ventilationEntity = value as string;
     } else if (key === "window_sensors") {

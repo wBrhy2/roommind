@@ -57,6 +57,8 @@ export class RsSensorSection extends LitElement {
   @property({ attribute: false }) public sensorCalibrateFrom: Record<string, string> = {};
   /** Learned corrections switch: measure quiet instruments against the truth and correct automatically. */
   @property({ type: Boolean }) public sensorAutoCalibrate = true;
+  /** Room override for frozen-source suspension; null = follow the global setting. */
+  @property({ attribute: false }) public sensorFrozenCheck: boolean | null = null;
   @property({ attribute: false }) public occupancySensors: Set<string> = new Set();
   @property({ type: Boolean }) public occupancyEcoEnabled = false;
   @property({ type: Number }) public occupancyEcoDelay = DEFAULT_OCCUPANCY_ECO_DELAY;
@@ -731,15 +733,19 @@ export class RsSensorSection extends LitElement {
   /** Assigned temperature source: rank in the trust order plus the arrows that re-rank the whole list. */
   private _renderTempRow(entityId: string, index: number, total: number, l: string) {
     const name = this._entityName(entityId);
+    const suspended = this.live?.sensor_suspended?.[entityId];
     return html`<rs-list-row
       single-line
       .icon=${this._kindMeta("temp").icon}
+      .iconColor=${suspended ? "var(--rs-warn)" : ""}
       icon-label=${localize("detail.more_info", l)}
       .heading=${name}
       .secondary=${[
         `#${index + 1}`,
         entityId,
-        this._reportedAgo(entityId, l),
+        suspended
+          ? localize("sensors.suspended_reason", l, { reason: suspended })
+          : this._reportedAgo(entityId, l),
         entityId.startsWith("climate.") ? localize("sensors.device_sensor", l) : "",
         this._areaIds.has(entityId) ? "" : localize("devices.other_area", l),
       ]
@@ -874,7 +880,13 @@ export class RsSensorSection extends LitElement {
   }
 
   private _isLive(d?: TempSourceDetail): d is TempSourceDetail {
-    return d != null && d.value != null && d.age_min != null && d.age_min <= CALIBRATE_FROM_MAX_AGE_MIN;
+    return (
+      d != null &&
+      !d.suspended &&
+      d.value != null &&
+      d.age_min != null &&
+      d.age_min <= CALIBRATE_FROM_MAX_AGE_MIN
+    );
   }
 
   private _pickCalibrateFrom(entityId: string, refId: string) {
@@ -1258,6 +1270,15 @@ export class RsSensorSection extends LitElement {
         @toggle-changed=${(e: CustomEvent<boolean>) =>
           this._fireSensorChanged("sensor_auto_calibrate", e.detail)}
       ></rs-list-row>
+      <rs-list-row
+        switch
+        wrap
+        .heading=${localize("sensors.frozen_check", l)}
+        .secondary=${localize("sensors.frozen_check_info", l)}
+        .checked=${this.sensorFrozenCheck === true}
+        @toggle-changed=${(e: CustomEvent<boolean>) =>
+          this._fireSensorChanged("sensor_frozen_check", e.detail)}
+      ></rs-list-row>
       ${src && src !== "primary" && src !== "managed"
         ? html`<p class="note">
             ${localize("sensors.source_active", l, {
@@ -1282,7 +1303,7 @@ export class RsSensorSection extends LitElement {
           <span class="backup-name"
             >${this._entityName(d.entity)}${d.unit
               ? ` · ${localize(d.corrected ? "sensors.device_sensor" : "sensors.device_sensor_uncorrected", l)}`
-              : ""}</span
+              : ""}${d.suspended ? ` · ${localize("sensors.suspended", l)}` : ""}</span
           >
           <span class="src-val">${formatTemp(d.value, this.hass)}</span>
           <span class="src-off"

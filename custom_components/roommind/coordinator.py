@@ -47,6 +47,7 @@ from .const import (
     MAX_SENSOR_STALENESS,
     MAX_TARGET_TEMP,
     SENSOR_AGREEMENT_BAND_C,
+    SENSOR_FROZEN_MINUTES_DEFAULT,
     SENSOR_STALE_MINUTES_DEFAULT,
     MIN_POWER_FRACTION,
     PRIOR_MPC_SETPOINT_DELTA_C,
@@ -101,6 +102,7 @@ from .managers.cover_orchestrator import CoverOrchestrator, CoverResult
 from .managers.device_setpoint_tracker import DeviceSetpointTracker
 from .managers.ekf_training_manager import EkfTrainingManager
 from .managers.head_offset_tracker import HeadOffsetTracker, _STATE_OF_ACTION
+from .managers.frozen_source_manager import FrozenSourceManager
 from .managers.sensor_offset_tracker import SensorOffsetTracker
 from .managers.heat_source_orchestrator import HeatSourcePlan, evaluate_heat_sources
 from .managers.mold_manager import MoldManager
@@ -152,6 +154,10 @@ from .utils.schedule_utils import (
     set_band_sides,
 )
 from .utils.sensor_utils import read_sensor_value
+from .utils.notification_utils import (
+    async_send_sensor_stall_notification,
+    dismiss_sensor_stall_notification,
+)
 from .utils.temp_utils import celsius_delta_to_ha, ha_temp_to_celsius, ha_temp_unit_str
 
 _LOGGER = logging.getLogger(__name__)
@@ -317,6 +323,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         # Offset of each AC's own sensor from the room sensor while it runs (setpoints in the device's frame)
         self._head_offsets = HeadOffsetTracker()
         self._sensor_offsets = SensorOffsetTracker()
+        self._frozen = FrozenSourceManager()
         self._temp_sources_state: dict[str, dict] = {}
         # Setpoints changed on the devices themselves, taken over as an override where the room opts in (#259).
         # Kept across reloads: a setpoint sent just before one may be reported just after it.
@@ -846,22 +853,28 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 """
                 return _fresh(e) and (not e["unit"] or e["corrected"])
 
-            fresh_views = [e for e in entries if _fresh(e)]
+            # A suspended source is out of every decision this cycle: it keeps
+            # showing in the readout (flagged), it never holds truth and never feeds.
+            for e in entries:
+                e["suspended"] = self._frozen.is_suspended(e["entity"])
+            usable = [e for e in entries if not e["suspended"]]
+
+            fresh_views = [e for e in usable if _fresh(e)]
             active: dict | None = None
             if fresh_views:
                 active = fresh_views[0]
                 # A quiet higher-priority view agreeing with the fresh pick is
                 # a stable room, not a dead sensor: the priority order holds.
-                idx = entries.index(active)
-                for higher in entries[:idx]:
+                idx = usable.index(active)
+                for higher in usable[:idx]:
                     if not _fresh(higher) and abs(higher["value"] - active["value"]) <= SENSOR_AGREEMENT_BAND_C:
                         active = higher
                         break
-            elif entries:
+            elif usable:
                 # Stale readings still steer comfort (as any controller reading a
                 # quiet sensor always did) - the trainable gate below simply stops
                 # the model from learning from them.
-                active = entries[0]
+                active = usable[0]
 
             if active is not None:
                 current_temp = active["value"]
@@ -877,13 +890,13 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                     # readings: nobody calibrates against raw intake air.
                     by_entity = {e["entity"]: e for e in entries}
                     for cand in entries:
-                        if cand is active or not _trainable(cand):
+                        if cand is active or cand["suspended"] or not _trainable(cand):
                             continue
                         base = current_temp
                         ref_id = str(cal_from.get(cand["entity"]) or "")
                         if ref_id and ref_id != cand["entity"]:
                             ref = by_entity.get(ref_id)
-                            if ref is not None and _trainable(ref):
+                            if ref is not None and not ref["suspended"] and _trainable(ref):
                                 base = ref["value"]
                         self._sensor_offsets.observe(
                             cand["entity"], base - (cand["raw_c"] + float(manual.get(cand["entity"], 0) or 0))
@@ -907,6 +920,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                         "learned_n": e.get("learned_n", 0),
                         "unit": e.get("unit", False),
                         "corrected": e.get("corrected", False),
+                        "suspended": e.get("suspended", False),
                         "active": e is active,
                     }
                     for e in entries
@@ -938,11 +952,104 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             "temp_source_entity": src_entity,
             "temp_source_age_min": src_age_min,
             "temp_source_details": details,
+            "sensor_suspended": {
+                d["entity"]: self._frozen.reason(d["entity"]) or "" for d in details if d.get("suspended")
+            },
         }
 
         current_humidity = read_sensor_value(self.hass, room.get("humidity_sensor"), area_id, "humidity")
 
         return current_temp, current_temp_raw, current_humidity, has_external_sensor
+
+    def _view_name(self, entity_id: str) -> str:
+        state = self.hass.states.get(entity_id)
+        if state is not None:
+            return str(state.attributes.get("friendly_name") or entity_id)
+        return entity_id
+
+    def _update_frozen_watch(
+        self,
+        area_id: str,
+        room: dict,
+        settings: dict,
+        room_state: dict,
+        mode: str,
+        targets: TargetTemps,
+        now: float | None = None,
+    ) -> None:
+        """Judge the controlling view's liveliness against the room's drive (opt-in).
+
+        No timestamp catches a retained MQTT replay - it is stamped fresh. The
+        physics can: a source holding its number through minutes of active
+        heating or cooling while the room is measurably off target is not
+        measuring. It gets suspended (the next ranked view takes over), the
+        house is told once, and the source returns on its own the moment it
+        moves again. Freezing *on* target is equilibrium, not a suspect.
+        """
+        now = time.time() if now is None else now
+        ranked = [
+            str(e)
+            for e in (room.get("temperature_sensor"), *room.get("backup_temperature_sensors", []))
+            if e
+        ]
+        # Revival first: a suspended instrument that moves again is trusted again.
+        # Compare the same calibrated quantity the verdict was made on, so a
+        # manual offset cannot masquerade as movement.
+        bases: dict[str, float] = {}
+        for eid in ranked:
+            if self._frozen.is_suspended(eid):
+                view = self._temperature_view(room, eid, "probe", False)
+                if view is not None:
+                    bases[eid] = view["value"]
+        for _, eid in self._frozen.resume_check(bases):
+            dismiss_sensor_stall_notification(self.hass, eid)
+            if self._activity_enabled:
+                self._activity_log.record(area_id, now, KIND_SENSOR, f"{self._view_name(eid)} resumed: changes again")
+            _LOGGER.info("RoomMind: temperature source %s resumed after movement", eid)
+
+        enabled = room.get("sensor_frozen_check")
+        if enabled is None:
+            enabled = bool(settings.get("sensor_frozen_check_enabled", False))
+        if not enabled:
+            # Switching the check off must not strand a suspended source.
+            for eid in ranked:
+                if self._frozen.is_suspended(eid):
+                    self._frozen.clear(eid)
+                    dismiss_sensor_stall_notification(self.hass, eid)
+            room_state["sensor_suspended"] = {}
+            return
+
+        side = mode if mode in (MODE_HEATING, MODE_COOLING) else None
+        target = targets.heat if side == MODE_HEATING else targets.cool if side == MODE_COOLING else None
+        events = self._frozen.update(
+            area_id,
+            room_state.get("temp_source_entity"),
+            room_state.get("current_temp"),
+            side,
+            target,
+            True,
+            float(settings.get("sensor_frozen_minutes", SENSOR_FROZEN_MINUTES_DEFAULT)),
+            now,
+        )
+        for _, eid, reason in events:
+            if self._activity_enabled:
+                self._activity_log.record(area_id, now, KIND_SENSOR, f"{self._view_name(eid)} suspended: {reason}")
+            _LOGGER.warning("RoomMind: suspended temperature source '%s' in room: %s", eid, reason)
+            self.hass.async_create_task(
+                async_send_sensor_stall_notification(
+                    self.hass,
+                    area_id,
+                    eid,
+                    self._view_name(eid),
+                    reason,
+                    # RoomMind's single push-recipient list (named for mold, used for all).
+                    settings.get("mold_prevention_notify_targets", []),
+                )
+            )
+        # Same-cycle visibility for the panel, including just-issued suspensions.
+        room_state["sensor_suspended"] = {
+            eid: info["reason"] for eid, info in self._frozen.suspended_for(ranked).items()
+        }
 
     def _resolve_outdoor_temp(self, settings: dict) -> tuple[float | None, str]:
         """Return (temp, source) for the current cycle.
@@ -2032,6 +2139,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         )
         room_state.update(air_quality)
         room_state.update(self._temp_sources_state.get(area_id) or {})
+        self._update_frozen_watch(area_id, room, settings, room_state, mode, targets)
         # Parked room mode (user's climate_mode or a change-mode rule) and the
         # rule-driven hold the climate entity and hints report.
         room_state["parked_mode"] = park_mode

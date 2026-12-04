@@ -18,11 +18,17 @@ Further below, I kept the details of the original roommind, and here is what I h
 
 ## Features and changes to the multi-energy source and cost focused fork
 
+### Temperature sources
+
 - **Multi-source temperature, no special cases** - Rooms rank temperature sources in trust order (sensors, `input_number` helpers and the devices' own sensors alike); the first that reported within the staleness window is the room's truth. A quiet-but-agreeing higher-priority source stays in charge, because a change-only sensor in a stable room is silent, not dead.
 - **Unit sensors are full citizens** - The original project treats an AC's own thermistor as a last-resort reading that must never steer. That premise is stripped: rank a climate device like any sensor. Its `current_temperature` is corrected by the learned head offset (per run mode) and can be the truth; until the offset is learned it still steers comfort - it just doesn't teach the thermal model, and the offset learner never calibrates a unit against itself. A room with no extra hardware is fully controllable.
 - **Device-real freshness** - A `last_seen` attribute (Zigbee2MQTT, epoch or ISO) outranks Home Assistant's bus stamps: a retained replay re-dates an old measurement, but it is still the device's clock that decides staleness. Every ranked source shows "reported X ago" in the room's sensor settings.
+- **Frozen-source suspension** - opt-in (a global default plus per-room override, window configurable 15-120 minutes). When the controlling source does not move at all through a full window of continuous heating or cooling while sitting measurably off target, it is a replayed or dead reading: the source is suspended, the next ranked view takes over, a notification fires, and the source returns to duty on its own the moment it moves again. Freezing +- *on target* is a room in equilibrium and never suspends - that is what keeps honest steady-state sensors in charge.
 - **Inter-sensor calibration** - Manual per-source offsets (a `+`/`-` correction in the room's units), or "calibrate from" a chosen ranked reference: one-shot align to it from the live readings, then the learned offset keeps fine-tuning against that instrument while it reports. Learning progress shows before it applies, so you can watch a correction being built.
 - **Migration** - The "AC reading as last resort" switches are gone; a room that had it enabled gets its first AC appended to the ranked backups automatically on load.
+
+### Energy sources and cost
+
 - **Time-of-use tariff awareness** - Reads the current tariff tier from a cost sensor, period sensor, or period flags. Builds a tariff timeline for the next 16 hours.
 - **Future tariff planning** - Uses tariff calendars, manual tariff windows, next-change rate sensors, or next-change sensors. Supports a mode with no future view.
 - **Tariff price history and dictionary** - Stores observed prices per tier. Shows live and last-known prices. Maps unknown provider period names to tiers.
@@ -38,13 +44,19 @@ Further below, I kept the details of the original roommind, and here is what I h
 - **Tariff sensors and dashboard controls** - Exposes tariff status as sensors. Shows tariff level and price controls in room cards and the dashboard.
 - **Weather split sources** - Allows separate weather entities for values missing from the selected forecast.
 
+### Control while learning, overrides and modes
+
+- **Prior MPC while learning** - Rooms with a compressor plan on conservative stand-in values (clamped power, setpoints kept near the target, an assumed heater size when the room sets none) from the first cycle, instead of the on/off fallback other uncalibrated rooms get.
+- **Override until the next schedule change** - A temporary temperature (comfort, eco or custom) can hold until the next schedule block instead of a fixed time, from the panel and the dashboard card alike.
+- **Parked room modes** - A room can sit in Fan only, Dry or Device auto through RoomMind: the ACs hold that mode, heating and cooling pause, and the mode stays chosen while `Off` parks the same way. `climate.turn_on` or setting a temperature later resumes the mode held before.
+
 ## Features from the original roommind
 
 **Intelligent room climate control for Home Assistant** - self-learning thermal model, proportional valve control, and a dedicated management panel.
 
 ![Dashboard](docs/images/page-dashboard.png)
 
-- **Self-Learning MPC** - Per-room thermal model (Extended Kalman Filter) that learns your home's heating/cooling behavior over time. Rooms with a compressor run MPC on conservative stand-in values while the model learns - clamped power, setpoints kept near the target - instead of the on/off fallback other rooms get.
+- **Self-Learning MPC** - Per-room thermal model (Extended Kalman Filter) that learns your home's heating/cooling behavior over time.
 - **Proportional Valve Control** - TRVs receive calculated setpoints instead of simple on/off, producing smoother temperature curves with less overshoot.
 - **Multi-Source Temperature** - Rooms rank any number of temperature sources in trust order: dedicated sensors, helpers, and the devices' own sensors alike. The first source that reported within the staleness window is the truth, quiet-but-agreeing sources stay in charge, and instrument bias is corrected by manual calibration, a learned offset and - for units - the per-mode head offset. See the fork features above.
 - **Solar Gain Awareness** - Estimates solar irradiance from sun position and weather data. The model learns each room's solar response and reduces unnecessary heating.
@@ -66,6 +78,7 @@ Further below, I kept the details of the original roommind, and here is what I h
 - **Heat Source Orchestration** - Rooms with both TRVs and ACs automatically route heating demand to the most efficient device based on temperature gap and outdoor conditions.
 - **Compressor Group Protection** - Define groups of climate devices sharing an outdoor compressor. Enforces minimum run and off times to prevent short-cycling. Until `min_run_minutes` has elapsed, a device keeps its last active setpoint, including a boost setpoint, so the room can overshoot its target further than without protection. A target that changes on purpose in the meantime (override, vacation, schedule off, presence) is passed on to the device right away (a device with a single heat/cool setpoint only when that cannot push the room the wrong way).
 - **Fan-only & Setback Idle Modes** - AC and heat pump devices can switch to fan-only or setback mode instead of turning off, keeping air circulation or low-load operation active. Optionally, setback turns the device off after a long pause with no demand ahead.
+- **Coil Drying** - After a cooling run the fan keeps blowing so the evaporator dries and does not grow biofilm or a musty smell on the next start. A global setting with per-device overrides; only AC and heat-pump devices offer it, TRVs have no coil to dry.
 - **Per-Device Setpoint Mode** - Choose proportional (boost setpoint) or direct (exact target) control per device for optimal results with different hardware. For direct devices whose internal sensor reads differently from your room sensor, a setpoint offset shifts the temperature sent to the device.
 - **Direct Valve Control** - TRVs that expose their valve opening as `number` entities (e.g. SONOFF TRVZB) are held at the opening the room needs instead of switching between fully open and closed: fewer valve movements, quieter and steadier heat.
 - **Separate Heat/Cool Targets** - Independent comfort and eco temperatures for heating and cooling in auto mode, creating a natural dead-band.

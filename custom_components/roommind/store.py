@@ -317,6 +317,7 @@ class RoomMindStore:
             "sensor_calibration": config.get("sensor_calibration", {}),
             "sensor_calibrate_from": config.get("sensor_calibrate_from", {}),
             "sensor_auto_calibrate": config.get("sensor_auto_calibrate", True),
+            "sensor_frozen_check": config.get("sensor_frozen_check", None),
             "occupancy_sensors": config.get("occupancy_sensors", []),
             "occupancy_eco_enabled": config.get("occupancy_eco_enabled", False),
             "occupancy_eco_delay": config.get("occupancy_eco_delay", DEFAULT_OCCUPANCY_ECO_DELAY_MINUTES),
