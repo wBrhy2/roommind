@@ -1,4 +1,4 @@
-"""The coordinator hands pinned valves back to their TRVs when RoomMind stops controlling them (#413)."""
+"""The coordinator hands pinned valves back to their TRVs when ThermalAccountant stops controlling them (#413)."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def _number_calls(hass):
 def _setup(hass, room, settings):
     store = _make_store_mock({room["area_id"]: room})
     store.get_settings.return_value = {"outdoor_temp_sensor": "sensor.outdoor_temp", **settings}
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.states.get = MagicMock(
         side_effect=make_mock_states_get(
             temp="18.0",
@@ -86,7 +86,7 @@ def _climate_calls(hass):
 
 
 def _pinned_trv_off(hass, idle_action):
-    from custom_components.roommind.control import direct_valve
+    from custom_components.thermalaccountant.control import direct_valve
 
     device = {**VALVE_ROOM["devices"][0], "idle_action": idle_action}
     _setup(hass, {**VALVE_ROOM, "devices": [device], "climate_control_enabled": False}, {})
@@ -119,7 +119,7 @@ async def test_a_retried_release_after_room_off_does_not_hand_the_target_back(ha
     coordinator = _create_coordinator(hass, mock_config_entry)
     coordinator._rooms_to_switch_off.add("living_room_abc12345")
 
-    with patch("custom_components.roommind.coordinator.async_release_valve", side_effect=RuntimeError("unavailable")):
+    with patch("custom_components.thermalaccountant.coordinator.async_release_valve", side_effect=RuntimeError("unavailable")):
         await coordinator._async_update_data()
     hass.services.async_call.reset_mock()
     await coordinator._async_update_data()
@@ -145,7 +145,7 @@ async def test_release_failure_is_logged(hass, mock_config_entry, caplog):
     _setup(hass, VALVE_ROOM, {})
     coordinator = _create_coordinator(hass, mock_config_entry)
 
-    with patch("custom_components.roommind.coordinator.async_release_valve", side_effect=RuntimeError("boom")):
+    with patch("custom_components.thermalaccountant.coordinator.async_release_valve", side_effect=RuntimeError("boom")):
         await coordinator._async_release_valves("living_room_abc12345", VALVE_ROOM["devices"])
 
     assert "releasing the valve" in caplog.text
@@ -154,7 +154,7 @@ async def test_release_failure_is_logged(hass, mock_config_entry, caplog):
 @pytest.mark.asyncio
 async def test_a_valve_pinned_by_a_stale_cycle_is_released(hass, mock_config_entry):
     """Saved without the valve while a cycle ran: the cycle pins it, its end releases it."""
-    from custom_components.roommind.control import direct_valve
+    from custom_components.thermalaccountant.control import direct_valve
 
     _setup(hass, SAMPLE_ROOM, {})
     direct_valve._valve_sent["climate.living_room"] = direct_valve._Held(0.0, 40, 21.0, OPEN, CLOSE)
@@ -172,7 +172,7 @@ async def test_orphan_release_failure_does_not_break_the_cycle(hass, mock_config
     coordinator = _create_coordinator(hass, mock_config_entry)
 
     with patch(
-        "custom_components.roommind.coordinator.async_release_orphaned_valves", side_effect=RuntimeError("boom")
+        "custom_components.thermalaccountant.coordinator.async_release_orphaned_valves", side_effect=RuntimeError("boom")
     ):
         data = await coordinator._async_update_data()
 
@@ -182,7 +182,7 @@ async def test_orphan_release_failure_does_not_break_the_cycle(hass, mock_config
 
 @pytest.mark.asyncio
 async def test_unload_releases_every_configured_valve(hass):
-    from custom_components.roommind import _async_release_all_valves
+    from custom_components.thermalaccountant import _async_release_all_valves
 
     _setup(hass, VALVE_ROOM, {})
     await _async_release_all_valves(hass)
@@ -197,12 +197,12 @@ async def test_unload_leaves_the_valves_of_a_resting_room_alone(hass):
     """Resting (#494) already handed them back; the user may have set them by hand since."""
     from types import SimpleNamespace
 
-    from custom_components.roommind import _async_release_all_valves
+    from custom_components.thermalaccountant import _async_release_all_valves
 
     _setup(hass, VALVE_ROOM, {})
     registry = MagicMock()
     registry.async_list_areas.return_value = [SimpleNamespace(id="other_area")]
-    with patch("custom_components.roommind.utils.area_utils.ar.async_get", return_value=registry):
+    with patch("custom_components.thermalaccountant.utils.area_utils.ar.async_get", return_value=registry):
         await _async_release_all_valves(hass)
 
     assert _number_calls(hass) == []
@@ -211,8 +211,8 @@ async def test_unload_leaves_the_valves_of_a_resting_room_alone(hass):
 @pytest.mark.asyncio
 async def test_a_held_valve_trains_as_heating_although_its_trv_reports_idle(hass, mock_config_entry):
     """The TRVZB reports idle once its own sensor is warm; the pinned valve still heats."""
-    from custom_components.roommind.const import MODE_HEATING
-    from custom_components.roommind.control import direct_valve
+    from custom_components.thermalaccountant.const import MODE_HEATING
+    from custom_components.thermalaccountant.control import direct_valve
 
     _setup(hass, VALVE_ROOM, {})
     coordinator = _create_coordinator(hass, mock_config_entry)
@@ -231,7 +231,7 @@ async def test_a_held_valve_trains_as_heating_although_its_trv_reports_idle(hass
 @pytest.mark.asyncio
 async def test_switching_climate_control_off_hands_the_room_target_back(hass, mock_config_entry):
     """Without it the TRV would heat on its proportional setpoint once the valve is free."""
-    from custom_components.roommind.control import direct_valve
+    from custom_components.thermalaccountant.control import direct_valve
 
     _setup(hass, VALVE_ROOM, {"climate_control_active": False})
     hass.config.units.temperature_unit = "°C"
@@ -252,14 +252,14 @@ async def test_switching_climate_control_off_hands_the_room_target_back(hass, mo
 @pytest.mark.asyncio
 async def test_held_valve_trv_shows_the_opening_it_is_held_at(hass, mock_config_entry):
     """Min-run hold pins the valve at the minimum opening; the card must not show the last run (#452/#413)."""
-    from custom_components.roommind.const import MIN_POWER_FRACTION, MODE_HEATING
-    from custom_components.roommind.control import direct_valve
-    from custom_components.roommind.control.mpc_controller import MPCController
+    from custom_components.thermalaccountant.const import MIN_POWER_FRACTION, MODE_HEATING
+    from custom_components.thermalaccountant.control import direct_valve
+    from custom_components.thermalaccountant.control.mpc_controller import MPCController
 
     area = "living_room_abc12345"
     group = {"id": "boiler", "name": "Boiler", "members": ["climate.living_room"], "min_run_minutes": 15}
     store = _make_store_mock({area: VALVE_ROOM}, settings={"compressor_groups": [group]})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.services.async_call = AsyncMock()
     coordinator = _create_coordinator(hass, mock_config_entry)
 
@@ -288,9 +288,9 @@ async def test_held_valve_trv_shows_the_opening_it_is_held_at(hass, mock_config_
 @pytest.mark.asyncio
 async def test_mixed_hold_shows_the_ac_boost_not_the_valve_minimum(hass, mock_config_entry):
     """A held AC keeps its boost next to a held valve: the room shows the last run, not 15 % (#452/#413)."""
-    from custom_components.roommind.const import MIN_POWER_FRACTION, MODE_HEATING
-    from custom_components.roommind.control import direct_valve
-    from custom_components.roommind.control.mpc_controller import MPCController
+    from custom_components.thermalaccountant.const import MIN_POWER_FRACTION, MODE_HEATING
+    from custom_components.thermalaccountant.control import direct_valve
+    from custom_components.thermalaccountant.control.mpc_controller import MPCController
 
     AREA = "living_room_abc12345"
     AC = "climate.living_room_ac"
@@ -304,7 +304,7 @@ async def test_mixed_hold_shows_the_ac_boost_not_the_valve_minimum(hass, mock_co
         {"id": "outdoor", "name": "Outdoor", "members": [AC], "min_run_minutes": 15},
     ]
     store = _make_store_mock({AREA: room}, settings={"compressor_groups": groups})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.services.async_call = AsyncMock()
     coordinator = _create_coordinator(hass, mock_config_entry)
 
@@ -344,9 +344,9 @@ async def test_mixed_hold_shows_the_ac_boost_not_the_valve_minimum(hass, mock_co
 @pytest.mark.asyncio
 async def test_a_held_valve_stays_held_over_cycles(hass, mock_config_entry):
     """The closing mode in the valve config must not make every cycle see an orphan (#482)."""
-    from custom_components.roommind.const import MODE_HEATING
-    from custom_components.roommind.control import direct_valve
-    from custom_components.roommind.control.mpc_controller import MPCController
+    from custom_components.thermalaccountant.const import MODE_HEATING
+    from custom_components.thermalaccountant.control import direct_valve
+    from custom_components.thermalaccountant.control.mpc_controller import MPCController
 
     _setup(hass, VALVE_ROOM, {})
     coordinator = _create_coordinator(hass, mock_config_entry)
@@ -372,13 +372,13 @@ async def test_disabled_climate_control_releases_an_idle_opening_valve_closed(ha
 
 @pytest.mark.asyncio
 async def test_a_mode_change_while_heating_reaches_the_valve_next_cycle(hass, mock_config_entry):
-    from custom_components.roommind.const import MODE_HEATING
-    from custom_components.roommind.control import direct_valve
-    from custom_components.roommind.control.mpc_controller import MPCController
+    from custom_components.thermalaccountant.const import MODE_HEATING
+    from custom_components.thermalaccountant.control import direct_valve
+    from custom_components.thermalaccountant.control.mpc_controller import MPCController
 
     _setup(hass, VALVE_ROOM, {})
     coordinator = _create_coordinator(hass, mock_config_entry)
-    store = hass.data["roommind"]["store"]
+    store = hass.data["thermalaccountant"]["store"]
     with patch.object(MPCController, "async_evaluate", AsyncMock(return_value=(MODE_HEATING, 0.4))):
         await coordinator._async_update_data()
         assert direct_valve.held_opening("climate.living_room") == 0.4  # degrees already at 40/60

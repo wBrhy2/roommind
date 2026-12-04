@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.roommind.const import HISTORY_WRITE_CYCLES
-from custom_components.roommind.managers.cover_manager import compute_shading_factor
+from custom_components.thermalaccountant.const import HISTORY_WRITE_CYCLES
+from custom_components.thermalaccountant.managers.cover_manager import compute_shading_factor
 
 from .conftest import ROOM_LIVING, make_hass_states, setup_room
 
@@ -19,7 +19,7 @@ ROOM_WITH_COVERS = {
     "covers_min_position": 0,
 }
 
-_BUILD_SOLAR_SERIES = "custom_components.roommind.managers.cover_orchestrator.build_solar_series"
+_BUILD_SOLAR_SERIES = "custom_components.thermalaccountant.managers.cover_orchestrator.build_solar_series"
 
 ROOM_WITH_COVERS_AUTO = {
     **ROOM_WITH_COVERS,
@@ -334,7 +334,7 @@ class TestCoverIntegration:
 
         # Mock solar computation to return a known positive value (time-independent)
         with patch(
-            "custom_components.roommind.coordinator.compute_q_solar_norm",
+            "custom_components.thermalaccountant.coordinator.compute_q_solar_norm",
             return_value=0.8,
         ):
             await coordinator._async_update_data()
@@ -399,7 +399,7 @@ class TestCoverIntegration:
         )
 
         with patch(
-            "custom_components.roommind.coordinator.compute_q_solar_norm",
+            "custom_components.thermalaccountant.coordinator.compute_q_solar_norm",
             return_value=0.8,
         ):
             await coordinator._async_update_data()
@@ -425,7 +425,7 @@ class TestCoverIntegration:
 
         # High solar irradiance causing overheating despite cold outdoor temp
         with patch(
-            "custom_components.roommind.coordinator.compute_q_solar_norm",
+            "custom_components.thermalaccountant.coordinator.compute_q_solar_norm",
             return_value=0.9,
         ):
             await coordinator._async_update_data()
@@ -461,11 +461,11 @@ class TestCoverIntegration:
         )
         with (
             patch(
-                "custom_components.roommind.coordinator.compute_q_solar_norm",
+                "custom_components.thermalaccountant.coordinator.compute_q_solar_norm",
                 return_value=0.0,
             ),
             patch(
-                "custom_components.roommind.managers.cover_orchestrator.solar_elevation",
+                "custom_components.thermalaccountant.managers.cover_orchestrator.solar_elevation",
                 return_value=-5.0,
             ),
         ):
@@ -489,11 +489,11 @@ class TestCoverIntegration:
         )
         with (
             patch(
-                "custom_components.roommind.coordinator.compute_q_solar_norm",
+                "custom_components.thermalaccountant.coordinator.compute_q_solar_norm",
                 return_value=0.05,
             ),
             patch(
-                "custom_components.roommind.managers.cover_orchestrator.solar_elevation",
+                "custom_components.thermalaccountant.managers.cover_orchestrator.solar_elevation",
                 return_value=3.0,
             ),
             patch.object(

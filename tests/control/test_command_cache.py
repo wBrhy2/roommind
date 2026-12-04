@@ -7,15 +7,15 @@ from unittest.mock import MagicMock, patch
 import pytest
 from homeassistant.const import UnitOfTemperature
 
-from custom_components.roommind.const import (
+from custom_components.thermalaccountant.const import (
     COMMAND_CACHE_REASSERT_SECONDS,
     MODE_COOLING,
     MODE_HEATING,
     MODE_IDLE,
     TargetTemps,
 )
-from custom_components.roommind.control.mpc_controller import MPCController
-from custom_components.roommind.control.thermal_model import RoomModelManager
+from custom_components.thermalaccountant.control.mpc_controller import MPCController
+from custom_components.thermalaccountant.control.thermal_model import RoomModelManager
 
 from .conftest import build_hass, make_room
 
@@ -126,7 +126,7 @@ async def test_cached_command_is_reasserted_once_after_the_ttl():
     hass = build_hass()
     hass.states.get = MagicMock(return_value=_state("unknown"))
     ctrl = _ctrl(hass)
-    module = "custom_components.roommind.control.mpc_controller._now"
+    module = "custom_components.thermalaccountant.control.mpc_controller._now"
     clock = {"t": 1000.0}
 
     with patch(module, side_effect=lambda: clock["t"]):
@@ -162,7 +162,7 @@ async def test_off_is_sent_once_for_a_device_without_state_however_long_it_idles
     clock = {"t": 1000.0}
     sent = []
 
-    with patch("custom_components.roommind.control.mpc_controller._now", side_effect=lambda: clock["t"]):
+    with patch("custom_components.thermalaccountant.control.mpc_controller._now", side_effect=lambda: clock["t"]):
         for _ in range(8 * 120):
             sent += await _tick(hass, ctrl, MODE_IDLE)
             clock["t"] += 30
@@ -179,7 +179,7 @@ async def test_valid_state_devices_ignore_the_ttl():
     ctrl = _ctrl(hass)
     clock = {"t": 1000.0}
 
-    with patch("custom_components.roommind.control.mpc_controller._now", side_effect=lambda: clock["t"]):
+    with patch("custom_components.thermalaccountant.control.mpc_controller._now", side_effect=lambda: clock["t"]):
         first = await _tick(hass, ctrl)
         clock["t"] += 10 * COMMAND_CACHE_REASSERT_SECONDS
         later = await _tick(hass, ctrl)

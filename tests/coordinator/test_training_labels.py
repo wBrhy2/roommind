@@ -7,8 +7,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from custom_components.roommind.const import MODE_COOLING, MODE_HEATING
-from custom_components.roommind.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
+from custom_components.thermalaccountant.const import MODE_COOLING, MODE_HEATING
+from custom_components.thermalaccountant.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
 
 from .conftest import _create_coordinator, _make_store_mock
 
@@ -31,7 +31,7 @@ def _states(**by_eid):
 
 @pytest.fixture
 def coordinator(hass, mock_config_entry):
-    hass.data = {"roommind": {"store": _make_store_mock({})}}
+    hass.data = {"thermalaccountant": {"store": _make_store_mock({})}}
     return _create_coordinator(hass, mock_config_entry)
 
 
@@ -113,7 +113,7 @@ def test_valve_controlled_trv_trains_on_its_commanded_opening(coordinator):
 
 def test_valve_label_is_the_opening_the_valve_is_held_at(coordinator):
     """Within the dwell the valve keeps its last opening, not the newly computed one."""
-    from custom_components.roommind.control import direct_valve
+    from custom_components.thermalaccountant.control import direct_valve
 
     room = {
         "devices": [

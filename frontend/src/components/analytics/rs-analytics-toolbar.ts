@@ -203,7 +203,7 @@ export class RsAnalyticsToolbar extends LitElement {
         break;
       case "diag-download":
         this._diagnostics((json) =>
-          downloadString(json, "roommind_diagnostics.json", "application/json"),
+          downloadString(json, "thermalaccountant_diagnostics.json", "application/json"),
         );
         break;
       case "diag-copy":
@@ -238,12 +238,12 @@ export class RsAnalyticsToolbar extends LitElement {
     this._diagLoading = true;
     try {
       const result = await this.hass.callWS<Record<string, unknown>>({
-        type: "roommind/diagnostics/get",
+        type: "thermalaccountant/diagnostics/get",
       });
       use(JSON.stringify(result, null, 2));
     } catch (err) {
       // eslint-disable-next-line no-console
-      console.warn("[RoomMind] diagnostics export failed:", err);
+      console.warn("[ThermalAccountant] diagnostics export failed:", err);
     } finally {
       this._diagLoading = false;
     }

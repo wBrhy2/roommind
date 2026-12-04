@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from custom_components.roommind.const import TOU_TIER_PEAK, TOU_TIER_ULTRA_LOW
+from custom_components.thermalaccountant.const import TOU_TIER_PEAK, TOU_TIER_ULTRA_LOW
 from tests.conftest import make_mock_states_get
 
 from .conftest import SAMPLE_ROOM, _create_coordinator, _make_store_mock
@@ -39,7 +39,7 @@ def _states_with(mapping: dict[str, str]):
 
 async def _run_cycle(hass, mock_config_entry, *, room, settings, states):
     store = _make_store_mock({room["area_id"]: room}, settings)
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.states.get = MagicMock(side_effect=_states_with(states))
     hass.services.async_call = AsyncMock()
     coordinator = _create_coordinator(hass, mock_config_entry)

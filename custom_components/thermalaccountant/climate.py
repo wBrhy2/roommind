@@ -1,4 +1,4 @@
-"""Climate platform for RoomMind."""
+"""Climate platform for ThermalAccountant."""
 
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ from .const import (
     is_override_active,
 )
 from .control.mpc_controller import check_acs_can_heat
-from .coordinator import RoomMindCoordinator, _get_area_name
+from .coordinator import ThermalAccountantCoordinator, _get_area_name
 from .deprecation import warn_deprecated_use
 from .utils.area_utils import rooms_with_area
 from .utils.device_utils import get_ac_eids, get_trv_eids
@@ -105,11 +105,11 @@ _PRESET_TO_OVERRIDE: dict[str, str] = {PRESET_COMFORT: OVERRIDE_BOOST, PRESET_EC
 
 
 def _create_room_climates(
-    coordinator: RoomMindCoordinator,
+    coordinator: ThermalAccountantCoordinator,
     area_id: str,
 ) -> list[ClimateEntity]:
     """Create climate entities for a room."""
-    return [RoomMindOverrideClimate(coordinator, area_id), RoomMindRoomClimate(coordinator, area_id)]
+    return [ThermalAccountantOverrideClimate(coordinator, area_id), ThermalAccountantRoomClimate(coordinator, area_id)]
 
 
 async def async_setup_entry(
@@ -117,8 +117,8 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up RoomMind climate entities from a config entry."""
-    coordinator: RoomMindCoordinator = hass.data[DOMAIN][entry.entry_id]
+    """Set up ThermalAccountant climate entities from a config entry."""
+    coordinator: ThermalAccountantCoordinator = hass.data[DOMAIN][entry.entry_id]
     store = hass.data[DOMAIN]["store"]
     coordinator.async_add_climate_entities = async_add_entities
     rooms = rooms_with_area(hass, store.get_rooms())
@@ -130,7 +130,7 @@ async def async_setup_entry(
         async_add_entities(entities)
 
 
-def _current_band(coordinator: RoomMindCoordinator, area_id: str, room: dict) -> tuple[float | None, float | None]:
+def _current_band(coordinator: ThermalAccountantCoordinator, area_id: str, room: dict) -> tuple[float | None, float | None]:
     """Return the (heat, cool) band currently in force for this room."""
     live = ((coordinator.data or {}).get("rooms") or {}).get(area_id) or {}
     return band_in_force(room, live)
@@ -180,7 +180,7 @@ def _fill_auto_band(heat: float | None, cool: float | None, room: dict) -> tuple
     return heat, cool
 
 
-class RoomMindOverrideClimate(CoordinatorEntity, ClimateEntity):
+class ThermalAccountantOverrideClimate(CoordinatorEntity, ClimateEntity):
     """Climate entity for room override control."""
 
     _attr_has_entity_name = True
@@ -191,7 +191,7 @@ class RoomMindOverrideClimate(CoordinatorEntity, ClimateEntity):
     _attr_min_temp = MIN_TARGET_TEMP
     _attr_max_temp = MAX_TARGET_TEMP
 
-    def __init__(self, coordinator: RoomMindCoordinator, area_id: str) -> None:
+    def __init__(self, coordinator: ThermalAccountantCoordinator, area_id: str) -> None:
         super().__init__(coordinator)
         self._area_id = area_id
         self._attr_unique_id = f"{DOMAIN}_{area_id}_override"
@@ -374,8 +374,8 @@ class RoomMindOverrideClimate(CoordinatorEntity, ClimateEntity):
         await self._request_refresh()
 
 
-class RoomMindRoomClimate(CoordinatorEntity, ClimateEntity):
-    """The room as one thermostat: mode, presets, target band and what RoomMind is doing (#238).
+class ThermalAccountantRoomClimate(CoordinatorEntity, ClimateEntity):
+    """The room as one thermostat: mode, presets, target band and what ThermalAccountant is doing (#238).
 
     Changing the target or picking a preset sets an override that holds until the
     active schedule's next change, like a thermostat's temporary hold.
@@ -391,7 +391,7 @@ class RoomMindRoomClimate(CoordinatorEntity, ClimateEntity):
     _attr_translation_key = "room"
     _attr_preset_modes = [PRESET_NONE, PRESET_COMFORT, PRESET_ECO, PRESET_MANUAL]
 
-    def __init__(self, coordinator: RoomMindCoordinator, area_id: str) -> None:
+    def __init__(self, coordinator: ThermalAccountantCoordinator, area_id: str) -> None:
         super().__init__(coordinator)
         self._area_id = area_id
         self._attr_unique_id = f"{DOMAIN}_{area_id}_climate"

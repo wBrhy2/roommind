@@ -6,8 +6,8 @@ PEAK multiplier must move consumption out of the expensive blocks.
 
 from __future__ import annotations
 
-from custom_components.roommind.control.mpc_optimizer import MPCOptimizer
-from custom_components.roommind.control.thermal_model import RCModel
+from custom_components.thermalaccountant.control.mpc_optimizer import MPCOptimizer
+from custom_components.thermalaccountant.control.thermal_model import RCModel
 
 
 def _optimizer() -> MPCOptimizer:

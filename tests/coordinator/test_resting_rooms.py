@@ -7,12 +7,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.roommind.const import TargetTemps
-from custom_components.roommind.utils.area_utils import REST_SWITCHED_OFF
+from custom_components.thermalaccountant.const import TargetTemps
+from custom_components.thermalaccountant.utils.area_utils import REST_SWITCHED_OFF
 
 from .conftest import SAMPLE_ROOM, _create_coordinator, _make_store_mock, make_mock_states_get
 
-AREA_REGISTRY = "custom_components.roommind.utils.area_utils.ar.async_get"
+AREA_REGISTRY = "custom_components.thermalaccountant.utils.area_utils.ar.async_get"
 
 
 def _registry(*area_ids: str) -> MagicMock:
@@ -36,7 +36,7 @@ def _resting_room(**extra) -> dict:
 def _coordinator(hass, entry, rooms: dict):
     store = _make_store_mock(rooms)
     store.async_update_room = AsyncMock()
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.states.get = MagicMock(side_effect=make_mock_states_get())
     hass.services.async_call = AsyncMock()
     coordinator = _create_coordinator(hass, entry)
@@ -98,7 +98,7 @@ async def test_an_area_deleted_during_the_cycle_is_skipped(hass, mock_config_ent
     coordinator._async_process_room = AsyncMock()
     snapshot_then_gone = MagicMock(side_effect=[{"living_room": SAMPLE_ROOM}, {}, {}, {}, {}, {}])
 
-    with patch("custom_components.roommind.coordinator.rooms_with_area", snapshot_then_gone):
+    with patch("custom_components.thermalaccountant.coordinator.rooms_with_area", snapshot_then_gone):
         await coordinator._async_update_data()
 
     coordinator._async_process_room.assert_not_awaited()

@@ -1,4 +1,4 @@
-"""DataUpdateCoordinator for RoomMind."""
+"""DataUpdateCoordinator for ThermalAccountant."""
 
 from __future__ import annotations
 
@@ -46,11 +46,7 @@ from .const import (
     MAX_PREDICTION_DELTA,
     MAX_SENSOR_STALENESS,
     MAX_TARGET_TEMP,
-    SENSOR_AGREEMENT_BAND_C,
-    SENSOR_FROZEN_MINUTES_DEFAULT,
-    SENSOR_STALE_MINUTES_DEFAULT,
     MIN_POWER_FRACTION,
-    PRIOR_MPC_SETPOINT_DELTA_C,
     MIN_TARGET_TEMP,
     MODE_COOLING,
     MODE_FAN,
@@ -62,7 +58,11 @@ from .const import (
     OUTDOOR_UNAVAILABLE_NOTIFY_CYCLES,
     OVERRIDE_CUSTOM,
     OVERRIDE_TURN_ON_REFRESH_DELAY_S,
+    PRIOR_MPC_SETPOINT_DELTA_C,
     SCHEDULE_STATE_ON,
+    SENSOR_AGREEMENT_BAND_C,
+    SENSOR_FROZEN_MINUTES_DEFAULT,
+    SENSOR_STALE_MINUTES_DEFAULT,
     TARGET_REASON_AWAY,
     TARGET_REASON_OVERRIDE,
     TARGET_REASON_VACANT,
@@ -74,7 +74,7 @@ from .const import (
     build_override_live,
     is_override_active,
     is_override_suppressed,
-    make_roommind_context,
+    make_thermalaccountant_context,
 )
 from .control.direct_valve import async_release_orphaned_valves, async_release_valve, held_opening
 from .control.mpc_controller import (
@@ -104,13 +104,13 @@ from .managers.compressor_group_manager import (
 from .managers.cover_orchestrator import CoverOrchestrator, CoverResult
 from .managers.device_setpoint_tracker import DeviceSetpointTracker
 from .managers.ekf_training_manager import EkfTrainingManager
-from .managers.head_offset_tracker import HeadOffsetTracker, _STATE_OF_ACTION
 from .managers.frozen_source_manager import FrozenSourceManager
-from .managers.sensor_offset_tracker import SensorOffsetTracker
+from .managers.head_offset_tracker import _STATE_OF_ACTION, HeadOffsetTracker
 from .managers.heat_source_orchestrator import HeatSourcePlan, evaluate_heat_sources
 from .managers.mold_manager import MoldManager
 from .managers.recent_temps import RECENT_WINDOW_S, RecentTemps
 from .managers.residual_heat_tracker import AcReboundTracker, ResidualHeatLearner, ResidualHeatTracker
+from .managers.sensor_offset_tracker import SensorOffsetTracker
 from .managers.tou_manager import TouManager
 from .managers.valve_manager import ValveManager
 from .managers.weather_manager import WeatherManager
@@ -145,6 +145,10 @@ from .utils.device_utils import (
     room_contributes_to_group,
 )
 from .utils.history_store import HistoryStore
+from .utils.notification_utils import (
+    async_send_sensor_stall_notification,
+    dismiss_sensor_stall_notification,
+)
 from .utils.presence_utils import is_room_vacant, room_manually_held
 from .utils.price_utils import PriceSignal
 from .utils.schedule_utils import (
@@ -157,10 +161,6 @@ from .utils.schedule_utils import (
     set_band_sides,
 )
 from .utils.sensor_utils import read_sensor_value
-from .utils.notification_utils import (
-    async_send_sensor_stall_notification,
-    dismiss_sensor_stall_notification,
-)
 from .utils.temp_utils import celsius_delta_to_ha, ha_temp_to_celsius, ha_temp_unit_str
 
 _LOGGER = logging.getLogger(__name__)
@@ -287,8 +287,8 @@ def _orchestrated_training_power(heat_source_plan: HeatSourcePlan) -> float:
     return sum(active) / len(active) if active else 0.0
 
 
-class RoomMindCoordinator(DataUpdateCoordinator):
-    """Central coordinator for RoomMind room data and state."""
+class ThermalAccountantCoordinator(DataUpdateCoordinator):
+    """Central coordinator for ThermalAccountant room data and state."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Initialize the coordinator."""
@@ -408,7 +408,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         self._binary_sensor_entity_areas: set[str] = set()
         self._air_quality_entity_areas: set[str] = set()
         self._climate_entity_areas: set[str] = set()
-        # Air quality per room (CO2/VOC with hysteresis) and the ventilation RoomMind runs for it (#267)
+        # Air quality per room (CO2/VOC with hysteresis) and the ventilation ThermalAccountant runs for it (#267)
         self._air_quality = AirQualityTracker()
         self._ventilation = VentilationController(hass)
         # Per-entity cache of schedule blocks; fallback when schedule.get_schedule fails (#308)
@@ -477,7 +477,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
 
         # Initialize history store (once)
         if self._history_store is None:
-            self._history_store = HistoryStore(self.hass.config.path(".storage/roommind_history"))
+            self._history_store = HistoryStore(self.hass.config.path(".storage/thermalaccountant_history"))
 
         room_states: dict[str, dict] = {}
 
@@ -755,7 +755,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         """
         attrs = getattr(state, "attributes", None)
         if isinstance(attrs, dict):
-            age = RoomMindCoordinator._last_seen_age_s(attrs.get("last_seen"))
+            age = ThermalAccountantCoordinator._last_seen_age_s(attrs.get("last_seen"))
             if age is not None:
                 return age
         ts = getattr(state, "last_reported", None) or getattr(state, "last_updated", None)
@@ -1028,7 +1028,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             dismiss_sensor_stall_notification(self.hass, eid)
             if self._activity_enabled:
                 self._activity_log.record(area_id, now, KIND_SENSOR, f"{self._view_name(eid)} resumed: changes again")
-            _LOGGER.info("RoomMind: temperature source %s resumed after movement", eid)
+            _LOGGER.info("ThermalAccountant: temperature source %s resumed after movement", eid)
 
         enabled = room.get("sensor_frozen_check")
         if enabled is None:
@@ -1057,7 +1057,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         for _, eid, reason in events:
             if self._activity_enabled:
                 self._activity_log.record(area_id, now, KIND_SENSOR, f"{self._view_name(eid)} suspended: {reason}")
-            _LOGGER.warning("RoomMind: suspended temperature source '%s' in room: %s", eid, reason)
+            _LOGGER.warning("ThermalAccountant: suspended temperature source '%s' in room: %s", eid, reason)
             self.hass.async_create_task(
                 async_send_sensor_stall_notification(
                     self.hass,
@@ -1065,7 +1065,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                     eid,
                     self._view_name(eid),
                     reason,
-                    # RoomMind's single push-recipient list (named for mold, used for all).
+                    # ThermalAccountant's single push-recipient list (named for mold, used for all).
                     settings.get("mold_prevention_notify_targets", []),
                 )
             )
@@ -1133,12 +1133,12 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         sensor_id = settings.get("outdoor_temp_sensor") or "(not configured)"
         weather_eid = settings.get("weather_entity") or "(not configured)"
         message = (
-            "RoomMind gets no outdoor temperature, so learning is paused in every "
+            "ThermalAccountant gets no outdoor temperature, so learning is paused in every "
             "room until one arrives again.\n\n"
             f"• Outdoor sensor: `{sensor_id}`\n"
             f"• Weather entity: `{weather_eid}`\n\n"
             "Check that the sensor reports values, or set a weather forecast in "
-            "RoomMind under Settings › Sensors & data sources."
+            "ThermalAccountant under Settings › Sensors & data sources."
         )
         _LOGGER.warning(
             "Outdoor temperature unavailable for %d cycles — EKF learning paused",
@@ -1147,7 +1147,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         async_create_notification(
             self.hass,
             message,
-            title="RoomMind: no outdoor temperature",
+            title="ThermalAccountant: no outdoor temperature",
             notification_id=OUTDOOR_UNAVAILABLE_NOTIFICATION_ID,
         )
         self._outdoor_warning_sent = True
@@ -1281,7 +1281,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         """Smallest setpoint change that counts, and how far a device may round a sent value.
 
         Half the device's step for both. Without a known step a full default step
-        (0.5 °C, 1 °F) for the rounding: RoomMind then sends unrounded values.
+        (0.5 °C, 1 °F) for the rounding: ThermalAccountant then sends unrounded values.
         """
         step = state.attributes.get("target_temp_step")
         try:
@@ -1893,7 +1893,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             q_solar=self._current_q_solar * shading_factor,
             q_occupancy=q_occupancy,
             q_aux=q_aux,
-            # Only an undisturbed afterglow of RoomMind's own run, measured by the room sensor
+            # Only an undisturbed afterglow of ThermalAccountant's own run, measured by the room sensor
             disturbed=(
                 window_open
                 or raw_open
@@ -2292,7 +2292,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 managed_display_pf = 1.0 if managed_display_mode != MODE_IDLE else 0.0
 
         # Determine mode for EKF training: use observed device state when
-        # RoomMind doesn't directly control the device (see #36, #69).
+        # ThermalAccountant doesn't directly control the device (see #36, #69).
         if climate_active:
             if has_external_sensor:
                 # Full Control: controller's commanded mode is truth
@@ -2316,7 +2316,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         # Ghost-heating guard: in Full Control the controller's commanded mode
         # can diverge from what the device actually does.  Near target with
         # setpoint_mode="direct" a device's internal hysteresis can block
-        # firing even while RoomMind commands heating/cooling.  Without this
+        # firing even while ThermalAccountant commands heating/cooling.  Without this
         # guard the EKF receives a heating/cooling label for a period where no
         # energy actually entered the room, which drives alpha toward its
         # upper bound via cross-covariance with a negative innovation.
@@ -2430,7 +2430,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             self._last_run_pf[area_id] = power_fraction
         self._previous_modes[area_id] = mode
 
-        # Compute display mode: show actual device state when RoomMind doesn't
+        # Compute display mode: show actual device state when ThermalAccountant doesn't
         # directly control the device, without affecting internal tracking
         # (residual heat, valve actuation, _previous_modes).  See #36, #69.
         if climate_active:
@@ -3058,7 +3058,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 continue
             action = state.attributes.get("hvac_action")
             if eid in valve_eids and mode == MODE_HEATING:
-                # The valve sits at the opening RoomMind holds; its hvac_action says only that it is open
+                # The valve sits at the opening ThermalAccountant holds; its hvac_action says only that it is open
                 held = held_opening(eid)
                 labels.append(held if held is not None else pf)
             elif action in running_actions:
@@ -3449,9 +3449,9 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             and hasattr(self, "async_add_switch_entities")
             and self.async_add_switch_entities
         ):
-            from .switch import RoomMindClimateControlSwitch
+            from .switch import ThermalAccountantClimateControlSwitch
 
-            self.async_add_switch_entities([RoomMindClimateControlSwitch(self, area_id)])
+            self.async_add_switch_entities([ThermalAccountantClimateControlSwitch(self, area_id)])
             self._climate_control_switch_areas.add(area_id)
 
         # Cover entities: only create when covers are configured.
@@ -3483,9 +3483,9 @@ class RoomMindCoordinator(DataUpdateCoordinator):
             and area_id not in self._air_quality_entity_areas
             and self.async_add_binary_sensor_entities
         ):
-            from .binary_sensor import RoomMindAirQualitySensor
+            from .binary_sensor import ThermalAccountantAirQualitySensor
 
-            self.async_add_binary_sensor_entities([RoomMindAirQualitySensor(self, area_id)])
+            self.async_add_binary_sensor_entities([ThermalAccountantAirQualitySensor(self, area_id)])
             self._air_quality_entity_areas.add(area_id)
 
         await self.async_request_refresh()
@@ -3573,7 +3573,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         self._activity_log.record(area_id, now, KIND_MODE, f"tariff rule '{rid}' mode hold cancelled by hand")
 
     async def _async_release_valves(self, area_id: str, devices: list[dict], *, hand_back: bool = True) -> None:
-        """Hand every valve RoomMind pins in this room back to its TRV (#413)."""
+        """Hand every valve ThermalAccountant pins in this room back to its TRV (#413)."""
         for entity_id, valve in get_valve_entities(devices).items():
             try:
                 await async_release_valve(
@@ -3605,7 +3605,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         now = time.time()
         result = dict(_NO_AIR_QUALITY)
         bad: list[str] = []
-        # A run RoomMind started before a restart or reload: its air was bad then
+        # A run ThermalAccountant started before a restart or reload: its air was bad then
         venting = self._ventilation.is_running(room.get("ventilation_entity") or "")
         for kind, threshold in (
             ("co2", room.get("co2_threshold") or DEFAULT_CO2_THRESHOLD),
@@ -3626,8 +3626,8 @@ class RoomMindCoordinator(DataUpdateCoordinator):
         """Run each room's ventilation entity while its air is bad (#267).
 
         Against the live store: a room deleted or an entity removed during the cycle no longer
-        claims its unit, which then goes off if RoomMind switched it on. Rooms under climate
-        control off claim nothing either (#36: nothing switched on; a unit RoomMind runs goes
+        claims its unit, which then goes off if ThermalAccountant switched it on. Rooms under climate
+        control off claim nothing either (#36: nothing switched on; a unit ThermalAccountant runs goes
         off once). One entity in several rooms runs while any of them needs it.
         """
         rooms = rooms_with_area(self.hass, self.hass.data[DOMAIN]["store"].get_rooms())
@@ -3734,7 +3734,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
     def note_room_deleted(self, area_id: str, room: dict) -> bool:
         """Remember a room deleted in the panel, so the next cycle switches its devices off.
 
-        Returns False when RoomMind did not drive them (resting room already off, control off,
+        Returns False when ThermalAccountant did not drive them (resting room already off, control off,
         outdoor area), then nothing is sent. Not now: a cycle running at the same time could
         still send the room's last command after it.
         """
@@ -3845,7 +3845,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
 
         to_remove: list[str] = []
         for entity_entry in registry.entities.values():
-            # Foreign platforms (e.g. input_boolean helpers) can share the roommind_ prefix (#433).
+            # Foreign platforms (e.g. input_boolean helpers) can share the thermalaccountant_ prefix (#433).
             if entity_entry.platform != DOMAIN:
                 continue
             uid = entity_entry.unique_id
@@ -4099,7 +4099,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 "set_hvac_mode",
                 {"entity_id": wake_eid, "hvac_mode": "fan_only"},
                 blocking=True,
-                context=make_roommind_context(),
+                context=make_thermalaccountant_context(),
             )
             # Only a room's own cycle reports the zone stopped again; a zone of no room
             # would stay a running member for good and cancel the group's min run
@@ -4140,7 +4140,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 "set_hvac_mode",
                 {"entity_id": eid, "hvac_mode": "off"},
                 blocking=True,
-                context=make_roommind_context(),
+                context=make_thermalaccountant_context(),
             )
         except Exception:  # noqa: BLE001
             self._woken_zones.setdefault(gid, eid)
@@ -4249,7 +4249,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                                 "hvac_mode": resolved_mode,
                             },
                             blocking=True,
-                            context=make_roommind_context(),
+                            context=make_thermalaccountant_context(),
                         )
                     except Exception:  # noqa: BLE001
                         _LOGGER.warning(
@@ -4315,7 +4315,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                     },
                 },
                 blocking=False,
-                context=make_roommind_context(),
+                context=make_thermalaccountant_context(),
             )
         except Exception:  # noqa: BLE001
             _LOGGER.warning(

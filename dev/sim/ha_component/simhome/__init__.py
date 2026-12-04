@@ -1,4 +1,4 @@
-"""simhome: a simulated house for testing RoomMind (see dev/sim/README.md)."""
+"""simhome: a simulated house for testing ThermalAccountant (see dev/sim/README.md)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_HOMEASSISTANT
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.typing import ConfigType
 
-from roommind_sim import clock as clockmod
+from thermalaccountant_sim import clock as clockmod
 
 from .actions import run_action
 from .const import DOMAIN, PLATFORMS
@@ -26,9 +26,9 @@ PROVISION_FAILED_EXIT_CODE = 4
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    inst = os.environ.get("ROOMMIND_SIM_INSTANCE_DIR")
+    inst = os.environ.get("THERMALACCOUNTANT_SIM_INSTANCE_DIR")
     if not inst:
-        _LOGGER.error("simhome needs ROOMMIND_SIM_INSTANCE_DIR (start HA through roommind_sim.boot)")
+        _LOGGER.error("simhome needs THERMALACCOUNTANT_SIM_INSTANCE_DIR (start HA through thermalaccountant_sim.boot)")
         return False
     runtime = await hass.async_add_executor_job(SimRuntime.load, hass, Path(inst))
     hass.data[DOMAIN] = runtime
@@ -40,9 +40,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         try:
             await runtime.async_provision()
         except Exception as err:  # noqa: BLE001
-            # A scenario RoomMind rejects is useless to simulate; stop instead of
+            # A scenario ThermalAccountant rejects is useless to simulate; stop instead of
             # running days of turbo without control.
-            _LOGGER.error("provisioning RoomMind failed, stopping: %s", err)
+            _LOGGER.error("provisioning ThermalAccountant failed, stopping: %s", err)
             runtime.event("ha", {"what": "provision_failed", "error": str(err)})
             await runtime.async_flush()
             hass.async_create_task(hass.async_stop(PROVISION_FAILED_EXIT_CODE))

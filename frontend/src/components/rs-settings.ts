@@ -1,5 +1,5 @@
 /**
- * rs-settings – Global RoomMind settings page (orchestrator).
+ * rs-settings – Global ThermalAccountant settings page (orchestrator).
  * Owns all state, loads/saves settings and shows them as master-detail: grouped categories
  * with a one-line summary each, the selected category's sub-component beside them (`wide`) or
  * alone as a subpage (narrow). The panel owns the selected category (URL) and the width;
@@ -113,7 +113,7 @@ const SETTINGS: [keyof GlobalSettings, SettingSync][] = [
   ["sensor_frozen_minutes", plain("sensorFrozenMinutes", 30)],
   ["prediction_enabled", plain("predictionEnabled", true)],
   ["activity_log_enabled", plain("activityLogEnabled", false)],
-  // Goes out with every switch-on like switch.roommind_vacation: without it vacation does nothing.
+  // Goes out with every switch-on like switch.thermalaccountant_vacation: without it vacation does nothing.
   ["vacation_temp", { ...plain("vacationTemp", 15), fields: ["vacationTemp", "vacationActive"] }],
   [
     "vacation_until",
@@ -353,12 +353,12 @@ export class RsSettings extends LitElement {
     this._loadFailed = false;
     try {
       const result = await this.hass.callWS<{ settings: GlobalSettings }>({
-        type: "roommind/settings/get",
+        type: "thermalaccountant/settings/get",
       });
       this._adopt(result.settings, { all: true });
     } catch (err) {
       // eslint-disable-next-line no-console
-      console.debug("[RoomMind] loadSettings:", err);
+      console.debug("[ThermalAccountant] loadSettings:", err);
       this._loadFailed = true;
     } finally {
       this._loaded = true;
@@ -372,12 +372,12 @@ export class RsSettings extends LitElement {
     this._refreshing = true;
     try {
       const result = await this.hass.callWS<{ settings: GlobalSettings }>({
-        type: "roommind/settings/get",
+        type: "thermalaccountant/settings/get",
       });
       if (epoch === this._saveEpoch && !this._saving) this._adopt(result.settings);
     } catch (err) {
       // eslint-disable-next-line no-console
-      console.debug("[RoomMind] refreshSettings:", err);
+      console.debug("[ThermalAccountant] refreshSettings:", err);
     } finally {
       this._refreshing = false;
     }
@@ -478,7 +478,7 @@ export class RsSettings extends LitElement {
               const attention = c.id === "orphans";
               return html`<rs-list-row
                 data-id=${c.id}
-                href=${`/roommind/settings/${c.id}`}
+                href=${`/thermalaccountant/settings/${c.id}`}
                 single-line
                 .icon=${c.icon}
                 .iconColor=${attention ? "var(--rs-warn)" : ""}
@@ -1002,7 +1002,7 @@ export class RsSettings extends LitElement {
     this._saveEpoch++;
     try {
       const result = await this.hass.callWS<{ settings: GlobalSettings }>({
-        type: "roommind/settings/save",
+        type: "thermalaccountant/settings/save",
         ...changes,
       });
       this._settle(sent);

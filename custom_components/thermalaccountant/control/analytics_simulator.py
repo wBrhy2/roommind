@@ -1,4 +1,4 @@
-"""Analytics temperature prediction simulator for RoomMind."""
+"""Analytics temperature prediction simulator for ThermalAccountant."""
 
 from __future__ import annotations
 

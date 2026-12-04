@@ -2,7 +2,7 @@ name: ac-direct-own-run
 description: >
   Winter, a heat pump split heating a room on its own with setpoint_mode direct. The
   unit gets the room target and regulates in its own deadband (on 0.5 K below, off
-  0.5 K above, return-air offset 0 like a unit on a remote sensor). RoomMind used to
+  0.5 K above, return-air offset 0 like a unit on a remote sensor). ThermalAccountant used to
   switch it off the moment the room read the target, a few minutes into a compressor
   run the unit would have ended by itself, and back on shortly after, so it started
   about twice as often as on its own thermostat. The cooling side of the same rule:
@@ -23,7 +23,7 @@ house:
       windows: [{orientation: S, area_m2: 3}]
       devices: [{entity_id: climate.wz_ac, profile: generic_split_ac, heat_capacity_w: 2500, sensor_offset_heat_k: 0.0}]
       sensors: {temperature: {entity_id: sensor.wz_temp}}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     weather_entity: weather.simhome

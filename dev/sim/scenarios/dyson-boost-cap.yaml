@@ -18,7 +18,7 @@ house:
       windows: [{orientation: E, area_m2: 1.5}]
       devices: [{entity_id: climate.dyson, profile: dyson_hp}]
       sensors: {temperature: {entity_id: sensor.az_temp}}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     control_mode: mpc

@@ -1,11 +1,11 @@
-# RoomMind simulation environment (`dev/sim`)
+# ThermalAccountant simulation environment (`dev/sim`)
 
 A real Home Assistant instance with a simulated house and a controllable clock, for
 reproducing issues and verifying fixes by behaviour instead of mocks alone. Not part of
-the integration: HACS ships only `custom_components/roommind`.
+the integration: HACS ships only `custom_components/thermalaccountant`.
 
 - **One engine.** Every simulation is a real HA process (default 2026.10) with the
-  RoomMind code of the checkout you call `sim` from. A virtual clock is installed before
+  ThermalAccountant code of the checkout you call `sim` from. A virtual clock is installed before
   HA is imported, so the same instance can run in **turbo** (jump to the next timer
   whenever the event loop is idle), **scaled** (time-lapse, 1 = real time) or **paused**.
   14 simulated days of a 4-room flat with MPC take about 3 minutes.
@@ -27,34 +27,34 @@ the integration: HACS ships only `custom_components/roommind`.
 dev/sim/bin/sim run smoke-ac-compressor        # batch run in turbo, prints PASS/FAIL + report path
 dev/sim/bin/sim suite -j 4                     # whole library
 dev/sim/bin/sim up main --scenario baseline-radiator-house --set start=now-3d --catch-up
-dev/sim/bin/sim shot main --path /roommind/room/wohnzimmer --viewport mobile
+dev/sim/bin/sim shot main --path /thermalaccountant/room/wohnzimmer --viewport mobile
 dev/sim/bin/sim down main
 ```
 
 The first call creates a Home Assistant venv with `uv`. Runtime data (venvs, instances,
-runs, imports, browsers) lives in `$ROOMMIND_SIM_HOME` (default `~/.roommind-sim`),
+runs, imports, browsers) lives in `$THERMALACCOUNTANT_SIM_HOME` (default `~/.thermalaccountant-sim`),
 never in the repository.
 
 ## Commands
 
 | Command | Purpose |
 |---|---|
-| `sim run <scenario> [--set k=v] [--until 3d] [--roommind-src v1.7.7]` | Fresh instance, turbo to the end, evaluate. Exit 0 pass / 1 fail / 2 invalid scenario / 3 HA crashed |
-| `sim suite [-j N] [--tag t] [--roommind-src ref] [--ha version]` | All scenarios in `scenarios/` |
+| `sim run <scenario> [--set k=v] [--until 3d] [--thermalaccountant-src v1.7.7]` | Fresh instance, turbo to the end, evaluate. Exit 0 pass / 1 fail / 2 invalid scenario / 3 HA crashed |
+| `sim suite [-j N] [--tag t] [--thermalaccountant-src ref] [--ha version]` | All scenarios in `scenarios/` |
 | `sim compare <run-a> <run-b> [--timeline]` | Metric diff, e.g. a git ref against your working tree; `--timeline` also checks record by record (determinism) |
 | `sim report [run]` | Re-evaluate a run (`last` by default) |
 | `sim up [name] --scenario X [--catch-up] [--speed 60] [--paused] [--from-run R] [--ttl 2h]` | Live instance with UI, reachable on the LAN without password (trusted networks) |
 | `sim clock <name> ff 6h \| speed 60 \| pause \| realtime \| until <ISO>` | Control the clock of a live instance |
 | `sim do <name> <action> k=v ...` | Run a timeline action now (open a window, person leaves, ...) |
-| `sim ws <name> <type> [json]` | Any WebSocket command, e.g. `roommind/rooms/list` |
+| `sim ws <name> <type> [json]` | Any WebSocket command, e.g. `thermalaccountant/rooms/list` |
 | `sim status`, `sim world`, `sim logs [-f]`, `sim ps`, `sim down [--rm]` | Inspect and manage |
 | `sim shot <name> [--path] [--viewport desktop\|mobile\|tablet] [--dark] [--lang de] [--do click:Text]` | Screenshot with Playwright; prints browser console and HA errors |
-| `sim import <diagnostics.json> [--history roommind_room_*.csv] [--mode closed\|replay]` | Turn a reporter's export into a scenario (see below) |
+| `sim import <diagnostics.json> [--history thermalaccountant_room_*.csv] [--mode closed\|replay]` | Turn a reporter's export into a scenario (see below) |
 | `sim venv add\|list\|prune <ha-version>` | Additional HA versions, e.g. betas: `sim up --ha 2026.11.0b0`. HA before 2026.10 reads the port only from YAML, so the sim writes `http:` into `configuration.yaml` for those (from 2026.10 the port lives in `.storage/http`, YAML `http:` would trigger HA's migration restart); such releases also build their event loop through the asyncio policy, so the virtual clock hooks the policy's loop factory there (`clock.install(policy_loops=True)`) |
 | `sim prune [--keep 20]` | Delete old runs and screenshots (never running or < 6 h old ones) |
 
-`--roommind-src` takes a path to another checkout or any git ref; refs are exported
-once into `$ROOMMIND_SIM_HOME/src/`. Called through a symlink from inside a git
+`--thermalaccountant-src` takes a path to another checkout or any git ref; refs are exported
+once into `$THERMALACCOUNTANT_SIM_HOME/src/`. Called through a symlink from inside a git
 worktree, `bin/sim` switches to that worktree's own copy, so parallel worktrees always
 test their own code.
 
@@ -62,8 +62,8 @@ test their own code.
 
 YAML in `scenarios/`, profiles in `profiles/{devices,buildings,sensors,covers,people,weather}`.
 A scenario describes location, start/duration, weather, rooms with devices and sensors,
-helpers (schedules, input_boolean/number), RoomMind settings and room configs (sent
-through RoomMind's real WebSocket handlers, so validation is identical to the panel),
+helpers (schedules, input_boolean/number), ThermalAccountant settings and room configs (sent
+through ThermalAccountant's real WebSocket handlers, so validation is identical to the panel),
 a timeline of events and expectations:
 
 ```yaml
@@ -73,7 +73,7 @@ start: 2026-01-12T00:00             # or now-3d (ends at real time, good for the
 duration: 3d
 timeline:
   - {at: "+1d07h", do: window.open, entity_id: binary_sensor.wohnzimmer_fenster, for: 15m}
-  - {at: "+2d", do: roommind.ws, type: roommind/override/set, area_id: wohnzimmer, override_type: boost, duration: 2}
+  - {at: "+2d", do: thermalaccountant.ws, type: thermalaccountant/override/set, area_id: wohnzimmer, override_type: boost, duration: 2}
   - {at: "+2d12h", do: ha.restart}
 expect:
   - {invariant: min_run_respected}
@@ -87,8 +87,8 @@ inherited list, `key-: ~` removes an inherited key.
 
 Actions: `window.open/close`, `person.leave/arrive`, `occupancy.set`, `cover.manual`,
 `device.manual`, `entity.unavailable/available/remove`, `weather.set`,
-`weather.forecast_unavailable`, `humidity.event`, `roommind.ws`, `ha.service`,
-`ha.restart`, `roommind.reload`, `sim.param`, `clock.speed/pause`, `mark`.
+`weather.forecast_unavailable`, `humidity.event`, `thermalaccountant.ws`, `ha.service`,
+`ha.restart`, `thermalaccountant.reload`, `sim.param`, `clock.speed/pause`, `mark`.
 
 Invariants: `min_run_respected` (physical compressor), `min_run_commanded`,
 `min_run_hold_keeps_setpoint` (#436: no setpoint cut while the min run holds a unit),
@@ -114,30 +114,30 @@ clean signal (with a comment why).
 | Zigbee sensor reporting in 0.2 K steps | profile `sonoff_snzb02d` (opt-in) | |
 | TRV valve flow linear in the valve position | `generic_trv` | `valve_flow_exponent` (< 1 = concave, low valve authority), `valve_dead_zone` (no flow below it) |
 | Direct valve control: `number.<trv object_id>_valve_opening_degree` / `_valve_closing_degree` (0-100 %, default 100 = the TRV's own control; open position = opening, closed position = 100 - closing, also in `off`) | capability `valve_numbers` (`sonoff_trvzb`) | metrics `device.valve_travel_per_day` (full strokes), `device.valve_commands_per_hour` |
-| Thermostat that falls back to its previous setpoint `delay_s` after being switched on from off (tado X over Matter) | quirk `mode_switch_restores_setpoint`, profile `tado_x_matter` | metric `device.setpoint_lost_h` (heating, RoomMind's setpoint above the room, the device's not) |
+| Thermostat that falls back to its previous setpoint `delay_s` after being switched on from off (tado X over Matter) | quirk `mode_switch_restores_setpoint`, profile `tado_x_matter` | metric `device.setpoint_lost_h` (heating, ThermalAccountant's setpoint above the room, the device's not) |
 
 The heating curve was checked against a real radiator room in October (rate 20-30 min into a
 run 0.75-0.8 K/h, real 0.78-0.92; before: 1.8-2.0). Forecast error sizes, defrost timing and
 `defrost_action` are assumptions, not fitted. Runs before these defaults (2f43c4c heating,
 829f34e forecasts, ea185c0 AC heating) are no valid "before" for runs after them; re-run with
-`--roommind-src`.
+`--thermalaccountant-src`.
 
 ## Extending
 
 - **New device**: a YAML file in `profiles/devices/` (`extends:` an existing one,
   override `capabilities`, `params`, `quirks`).
-- **New quirk**: a class in `roommind_sim/devices/quirks.py` with `@register("name")`
+- **New quirk**: a class in `thermalaccountant_sim/devices/quirks.py` with `@register("name")`
   and the hooks `before_command`, `after_command`, `on_step`, `transform_attributes`,
   `state_override`.
 - **New action**: `World.apply_action` (house) or `ha_component/simhome/actions.py` (HA).
-- **New invariant**: a function in `roommind_sim/analysis/invariants.py`, added to `INVARIANTS`.
+- **New invariant**: a function in `thermalaccountant_sim/analysis/invariants.py`, added to `INVARIANTS`.
 
 ## Importing a reporter's setup
 
-`sim import` reads a RoomMind diagnostics export (schema v2 adds device
+`sim import` reads a ThermalAccountant diagnostics export (schema v2 adds device
 capabilities, referenced entity states, schedule blocks, the full EKF state and 48 h of
 history; older exports work with more assumptions) and writes a scenario to
-`$ROOMMIND_SIM_HOME/imports/<name>/`, never into the repository.
+`$THERMALACCOUNTANT_SIM_HOME/imports/<name>/`, never into the repository.
 
 - `--mode closed` starts at the export time with the reporter's temperatures, EKF state
   and history, then simulates on. Use it to check a fix against the reporter's setup.
@@ -169,7 +169,7 @@ runs one simulated day twice.
   prints a warning and stays unreproducible.
 - Not reproducible: live instances in scaled or real time, the shutdown after the end of
   a batch run (real time, ignored by the check) and runs with `--recorder` (not checked).
-  Changed RoomMind code may reorder other timers due at the same instant; that is part of
+  Changed ThermalAccountant code may reorder other timers due at the same instant; that is part of
   its effect, not noise.
 
 ## Limits
@@ -196,14 +196,14 @@ runs one simulated day twice.
 ## CPU cap
 
 Every batch run keeps one core busy, so several agents running suites at once can
-saturate the machine. If a systemd slice `roommind-heavy.slice` exists (name via
-`ROOMMIND_CPU_SLICE`), `bin/sim` and `dev/check` re-run themselves in it as root, and
+saturate the machine. If a systemd slice `thermalaccountant-heavy.slice` exists (name via
+`THERMALACCOUNTANT_CPU_SLICE`), `bin/sim` and `dev/check` re-run themselves in it as root, and
 live instances are started in it; all of them then share the slice's `CPUQuota`.
 Runs only get slower, batch results stay the same (see Reproducibility). Without the
 slice nothing changes.
 
 ```ini
-# /etc/systemd/system/roommind-heavy.slice, then systemctl daemon-reload
+# /etc/systemd/system/thermalaccountant-heavy.slice, then systemctl daemon-reload
 [Slice]
 CPUQuota=400%
 ```
@@ -211,5 +211,5 @@ CPUQuota=400%
 ## Tests
 
 ```bash
-$ROOMMIND_SIM_HOME/venvs/ha-2026.10.0/bin/python -m pytest dev/sim/tests -q
+$THERMALACCOUNTANT_SIM_HOME/venvs/ha-2026.10.0/bin/python -m pytest dev/sim/tests -q
 ```

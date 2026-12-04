@@ -7,8 +7,8 @@ import math
 import pytest
 from helpers import run, world
 
-from roommind_sim.physics.psychro import abs_humidity, rel_humidity
-from roommind_sim.physics.solar import irradiance, sun_position, window_gain_w
+from thermalaccountant_sim.physics.psychro import abs_humidity, rel_humidity
+from thermalaccountant_sim.physics.solar import irradiance, sun_position, window_gain_w
 
 
 def test_unheated_room_relaxes_towards_outdoor():
@@ -125,8 +125,8 @@ def test_psychro_roundtrip():
 
 
 def test_sensor_housing_lags_the_air():
-    from roommind_sim.scenario.model import SensorSpec
-    from roommind_sim.sensors import SimSensor
+    from thermalaccountant_sim.scenario.model import SensorSpec
+    from thermalaccountant_sim.sensors import SimSensor
 
     spec = SensorSpec(
         entity_id="sensor.t",
@@ -143,9 +143,9 @@ def test_sensor_housing_lags_the_air():
 
 
 def test_coarse_zigbee_sensor_reports_in_two_tenth_steps():
-    from roommind_sim.scenario.loader import load_profile
-    from roommind_sim.scenario.model import SensorSpec
-    from roommind_sim.sensors import SimSensor
+    from thermalaccountant_sim.scenario.loader import load_profile
+    from thermalaccountant_sim.scenario.model import SensorSpec
+    from thermalaccountant_sim.sensors import SimSensor
 
     params = {**load_profile("sensors", "sonoff_snzb02d", "test"), "noise": 0.0}
     s = SimSensor(SensorSpec(entity_id="sensor.t", kind="temperature", room="r", name="t", params=params), seed=1)
@@ -157,7 +157,7 @@ def test_coarse_zigbee_sensor_reports_in_two_tenth_steps():
 
 
 def _weather(**spec):  # noqa: ANN003
-    from roommind_sim.weather import WeatherModel
+    from thermalaccountant_sim.weather import WeatherModel
 
     return WeatherModel({"profile": "temperate", **spec}, 52.5, 13.4, "Europe/Berlin", seed=1)
 

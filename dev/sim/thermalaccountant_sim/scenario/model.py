@@ -126,7 +126,7 @@ class Scenario:
     outdoor_sensors: list[SensorSpec]
     people: list[PersonSpec]
     helpers: dict[str, Any]
-    roommind: dict[str, Any]
+    thermalaccountant: dict[str, Any]
     timeline: list[TimelineItem]
     expect: list[dict[str, Any]]
     known_failure: str | None = None

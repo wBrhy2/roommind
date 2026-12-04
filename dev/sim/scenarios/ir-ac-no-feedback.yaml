@@ -1,6 +1,6 @@
 name: ir-ac-no-feedback
 description: >
-  IR-controlled split AC without state feedback. Every frame beeps, so RoomMind must
+  IR-controlled split AC without state feedback. Every frame beeps, so ThermalAccountant must
   not resend unchanged commands (#416, #298).
 refs: [416, 298]
 tags: [ac, commands]
@@ -21,7 +21,7 @@ house:
 helpers:
   schedule:
     tag: {daily: ["06:30-22:30"]}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     control_mode: mpc

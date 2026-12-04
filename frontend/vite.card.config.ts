@@ -17,7 +17,7 @@ const CARD_KEY_PREFIXES = [
 
 function cardLocales(): Plugin {
   return {
-    name: "roommind-card-locales",
+    name: "thermalaccountant-card-locales",
     enforce: "pre",
     transform(code, id) {
       if (!/[\\/]locales[\\/][a-z]+\.json$/.test(id)) return null;
@@ -35,11 +35,11 @@ export default defineConfig({
   build: {
     lib: {
       entry: resolve(__dirname, "src/card.ts"),
-      name: "RoomMindCard",
+      name: "ThermalAccountantCard",
       formats: ["iife"],
-      fileName: () => "roommind-card.js",
+      fileName: () => "thermalaccountant-card.js",
     },
-    outDir: "../custom_components/roommind/frontend",
+    outDir: "../custom_components/thermalaccountant/frontend",
     emptyOutDir: false,
   },
 });

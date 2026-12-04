@@ -741,7 +741,7 @@ export class RsRoomHero extends LitElement {
               : localize("detail.off", l)
             : "--";
     }
-    // Climate control off: RoomMind sends nothing, so the target is not in force
+    // Climate control off: ThermalAccountant sends nothing, so the target is not in force
     const inactive = !this.climateControlActive;
     const reason = inactive
       ? {

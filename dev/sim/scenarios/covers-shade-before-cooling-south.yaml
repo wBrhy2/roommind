@@ -5,7 +5,7 @@ description: >
   sun is on the window, GHI how strong: the blind closes when the sun reaches the
   facade, not at sunrise for the midday sun, and only as far as needed.
 tags: [covers, solar, ac]
-roommind:
+thermalaccountant:
   rooms:
     wohnzimmer:
       cover_orientations: {cover.wohnzimmer_raffstore: 180}

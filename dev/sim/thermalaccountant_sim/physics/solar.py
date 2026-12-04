@@ -1,6 +1,6 @@
 """Sun position (NOAA) and irradiance on vertical windows.
 
-Deliberately independent of RoomMind's control/solar.py so the simulation does not
+Deliberately independent of ThermalAccountant's control/solar.py so the simulation does not
 just confirm the controller's own assumptions.
 """
 

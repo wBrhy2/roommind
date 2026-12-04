@@ -5,10 +5,10 @@ from __future__ import annotations
 
 import pytest
 
-from custom_components.roommind.const import PREHEAT_LEAD_MODE_AUTO, PREHEAT_LEAD_MODE_MANUAL
-from custom_components.roommind.control.mpc_controller import PLAN_DT_MINUTES, MPCController
-from custom_components.roommind.control.mpc_optimizer import preheat_lead_cap_hours, preheat_max_blocks
-from custom_components.roommind.control.thermal_model import RoomModelManager
+from custom_components.thermalaccountant.const import PREHEAT_LEAD_MODE_AUTO, PREHEAT_LEAD_MODE_MANUAL
+from custom_components.thermalaccountant.control.mpc_controller import PLAN_DT_MINUTES, MPCController
+from custom_components.thermalaccountant.control.mpc_optimizer import preheat_lead_cap_hours, preheat_max_blocks
+from custom_components.thermalaccountant.control.thermal_model import RoomModelManager
 
 from .conftest import build_hass, make_room
 

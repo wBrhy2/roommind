@@ -51,7 +51,7 @@ helpers:
   schedule:
     plan_wohnen: {weekdays: ["06:00-08:00", "16:30-22:30"], weekend: ["07:30-23:00"]}
     plan_buero: {weekdays: ["08:00-17:30"]}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     presence_enabled: true

@@ -73,7 +73,7 @@ class RunData:
         return best
 
     def commanded_modes(self, entity_id: str) -> list[Interval]:
-        """HVAC mode RoomMind commanded over time (from the service log, accepted only)."""
+        """HVAC mode ThermalAccountant commanded over time (from the service log, accepted only)."""
         out: list[Interval] = []
         mode = None
         since = self.start
@@ -145,7 +145,7 @@ def load_run(run_dir: Path) -> RunData:
         end = clock["epoch_start"] + clock["mono"]
     else:
         end = max([r["t"] for r in samples[-1:]] + [scenario.start])
-    storage_file = run_dir / "config" / ".storage" / "roommind"
+    storage_file = run_dir / "config" / ".storage" / "thermalaccountant"
     storage = json.loads(storage_file.read_text()).get("data", {}) if storage_file.exists() else {}
     meta_file = run_dir / "meta.json"
     meta = json.loads(meta_file.read_text()) if meta_file.exists() else {}

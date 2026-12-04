@@ -4,6 +4,6 @@ description: >
   The south room (orientation set) in Simple mode (control_mode bangbang): there is
   no MPC plan, the cover decision must follow the same solar-load semantics.
 tags: [covers, solar, ac, control-mode]
-roommind:
+thermalaccountant:
   settings:
     control_mode: bangbang

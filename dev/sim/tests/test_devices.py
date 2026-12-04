@@ -211,7 +211,7 @@ def test_split_ac_waits_for_its_restart_delay():
 
 
 def test_heating_curve_supply():
-    from roommind_sim.devices.models import curve_supply_c
+    from thermalaccountant_sim.devices.models import curve_supply_c
 
     assert curve_supply_c({}, -12.0, 55.0) == pytest.approx(55.0)
     assert curve_supply_c({}, 4.0, 55.0) == pytest.approx(40.0)

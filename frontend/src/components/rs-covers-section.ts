@@ -209,7 +209,7 @@ export class RsCoverSection extends LitElement {
 
   private _entityFilter = (entity: { entity_id: string }): boolean => {
     const id = entity.entity_id;
-    if (id.startsWith("cover.roommind_")) return false;
+    if (id.startsWith("cover.thermalaccountant_")) return false;
     return id.startsWith("cover.") && !this.selectedCovers.has(id);
   };
 
@@ -348,14 +348,14 @@ export class RsCoverSection extends LitElement {
   }
 
   private _renderEdit(l: string) {
-    // RoomMind's own entities never count as covers of the room (#86)
+    // ThermalAccountant's own entities never count as covers of the room (#86)
     const areaCoverIds = getEntitiesForArea(
       this.area.area_id,
       this.hass?.entities,
       this.hass?.devices,
     )
       .map((e) => e.entity_id)
-      .filter((id) => id.startsWith("cover.") && !id.startsWith("cover.roommind_"));
+      .filter((id) => id.startsWith("cover.") && !id.startsWith("cover.thermalaccountant_"));
     const selected = [...this.selectedCovers];
     const suggestions = areaCoverIds.filter((id) => !this.selectedCovers.has(id));
 

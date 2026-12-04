@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.roommind.const import DOMAIN
+from custom_components.thermalaccountant.const import DOMAIN
 
 from .conftest import SAMPLE_ROOM, _create_coordinator, _make_store_mock, make_mock_states_get
 
@@ -166,7 +166,7 @@ async def test_ventilation_state_loaded_once(hass, mock_config_entry):
         hass, mock_config_entry, AQ_ROOM, settings={"ventilation_state": {FAN: 0.0}}, co2="600", fan="on"
     )
     await coordinator._async_update_data()
-    # Owned since the epoch, min run long over, air good: RoomMind switches its fan off
+    # Owned since the epoch, min run long over, air good: ThermalAccountant switches its fan off
     assert _fan_calls(calls) == [("fan", "turn_off", FAN)]
 
 
@@ -203,14 +203,14 @@ def test_cleanup_keeps_the_air_quality_entity_only_with_a_sensor(hass, mock_conf
     hass.data = {DOMAIN: {"store": store}}
     reg = _registry(
         [
-            _entry(f"{DOMAIN}_{a}_air_quality", f"binary_sensor.roommind_{a}_air_quality")
+            _entry(f"{DOMAIN}_{a}_air_quality", f"binary_sensor.thermalaccountant_{a}_air_quality")
             for a in ("bed", "hall", "garden")
         ]
     )
     with patch("homeassistant.helpers.entity_registry.async_get", return_value=reg):
         coordinator.cleanup_orphaned_entities()
     removed = [c.args[0] for c in reg.async_remove.call_args_list]
-    assert removed == ["binary_sensor.roommind_hall_air_quality", "binary_sensor.roommind_garden_air_quality"]
+    assert removed == ["binary_sensor.thermalaccountant_hall_air_quality", "binary_sensor.thermalaccountant_garden_air_quality"]
 
 
 @pytest.mark.asyncio
@@ -222,7 +222,7 @@ async def test_room_added_creates_the_air_quality_entity_next_to_the_cover_one(h
     coordinator.async_request_refresh = AsyncMock()
     coordinator.async_add_binary_sensor_entities = MagicMock()
     coordinator._binary_sensor_entity_areas.add("bed")  # cover sensor already there
-    with patch("custom_components.roommind.binary_sensor._get_area_name", return_value="Bed"):
+    with patch("custom_components.thermalaccountant.binary_sensor._get_area_name", return_value="Bed"):
         await coordinator.async_room_added({"area_id": "bed", "covers": ["cover.x"], "co2_sensor": CO2})
         await coordinator.async_room_added({"area_id": "bed", "covers": ["cover.x"], "co2_sensor": CO2})
     added = [e for c in coordinator.async_add_binary_sensor_entities.call_args_list for e in c.args[0]]

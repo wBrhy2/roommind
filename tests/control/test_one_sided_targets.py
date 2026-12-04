@@ -6,16 +6,16 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from custom_components.roommind.const import TargetTemps
-from custom_components.roommind.control.analytics_simulator import _simulate_mpc
-from custom_components.roommind.control.mpc_controller import (
+from custom_components.thermalaccountant.const import TargetTemps
+from custom_components.thermalaccountant.control.analytics_simulator import _simulate_mpc
+from custom_components.thermalaccountant.control.mpc_controller import (
     MODE_COOLING,
     MODE_HEATING,
     MODE_IDLE,
     MPCController,
     fill_missing_targets,
 )
-from custom_components.roommind.control.thermal_model import RCModel
+from custom_components.thermalaccountant.control.thermal_model import RCModel
 
 from .conftest import build_hass, make_room
 

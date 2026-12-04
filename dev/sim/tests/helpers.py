@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from roommind_sim.scenario import load_scenario_dict
-from roommind_sim.world import World
+from thermalaccountant_sim.scenario import load_scenario_dict
+from thermalaccountant_sim.world import World
 
 START = "2026-01-12T00:00"
 

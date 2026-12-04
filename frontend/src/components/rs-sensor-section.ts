@@ -62,7 +62,7 @@ export class RsSensorSection extends LitElement {
   @property({ type: String }) public humiditySensor = "";
   /** Backup temperature sensors, ordered: the first that reported within the staleness window wins. */
   @property({ attribute: false }) public backupTemperatureSensors: string[] = [];
-  /** Manual calibration in °C added to a source's reading before RoomMind uses it. */
+  /** Manual calibration in °C added to a source's reading before ThermalAccountant uses it. */
   @property({ attribute: false }) public sensorCalibration: Record<string, number> = {};
   /** "Calibrate from": reference entity per source. The seed aligned to it live, the learned EMA measures against it. */
   @property({ attribute: false }) public sensorCalibrateFrom: Record<string, string> = {};
@@ -87,7 +87,7 @@ export class RsSensorSection extends LitElement {
   @property({ type: String }) public vocSensor = "";
   @property({ attribute: false }) public vocThreshold: number | null = null;
   @property({ type: String }) public ventilationEntity = "";
-  /** Live state of the room: air quality judgement and whether RoomMind runs the ventilation. */
+  /** Live state of the room: air quality judgement and whether ThermalAccountant runs the ventilation. */
   @property({ attribute: false }) public live?: RoomLiveData;
   @property({ type: String }) public heatingSystemType = "";
   @property({ type: Boolean }) public editing = false;
@@ -300,7 +300,7 @@ export class RsSensorSection extends LitElement {
     `;
   }
 
-  /** Window and occupancy rows; they only matter where RoomMind controls. */
+  /** Window and occupancy rows; they only matter where ThermalAccountant controls. */
   private _renderControlRows(delays: string[], occupancyNote: string) {
     const l = this.hass.language;
     return html`
@@ -620,7 +620,7 @@ export class RsSensorSection extends LitElement {
   private _renderEditMode() {
     const areaIds = getEntitiesForArea(this.area.area_id, this.hass?.entities, this.hass?.devices)
       .map((e) => e.entity_id)
-      .filter((id) => !id.substring(id.indexOf(".") + 1).startsWith("roommind_"));
+      .filter((id) => !id.substring(id.indexOf(".") + 1).startsWith("thermalaccountant_"));
     this._areaIds = new Set(areaIds);
     // Candidates: input_number helpers only through the picker. Climate units measure their
     // own intake air and are corrected by the learned head offset: full-ranked candidates.
@@ -1095,7 +1095,7 @@ export class RsSensorSection extends LitElement {
         .hass=${this.hass}
         .includeDomains=${domains}
         .entityFilter=${(e: { entity_id: string }) =>
-          !e.entity_id.substring(e.entity_id.indexOf(".") + 1).startsWith("roommind_") &&
+          !e.entity_id.substring(e.entity_id.indexOf(".") + 1).startsWith("thermalaccountant_") &&
           !this._assigned(kind).includes(e.entity_id) &&
           this._accepts(kind, e.entity_id)}
         .value=${""}

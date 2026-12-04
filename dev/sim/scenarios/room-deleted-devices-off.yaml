@@ -26,7 +26,7 @@ house:
         - {entity_id: climate.gz_trv, profile: generic_trv}
         - {entity_id: climate.gz_trv_2, profile: generic_trv}
       sensors: {temperature: {entity_id: sensor.gz_temp}}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
   rooms:
@@ -43,7 +43,7 @@ roommind:
       climate_mode: heat_only
       comfort_temp: 21.0
 timeline:
-  - {at: "+30m", do: roommind.ws, type: roommind/rooms/delete, area_id: gaestezimmer}
+  - {at: "+30m", do: thermalaccountant.ws, type: thermalaccountant/rooms/delete, area_id: gaestezimmer}
 expect:
   - {check: "dev('climate.gz_trv').active and dev('climate.gz_trv_2').active", at: "+25m", label: both thermostats heat before the delete}
   - {check: "room.gaestezimmer == null", at: "+35m", label: the room is gone}

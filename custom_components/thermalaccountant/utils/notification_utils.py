@@ -1,4 +1,4 @@
-"""Notification utilities for RoomMind.
+"""Notification utilities for ThermalAccountant.
 
 Provides throttled notification sending to HA notify entities with
 per-device home/away filtering and persistent-notification fallback.
@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
 
-NOTIF_PREFIX = "roommind_mold_"
+NOTIF_PREFIX = "thermalaccountant_mold_"
 # Per target; a phone push that hangs must not hold back the others or the fallback
 NOTIFY_TIMEOUT_S = 15
 
@@ -114,7 +114,7 @@ async def async_send_mold_notification(
         async_create(hass, message, title=title, notification_id=notification_id)
         return None
     task: asyncio.Task[None] = hass.async_create_background_task(
-        _async_deliver(hass, recipients, message, title, tag), name=f"roommind_notify_{tag}"
+        _async_deliver(hass, recipients, message, title, tag), name=f"thermalaccountant_notify_{tag}"
     )
     return task
 
@@ -156,7 +156,7 @@ async def _async_notify(hass: HomeAssistant, target: str, message: str, title: s
         raise ValueError("no notify entity or service with this name")
     data: dict = {"message": message, "title": title}
     if service.startswith("mobile_app_"):
-        data["data"] = {"tag": tag, "group": "roommind"}
+        data["data"] = {"tag": tag, "group": "thermalaccountant"}
     await hass.services.async_call("notify", service, data, blocking=True)
 
 
@@ -170,7 +170,7 @@ def dismiss_mold_notification(
     async_dismiss(hass, notification_id)
 
 
-STALL_NOTIF_PREFIX = "roommind_stall_"
+STALL_NOTIF_PREFIX = "thermalaccountant_stall_"
 
 
 def sensor_stall_notification_id(entity_id: str) -> str:
@@ -197,7 +197,7 @@ async def async_send_sensor_stall_notification(
     keyed per source so repeated cycles do not pile up; pushes are best-effort
     on top of it, never a replacement.
     """
-    title = "RoomMind: sensor suspended"
+    title = "ThermalAccountant: sensor suspended"
     message = (
         f"{entity_name} was suspended as a temperature source in this room: {reason}. "
         "It returns automatically once it reports a change."
@@ -229,5 +229,5 @@ async def async_send_sensor_stall_notification(
                 _LOGGER.warning("Failed to send sensor-stall notification to %s: %r", entity, err)
 
     return hass.async_create_background_task(
-        _deliver(), name=f"roommind_stall_{area_id}"
+        _deliver(), name=f"thermalaccountant_stall_{area_id}"
     )

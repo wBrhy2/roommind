@@ -296,7 +296,7 @@ export class RsSettingsCompressor extends RsSettingsBase {
 
   private _memberFilter = (entity: { entity_id: string }): boolean => {
     const id = entity.entity_id;
-    if (id.substring(id.indexOf(".") + 1).startsWith("roommind_")) return false;
+    if (id.substring(id.indexOf(".") + 1).startsWith("thermalaccountant_")) return false;
     for (const g of this.compressorGroups) {
       if (g.members.includes(id)) return false;
       if (g.master_entity === id) return false;
@@ -306,7 +306,7 @@ export class RsSettingsCompressor extends RsSettingsBase {
 
   private _masterFilter = (entity: { entity_id: string }): boolean => {
     const id = entity.entity_id;
-    if (id.substring(id.indexOf(".") + 1).startsWith("roommind_")) return false;
+    if (id.substring(id.indexOf(".") + 1).startsWith("thermalaccountant_")) return false;
     for (const g of this.compressorGroups) {
       if (g.members.includes(id)) return false;
       if (g.master_entity === id) return false;

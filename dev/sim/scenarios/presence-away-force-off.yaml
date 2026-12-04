@@ -20,7 +20,7 @@ house:
       sensors: {temperature: {entity_id: sensor.wz_temp}}
 people:
   - {id: anna, profile: commuter, rooms: {living: wohnzimmer}}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     presence_enabled: true

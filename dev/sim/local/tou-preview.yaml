@@ -23,7 +23,7 @@ helpers:
       options: ["On-Peak", "Mid-Peak", "Off-Peak", "Ultra-Low Overnight"]
       initial: "On-Peak"
 
-roommind:
+thermalaccountant:
   settings:
     tou_enabled: true
     tou_rate_entity: input_number.strompreis

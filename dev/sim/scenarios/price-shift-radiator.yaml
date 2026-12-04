@@ -4,7 +4,7 @@ description: >
   cheap night, expensive morning and evening). The heat-only bedroom (radiator, constant
   19 °C) follows the price by up to 1 K: it charges in cheap hours before an expensive
   stretch and coasts while it is expensive. Rooms without the option stay unchanged.
-  Compare against the same run with price_shift 0 (--set roommind.rooms.schlafzimmer.price_shift=0).
+  Compare against the same run with price_shift 0 (--set thermalaccountant.rooms.schlafzimmer.price_shift=0).
 refs: [257]
 tags: [price]
 extends: room-climate-entity-house
@@ -32,7 +32,7 @@ helpers:
               {% for h in range(24) %}{% set s = today_at('00:00') + timedelta(days=1, hours=h) %}
               {% set ns.out = ns.out + [{'start': s.isoformat(), 'end': (s + timedelta(hours=1)).isoformat(), 'value': p[h]}] %}
               {% endfor %}{{ ns.out }}
-roommind:
+thermalaccountant:
   settings:
     tou_enabled: true
     tou_rate_entity: sensor.strompreis

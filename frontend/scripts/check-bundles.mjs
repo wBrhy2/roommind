@@ -2,10 +2,10 @@
 // left the dashboard card bundle without the card (it built fine, dashboards showed an error).
 import { readFileSync } from "node:fs";
 
-const out = new URL("../../custom_components/roommind/frontend/", import.meta.url);
+const out = new URL("../../custom_components/thermalaccountant/frontend/", import.meta.url);
 const bundles = [
-  ["roommind-panel.js", "roommind-panel"],
-  ["roommind-card.js", "roommind-room-card"],
+  ["thermalaccountant-panel.js", "thermalaccountant-panel"],
+  ["thermalaccountant-card.js", "thermalaccountant-room-card"],
 ];
 
 let failed = false;

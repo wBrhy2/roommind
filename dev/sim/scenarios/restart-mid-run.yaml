@@ -9,19 +9,19 @@ tags: [infra, trv]
 duration: 2d
 timeline:
   - {at: "+0d04h07m", do: ha.restart}
-  - {at: "+0d07h14m", do: roommind.reload}
+  - {at: "+0d07h14m", do: thermalaccountant.reload}
   - {at: "+0d10h21m", do: ha.restart}
-  - {at: "+0d13h28m", do: roommind.reload}
+  - {at: "+0d13h28m", do: thermalaccountant.reload}
   - {at: "+0d16h35m", do: ha.restart}
-  - {at: "+0d19h42m", do: roommind.reload}
+  - {at: "+0d19h42m", do: thermalaccountant.reload}
   - {at: "+0d22h49m", do: ha.restart}
-  - {at: "+1d01h56m", do: roommind.reload}
+  - {at: "+1d01h56m", do: thermalaccountant.reload}
   - {at: "+1d04h03m", do: ha.restart}
-  - {at: "+1d07h10m", do: roommind.reload}
+  - {at: "+1d07h10m", do: thermalaccountant.reload}
   - {at: "+1d10h17m", do: ha.restart}
-  - {at: "+1d13h24m", do: roommind.reload}
+  - {at: "+1d13h24m", do: thermalaccountant.reload}
   - {at: "+1d16h31m", do: ha.restart}
-  - {at: "+1d19h38m", do: roommind.reload}
+  - {at: "+1d19h38m", do: thermalaccountant.reload}
   - {at: "+1d22h45m", do: ha.restart}
 expect:
   - {invariant: target_never_empty}

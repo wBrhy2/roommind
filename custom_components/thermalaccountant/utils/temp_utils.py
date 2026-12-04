@@ -1,4 +1,4 @@
-"""Temperature unit conversion utilities for RoomMind."""
+"""Temperature unit conversion utilities for ThermalAccountant."""
 
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant

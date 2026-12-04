@@ -128,7 +128,7 @@ export class RsSettingsReset extends RsSettingsBase {
     this._error = "";
     try {
       fireSaveStatus(this, "saving");
-      await this.hass.callWS({ type: "roommind/thermal/reset", area_id: areaId });
+      await this.hass.callWS({ type: "thermalaccountant/thermal/reset", area_id: areaId });
       fireSaveStatus(this, "saved");
       this._resetSelectedRoom = "";
       const done = this._historyOnly(areaId)
@@ -146,7 +146,7 @@ export class RsSettingsReset extends RsSettingsBase {
     this._error = "";
     try {
       fireSaveStatus(this, "saving");
-      await this.hass.callWS({ type: "roommind/thermal/reset_all" });
+      await this.hass.callWS({ type: "thermalaccountant/thermal/reset_all" });
       fireSaveStatus(this, "saved");
       this._resetSelectedRoom = "";
       showToast(this, localize("settings.reset_all_done", this.hass.language), this.hass.language);

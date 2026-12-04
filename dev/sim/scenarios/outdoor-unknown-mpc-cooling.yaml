@@ -9,7 +9,7 @@ description: >
 refs: [464]
 tags: [ac, outdoor-gate]
 duration: 5d
-roommind:
+thermalaccountant:
   settings:
     weather_entity-: ~
 timeline:

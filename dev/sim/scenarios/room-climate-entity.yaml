@@ -21,7 +21,7 @@ house:
 helpers:
   schedule:
     plan_wohnen: {weekdays: ["06:00-08:00", "16:30-22:30"], weekend: ["07:30-23:00"]}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
   rooms:
@@ -33,10 +33,10 @@ roommind:
       comfort_temp: 21.0
       eco_temp: 18.0
 timeline:
-  - {at: "+0d10h", do: ha.service, service: climate.set_temperature, data: {entity_id: climate.roommind_wohnzimmer, temperature: 22.5}}
-  - {at: "+0d23h", do: ha.service, service: climate.set_preset_mode, data: {entity_id: climate.roommind_wohnzimmer, preset_mode: comfort}}
-  - {at: "+1d16h", do: ha.service, service: climate.set_hvac_mode, data: {entity_id: climate.roommind_wohnzimmer, hvac_mode: "off"}}
-  - {at: "+1d19h", do: ha.service, service: climate.set_hvac_mode, data: {entity_id: climate.roommind_wohnzimmer, hvac_mode: heat}}
+  - {at: "+0d10h", do: ha.service, service: climate.set_temperature, data: {entity_id: climate.thermalaccountant_wohnzimmer, temperature: 22.5}}
+  - {at: "+0d23h", do: ha.service, service: climate.set_preset_mode, data: {entity_id: climate.thermalaccountant_wohnzimmer, preset_mode: comfort}}
+  - {at: "+1d16h", do: ha.service, service: climate.set_hvac_mode, data: {entity_id: climate.thermalaccountant_wohnzimmer, hvac_mode: "off"}}
+  - {at: "+1d19h", do: ha.service, service: climate.set_hvac_mode, data: {entity_id: climate.thermalaccountant_wohnzimmer, hvac_mode: heat}}
 expect:
   - {check: "room.wohnzimmer.override_active == true and room.wohnzimmer.heat_target == 22.5", at: "+0d10h05m", label: set temperature holds}
   - {check: "room.wohnzimmer.override_active == true", at: "+0d16h25m", label: hold lasts until the schedule changes}

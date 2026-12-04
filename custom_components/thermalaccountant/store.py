@@ -1,4 +1,4 @@
-"""Room persistence layer for RoomMind."""
+"""Room persistence layer for ThermalAccountant."""
 
 from __future__ import annotations
 
@@ -140,8 +140,8 @@ def _migrate_room(room: dict) -> dict:
 _ORPHAN_SETTINGS_KEYS = ("heating_threshold", "cooling_threshold", "price_entity")
 
 
-class RoomMindStore:
-    """Manage room configuration storage for RoomMind."""
+class ThermalAccountantStore:
+    """Manage room configuration storage for ThermalAccountant."""
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialise the store."""

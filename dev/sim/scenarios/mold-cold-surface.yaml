@@ -12,7 +12,7 @@ house:
       exterior_wall_m2: 12
       initial: {temperature: 9.0, humidity: 80}
       neighbors: {bad: closed_door, wohnzimmer: closed_door}
-roommind:
+thermalaccountant:
   settings:
     mold_f_rsi: 0.65
 expect:

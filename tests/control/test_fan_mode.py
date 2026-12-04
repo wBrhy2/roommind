@@ -6,14 +6,14 @@ from unittest.mock import ANY, MagicMock
 
 import pytest
 
-from custom_components.roommind.const import MODE_IDLE, TargetTemps
-from custom_components.roommind.control.mpc_controller import (
+from custom_components.thermalaccountant.const import MODE_IDLE, TargetTemps
+from custom_components.thermalaccountant.control.mpc_controller import (
     MPCController,
     _last_commands,
     async_idle_device,
     clear_command_cache,
 )
-from custom_components.roommind.control.thermal_model import RoomModelManager
+from custom_components.thermalaccountant.control.thermal_model import RoomModelManager
 
 from .conftest import build_hass, make_room
 
@@ -814,7 +814,7 @@ async def test_mpc_apply_heat_source_inactive_trv_low():
         },
     ]
 
-    from custom_components.roommind.managers.heat_source_orchestrator import (
+    from custom_components.thermalaccountant.managers.heat_source_orchestrator import (
         DeviceCommand,
         HeatSourcePlan,
     )
@@ -1461,7 +1461,7 @@ async def test_mpc_apply_idle_force_off_keeps_low_exempt():
 @pytest.mark.asyncio
 async def test_speed_from_an_earlier_fan_only_period_does_not_count():
     """Back in fan_only after cooling: a speed that failed to go out now is retried, not taken from before."""
-    from custom_components.roommind.control.mpc_controller import _remember_command
+    from custom_components.thermalaccountant.control.mpc_controller import _remember_command
 
     clear_command_cache()
     hass = build_hass()
@@ -1495,7 +1495,7 @@ async def test_speed_from_an_earlier_fan_only_period_does_not_count():
     ],
 )
 def test_match_fan_mode(fan_modes, desired, expected):
-    from custom_components.roommind.control.mpc_controller import match_fan_mode
+    from custom_components.thermalaccountant.control.mpc_controller import match_fan_mode
 
     state = MagicMock()
     state.attributes = {"fan_modes": fan_modes}

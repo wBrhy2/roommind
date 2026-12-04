@@ -14,7 +14,7 @@ ACTIVE_MODES = ("heat", "cool", "heat_cool", "auto", "dry", "on")
 
 
 def decided_mode(room: dict[str, Any]) -> str | None:
-    """RoomMind's own decision; ``mode`` shows what a held unit does (#452)."""
+    """ThermalAccountant's own decision; ``mode`` shows what a held unit does (#452)."""
     return room.get("commanded_mode") or room.get("mode")
 
 
@@ -124,7 +124,7 @@ def _run_overshoot(run: RunData, area: str) -> dict[str, Any]:
 
 
 def _room_metrics(run: RunData, area: str) -> dict[str, Any]:
-    """Comfort metrics against the targets RoomMind reported.
+    """Comfort metrics against the targets ThermalAccountant reported.
 
     Heat overshoot is measured against the highest heat target of the next
     ``PREHEAT_LOOKAHEAD_S``, so warming up ahead of a comfort block is not overshoot.
@@ -142,7 +142,7 @@ def _room_metrics(run: RunData, area: str) -> dict[str, Any]:
     ``HOLD_REF_LOOKBACK_S`` before to ``PREHEAT_LOOKAHEAD_S`` after, so neither a hold
     that runs into a setback nor one during pre-heating is booked against the eco target.
 
-    ``heating_without_source_h``: RoomMind decided to heat, but heat source
+    ``heating_without_source_h``: ThermalAccountant decided to heat, but heat source
     orchestration picked no source, so nothing ran.
 
     ``mold_prevention_switches`` / ``mold_prevention_h``: how often mold prevention
@@ -150,7 +150,7 @@ def _room_metrics(run: RunData, area: str) -> dict[str, Any]:
     warning flaps every few minutes.
 
     ``heating_h_cheap`` / ``_normal`` / ``_expensive``: heating hours by the electricity
-    price level RoomMind reported, ``price_shift_h`` how long the price moved the target.
+    price level ThermalAccountant reported, ``price_shift_h`` how long the price moved the target.
     """
     under = over = over_heat = coast_kh = above_band = in_band = covered = 0.0
     upcoming = _upcoming_heat(run, area)
@@ -284,14 +284,14 @@ def _room_metrics(run: RunData, area: str) -> dict[str, Any]:
 
 
 def _air_quality_metrics(run: RunData, area: str) -> dict[str, Any]:
-    """Air quality and the ventilation RoomMind runs for it (#267).
+    """Air quality and the ventilation ThermalAccountant runs for it (#267).
 
-    ``air_bad_h``: how long RoomMind judged the air bad. ``ventilation_starts`` /
-    ``ventilation_on_h``: runs of the room's ventilation that RoomMind switched on;
-    ``ventilation_shortest_run_min`` is the shortest one RoomMind ended itself (min run
+    ``air_bad_h``: how long ThermalAccountant judged the air bad. ``ventilation_starts`` /
+    ``ventilation_on_h``: runs of the room's ventilation that ThermalAccountant switched on;
+    ``ventilation_shortest_run_min`` is the shortest one ThermalAccountant ended itself (min run
     check), None without one; ``ventilation_ended_by_hand``: runs that ended because the
-    unit was switched off by someone (it read off while RoomMind still ran it).
-    ``co2_max`` / ``co2_over_1000_h`` from the reading RoomMind saw.
+    unit was switched off by someone (it read off while ThermalAccountant still ran it).
+    ``co2_max`` / ``co2_over_1000_h`` from the reading ThermalAccountant saw.
     """
     unit = (run.rooms_config().get(area) or {}).get("ventilation_entity")
     bad_h = on_h = over_h = 0.0
@@ -345,7 +345,7 @@ def _device_metrics(run: RunData, eid: str, duration_h: float) -> dict[str, Any]
     ``valve_travel_per_day`` (TRVs): summed valve movement in full strokes per day, from the
     samples, so reversals within one sample interval are missed. ``valve_commands_per_hour``
     (TRVs with direct valve control): ``number.set_value`` calls on its opening/closing entities.
-    ``setpoint_lost_h``: in heat, RoomMind's last accepted setpoint lies above the room, but the
+    ``setpoint_lost_h``: in heat, ThermalAccountant's last accepted setpoint lies above the room, but the
     device's own setpoint does not (it dropped the value), so the device cannot heat.
     """
     cmds = [c for c in run.commands if c["entity_id"] == eid]
@@ -428,18 +428,18 @@ SUNNY_HOURS = (11, 17)  # local hours in which a sunny day should see shading
 
 
 def _cover_metrics(run: RunData, eid: str, area: str) -> dict[str, Any]:
-    """Moves RoomMind commanded and how the cover shaded, per local calendar day.
+    """Moves ThermalAccountant commanded and how the cover shaded, per local calendar day.
 
     Manual moves from the timeline are world actions, not service calls, so only
-    RoomMind's own commands count; ``earliest_first_move_h`` / ``mean_first_move_h``
+    ThermalAccountant's own commands count; ``earliest_first_move_h`` / ``mean_first_move_h``
     are the local time (decimal hours) of the first command of a day.
     ``max_commands_per_day_unattended`` leaves out days with a timeline
-    ``cover.manual`` on this cover (RoomMind reacting to it is expected).
+    ``cover.manual`` on this cover (ThermalAccountant reacting to it is expected).
     ``mean_shaded_position`` averages the position while shading (below
     ``COVER_SHADED_BELOW``). ``sunny_days_unshaded`` counts days with a GHI
     peak of at least ``SUNNY_GHI_W_M2`` on which the cover never shaded within
     ``SUNNY_HOURS``; ``shaded_while_heating_h`` the hours a shading cover overlapped
-    with RoomMind reporting the room as heating.
+    with ThermalAccountant reporting the room as heating.
     """
     tz = ZoneInfo(run.scenario.location.time_zone)
 
@@ -496,7 +496,7 @@ def _cover_metrics(run: RunData, eid: str, area: str) -> dict[str, Any]:
 
 
 def _model_metrics(run: RunData) -> dict[str, Any]:
-    """RoomMind's learned EKF parameters next to the simulation's lumped ground truth."""
+    """ThermalAccountant's learned EKF parameters next to the simulation's lumped ground truth."""
     from ..physics.zone import ZoneParams
 
     thermal = run.storage.get("thermal_data") or {}
@@ -530,9 +530,9 @@ def _model_metrics(run: RunData) -> dict[str, Any]:
 
 
 def _truth_beta_device(run: RunData, area: str, capacity_j_k: float, action: str) -> float | None:
-    """Heating/cooling rate in RoomMind's units (K/h at full label), from the room's devices.
+    """Heating/cooling rate in ThermalAccountant's units (K/h at full label), from the room's devices.
 
-    RoomMind labels a step with the share of its devices that report ``action``, so the
+    ThermalAccountant labels a step with the share of its devices that report ``action``, so the
     truth is the delivered sensible power per unit of that share: sum(P) / sum(share).
     """
     eids = [d.entity_id for d in run.scenario.rooms[area].devices]
@@ -551,9 +551,9 @@ def _truth_beta_device(run: RunData, area: str, capacity_j_k: float, action: str
 
 
 def _truth_beta_s(run: RunData, area: str, capacity_j_k: float) -> float | None:
-    """Solar gain in RoomMind's units (K/h per kW/m² GHI, lumped capacity), fitted over the run.
+    """Solar gain in ThermalAccountant's units (K/h per kW/m² GHI, lumped capacity), fitted over the run.
 
-    Uses the simulation's GHI; RoomMind estimates its own from cloud cover, so expect
+    Uses the simulation's GHI; ThermalAccountant estimates its own from cloud cover, so expect
     some ten percent difference even for a perfect filter.
     """
     sxy = sxx = 0.0

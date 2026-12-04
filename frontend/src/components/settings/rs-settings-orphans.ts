@@ -93,7 +93,7 @@ export class RsSettingsOrphans extends RsSettingsBase {
     fireSaveStatus(this, "saving");
     this._error = "";
     try {
-      await this.hass.callWS({ type: "roommind/rooms/delete", area_id: areaId });
+      await this.hass.callWS({ type: "thermalaccountant/rooms/delete", area_id: areaId });
       this._deleted(areaId);
     } catch (err) {
       if ((err as { code?: string })?.code === "not_found") {
@@ -102,7 +102,7 @@ export class RsSettingsOrphans extends RsSettingsBase {
         return;
       }
       // eslint-disable-next-line no-console
-      console.debug("[RoomMind] delete room without area:", err);
+      console.debug("[ThermalAccountant] delete room without area:", err);
       const l = this.hass.language;
       this._error = errorText(err, localize("detail.delete_error", l), l);
       fireSaveStatus(this, "error");

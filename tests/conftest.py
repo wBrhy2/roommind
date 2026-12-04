@@ -1,4 +1,4 @@
-"""Fixtures for RoomMind tests."""
+"""Fixtures for ThermalAccountant tests."""
 
 from __future__ import annotations
 
@@ -9,20 +9,20 @@ from zoneinfo import ZoneInfo
 import pytest
 from homeassistant.util import dt as dt_util
 
-from custom_components.roommind.control.mpc_controller import clear_command_cache
-from custom_components.roommind.store import RoomMindStore
+from custom_components.thermalaccountant.control.mpc_controller import clear_command_cache
+from custom_components.thermalaccountant.store import ThermalAccountantStore
 
 
 @pytest.fixture(autouse=True)
 def _ha_default_timezone():
-    """Set HA's configured timezone from the ``ROOMMIND_TEST_TZ`` env var.
+    """Set HA's configured timezone from the ``THERMALACCOUNTANT_TEST_TZ`` env var.
 
     Autouse + function-scoped so every test starts from a known HA timezone and
     the previous value is restored afterwards. This isolates tests that mutate
     ``dt_util.DEFAULT_TIME_ZONE`` themselves (e.g. the schedule-resolution tests
     in ``test_schedule_utils.py``, which pin non-UTC zones via a context manager).
     """
-    tz_name = os.environ.get("ROOMMIND_TEST_TZ", "UTC")
+    tz_name = os.environ.get("THERMALACCOUNTANT_TEST_TZ", "UTC")
     original = dt_util.get_default_time_zone()
     dt_util.set_default_time_zone(ZoneInfo(tz_name))
     try:
@@ -191,8 +191,8 @@ def mock_config_entry():
 
 @pytest.fixture
 def store(hass):
-    """Return a RoomMindStore with mocked HA storage backend."""
-    s = RoomMindStore(hass)
+    """Return a ThermalAccountantStore with mocked HA storage backend."""
+    s = ThermalAccountantStore(hass)
     s._store = AsyncMock()
     s._store.async_load = AsyncMock(return_value=None)
     s._store.async_save = AsyncMock()

@@ -1,1 +1,1 @@
-"""RoomMind simulation environment."""
+"""ThermalAccountant simulation environment."""

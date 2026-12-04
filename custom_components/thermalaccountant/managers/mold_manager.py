@@ -1,4 +1,4 @@
-"""Mold risk detection and prevention manager for RoomMind."""
+"""Mold risk detection and prevention manager for ThermalAccountant."""
 
 from __future__ import annotations
 
@@ -134,7 +134,7 @@ class MoldManager:
                             f"{current_humidity:.0f}% humidity in the room, "
                             f"about {surface_rh:.0f}% at the coldest spot of the wall"
                         ),
-                        title="RoomMind: mold risk",
+                        title="ThermalAccountant: mold risk",
                         tag_suffix="risk",
                     )
                     self._throttler.record_sent(f"detect_{area_id}")
@@ -218,7 +218,7 @@ class MoldManager:
                     f"heating target raised by "
                     f"{celsius_delta_to_ha_fn(result.prevention_delta):.0f}{ha_temp_unit_str_fn()}"
                 ),
-                title="RoomMind: mold prevention",
+                title="ThermalAccountant: mold prevention",
                 tag_suffix="prevention",
             )
             self._throttler.record_sent(f"prevent_{area_id}")

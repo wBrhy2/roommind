@@ -6,8 +6,8 @@ import time
 
 import pytest
 
-from custom_components.roommind.const import MODE_HEATING, MODE_IDLE
-from custom_components.roommind.utils.activity_log import (
+from custom_components.thermalaccountant.const import MODE_HEATING, MODE_IDLE
+from custom_components.thermalaccountant.utils.activity_log import (
     KIND_MODE,
     KIND_OVERRIDE,
     KIND_PRESENCE,
@@ -113,8 +113,8 @@ def test_observe_records_manual_hold(activity_coordinator) -> None:
 
 
 def test_serialize_mpc_plan_caps_the_horizon() -> None:
-    from custom_components.roommind.const import ACTIVITY_LOG_PLAN_BLOCKS
-    from custom_components.roommind.coordinator import RoomMindCoordinator
+    from custom_components.thermalaccountant.const import ACTIVITY_LOG_PLAN_BLOCKS
+    from custom_components.thermalaccountant.coordinator import ThermalAccountantCoordinator
 
     plan = type(
         "P",
@@ -128,10 +128,10 @@ def test_serialize_mpc_plan_caps_the_horizon() -> None:
             "lookahead_blocks": 6,
         },
     )()
-    view = RoomMindCoordinator._serialize_mpc_plan(plan)
+    view = ThermalAccountantCoordinator._serialize_mpc_plan(plan)
     assert view is not None
     assert view["truncated"] is True
     assert len(view["actions"]) == ACTIVITY_LOG_PLAN_BLOCKS
     assert len(view["temperatures"]) == ACTIVITY_LOG_PLAN_BLOCKS + 1
     assert view["power_fractions"][0] == 0.8
-    assert RoomMindCoordinator._serialize_mpc_plan(None) is None
+    assert ThermalAccountantCoordinator._serialize_mpc_plan(None) is None

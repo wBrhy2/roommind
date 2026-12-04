@@ -1,7 +1,7 @@
 [project]
-name = "roommind-sim"
+name = "thermalaccountant-sim"
 version = "0.1.0"
-description = "Simulated home + controllable clock for testing RoomMind in a real Home Assistant"
+description = "Simulated home + controllable clock for testing ThermalAccountant in a real Home Assistant"
 requires-python = ">=3.13"
 dependencies = ["pyyaml"]
 

@@ -11,8 +11,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from custom_components.roommind.const import DEFAULT_COMFORT_COOL, DEFAULT_ECO_COOL, TargetTemps
-from custom_components.roommind.utils.schedule_utils import cap_cool_only_heat, make_target_resolver
+from custom_components.thermalaccountant.const import DEFAULT_COMFORT_COOL, DEFAULT_ECO_COOL, TargetTemps
+from custom_components.thermalaccountant.utils.schedule_utils import cap_cool_only_heat, make_target_resolver
 
 from .coordinator.conftest import SAMPLE_ROOM, _create_coordinator, _make_store_mock, make_mock_states_get
 
@@ -103,7 +103,7 @@ async def test_coordinator_resolves_a_consistent_cool_only_band(hass, mock_confi
         "comfort_cool": 24.0,
     }
     store = _make_store_mock({"living_room_abc12345": room})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.states.get = MagicMock(side_effect=make_mock_states_get(temp="25.0"))
     hass.services.async_call = AsyncMock()
     coordinator = _create_coordinator(hass, mock_config_entry)

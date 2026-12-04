@@ -1,6 +1,6 @@
 /**
  * Shared device utilities for the unified device model.
- * Mirrors backend logic from custom_components/roommind/utils/device_utils.py.
+ * Mirrors backend logic from custom_components/thermalaccountant/utils/device_utils.py.
  */
 
 import type { ClimateMode, DeviceConfig, HassEntity, HomeAssistant } from "../types";
@@ -89,6 +89,6 @@ export interface FanModeOption {
  * domain's names apply; speeds Home Assistant does not know stay as the device reports them.
  */
 export function fanModeLabel(hass: HomeAssistant, mode: string, stateObj?: HassEntity): string {
-  const st = stateObj ?? { entity_id: "climate.roommind_fan_mode", state: "", attributes: {} };
+  const st = stateObj ?? { entity_id: "climate.thermalaccountant_fan_mode", state: "", attributes: {} };
   return hass.formatEntityAttributeValue?.(st, "fan_mode", mode) || mode;
 }

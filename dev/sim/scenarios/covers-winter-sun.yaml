@@ -6,7 +6,7 @@ description: >
 tags: [covers, solar, ac]
 start: 2026-01-12T00:00
 duration: 5d
-roommind:
+thermalaccountant:
   rooms:
     wohnzimmer:
       covers_outdoor_min_temp: 10

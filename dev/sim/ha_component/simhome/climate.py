@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from roommind_sim.devices import SimDevice
+from thermalaccountant_sim.devices import SimDevice
 
 from .const import DOMAIN
 from .entity import SimEntity

@@ -12,9 +12,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from custom_components.roommind.const import TargetTemps
-from custom_components.roommind.utils.price_utils import PriceSignal, PriceSlot
-from custom_components.roommind.utils.schedule_utils import make_target_resolver, price_shifted
+from custom_components.thermalaccountant.const import TargetTemps
+from custom_components.thermalaccountant.utils.price_utils import PriceSignal, PriceSlot
+from custom_components.thermalaccountant.utils.schedule_utils import make_target_resolver, price_shifted
 
 from .conftest import SAMPLE_ROOM, _create_coordinator, _make_store_mock, make_mock_states_get
 
@@ -29,7 +29,7 @@ async def _cycle(hass, entry, room, price=("off", None), settings=None):
         "tou_rate_entity": "binary_sensor.cheap",
         **(settings or {}),
     }
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.states.get = MagicMock(
         side_effect=make_mock_states_get(schedule_state="on", extra={"binary_sensor.cheap": price})
     )
@@ -140,7 +140,7 @@ def test_price_shifted_without_signal_or_outdoor_room():
 
 
 def test_band_in_force_takes_the_price_shift_off_again():
-    from custom_components.roommind.utils.schedule_utils import band_in_force
+    from custom_components.thermalaccountant.utils.schedule_utils import band_in_force
 
     live = {
         "heat_target": 24.0,
@@ -158,7 +158,7 @@ def test_band_in_force_takes_the_price_shift_off_again():
 async def test_controller_never_gets_the_legacy_resolver_under_tou(hass, mock_config_entry, monkeypatch, shift):
     """With TOU on the store layer is the only target mover: the controller must
     not receive the legacy price-shift resolver at any shift value."""
-    from custom_components.roommind.control import mpc_controller
+    from custom_components.thermalaccountant.control import mpc_controller
 
     seen: list = []
     real_init = mpc_controller.MPCController.__init__

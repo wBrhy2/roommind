@@ -10,7 +10,7 @@ import pytest
 from homeassistant.core import State
 from homeassistant.util import dt as dt_util
 
-from custom_components.roommind.utils import schedule_utils
+from custom_components.thermalaccountant.utils import schedule_utils
 
 from .conftest import (
     SAMPLE_ROOM,
@@ -31,7 +31,7 @@ OCCUPANCY_ROOM = {
 
 async def _run(hass, mock_config_entry, room, motion_state="off", settings=None, changed_ago_s=3600.0, **states):
     store = _make_store_mock({AREA: room}, settings)
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     base = make_mock_states_get(**states)
     motion = State(MOTION, motion_state, last_changed=dt_util.utcnow() - timedelta(seconds=changed_ago_s))
     hass.states.get = lambda eid: motion if eid == MOTION else base(eid)

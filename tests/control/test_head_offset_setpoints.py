@@ -6,10 +6,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from custom_components.roommind.const import MODE_COOLING, MODE_HEATING, MODE_IDLE, TargetTemps
-from custom_components.roommind.control.mpc_controller import MPCController, clear_command_cache
-from custom_components.roommind.control.thermal_model import RoomModelManager
-from custom_components.roommind.managers.head_offset_tracker import HeadOffsetTracker
+from custom_components.thermalaccountant.const import MODE_COOLING, MODE_HEATING, MODE_IDLE, TargetTemps
+from custom_components.thermalaccountant.control.mpc_controller import MPCController, clear_command_cache
+from custom_components.thermalaccountant.control.thermal_model import RoomModelManager
+from custom_components.thermalaccountant.managers.head_offset_tracker import HeadOffsetTracker
 
 from .conftest import build_hass, make_room
 

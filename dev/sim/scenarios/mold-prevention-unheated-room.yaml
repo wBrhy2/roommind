@@ -40,7 +40,7 @@ house:
       sensors:
         temperature: {entity_id: sensor.flur_temp}
         humidity: {entity_id: sensor.flur_feuchte}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     outdoor_humidity_sensor: sensor.aussen_feuchte

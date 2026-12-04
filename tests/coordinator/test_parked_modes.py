@@ -1,6 +1,6 @@
 """Tests for parked climate modes in the coordinator update cycle.
 
-The parked modes (fan_only / dry / device_auto / off) stop RoomMind's
+The parked modes (fan_only / dry / device_auto / off) stop ThermalAccountant's
 temperature control and hold the room's devices in the mode itself; a
 change-mode tariff rule parks the same way for its window only.
 """
@@ -11,8 +11,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from custom_components.roommind.const import MODE_FAN, MODE_IDLE
-from custom_components.roommind.control.mpc_controller import clear_command_cache
+from custom_components.thermalaccountant.const import MODE_FAN, MODE_IDLE
+from custom_components.thermalaccountant.control.mpc_controller import clear_command_cache
 from tests.conftest import make_mock_states_get
 
 from .conftest import SAMPLE_ROOM, _create_coordinator, _make_store_mock
@@ -42,7 +42,7 @@ def _calls(hass, service):
 async def _cycle(hass, entry, *, room, settings=None, states=None):
     store = _make_store_mock({room["area_id"]: room}, settings or {})
     store.async_update_room = AsyncMock()
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     extra = dict(states or {})
     ac_mode = extra.pop("_ac_mode", "off")
 
@@ -217,7 +217,7 @@ async def test_change_mode_hold_cancelled_by_hand_mode_change(hass, mock_config_
     settings = {"tou_enabled": True, "tou_period_entity": "sensor.tou_period", "tou_rules": [rule]}
     store = _make_store_mock({room["area_id"]: room}, settings)
     store.async_update_room = AsyncMock()
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
 
     def _get(entity_id):
         if entity_id == AC["entity_id"]:

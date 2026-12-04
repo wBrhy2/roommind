@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from custom_components.roommind.control.analytics_simulator import (
+from custom_components.thermalaccountant.control.analytics_simulator import (
     _simulate_bangbang,
     _simulate_mpc,
     _simulate_window_open,
@@ -15,7 +15,7 @@ from custom_components.roommind.control.analytics_simulator import (
     compute_observed_idle_rate,
     simulate_prediction,
 )
-from custom_components.roommind.control.thermal_model import RCModel, ThermalEKF
+from custom_components.thermalaccountant.control.thermal_model import RCModel, ThermalEKF
 
 # ---------------------------------------------------------------------------
 # compute_observed_idle_rate
@@ -1057,7 +1057,7 @@ def test_rebound_charge_warms_the_idle_prediction(mpc_active):
 )
 def test_prediction_uses_the_run_system_of_the_heating_source(monkeypatch, run_system, expected_type, expected_min_run):
     """AC heating alone in an orchestrated UFH room: the prediction plans with AC run rules, like the controller."""
-    import custom_components.roommind.control.analytics_simulator as sim_mod
+    import custom_components.thermalaccountant.control.analytics_simulator as sim_mod
 
     seen: dict = {}
     real_init = sim_mod.MPCOptimizer.__init__

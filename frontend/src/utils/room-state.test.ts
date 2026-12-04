@@ -126,7 +126,7 @@ describe("roomHints air quality (#267)", () => {
     expect(hintText(hints[1], "en")).toBe("CO₂ 1.350 ppm, air the room");
   });
 
-  test("says when RoomMind ventilates, and VOC has no figure", () => {
+  test("says when ThermalAccountant ventilates, and VOC has no figure", () => {
     const venting = roomHints(
       room({
         co2: 1100,

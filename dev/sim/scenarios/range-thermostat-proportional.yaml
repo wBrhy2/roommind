@@ -12,7 +12,7 @@ house:
     schlafzimmer:
       devices:
         - {entity_id: climate.schlafzimmer_thermostat, profile: range_only_thermostat}
-roommind:
+thermalaccountant:
   settings:
     compressor_groups: []
   rooms:

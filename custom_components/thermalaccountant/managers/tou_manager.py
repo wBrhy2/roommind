@@ -1,4 +1,4 @@
-"""Time-of-Use (TOU) tariff manager for RoomMind.
+"""Time-of-Use (TOU) tariff manager for ThermalAccountant.
 
 Reads the configured tariff source (rate/period/next-change sensors, tariff
 calendars, manual rate windows, or plain tier flags) and builds a per-cycle
@@ -142,7 +142,7 @@ DecayFn = tuple[float, float]
 
 
 def normalize_period_state(state: str) -> str:
-    """Map a period sensor state (any tariff wording) onto a RoomMind tier.
+    """Map a period sensor state (any tariff wording) onto a ThermalAccountant tier.
 
     Order matters: ``ulo_off_peak`` contains both "off" and "peak" and must
     resolve to off, while ``ulo_on_peak`` resolves to peak and ``ulo_overnight``

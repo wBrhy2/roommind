@@ -7,7 +7,7 @@ import random
 
 import pytest
 
-from custom_components.roommind.control.thermal_model import (
+from custom_components.thermalaccountant.control.thermal_model import (
     RCModel,
     RoomModelManager,
     ThermalEKF,
@@ -2215,7 +2215,7 @@ def test_ekf_update_step_without_predict_uses_full_gain():
 
 def test_last_update_time_is_kept_and_survives_a_save(monkeypatch):
     """The analytics model card shows when the model last learned; older stores have no stamp."""
-    import custom_components.roommind.control.thermal_model as tm
+    import custom_components.thermalaccountant.control.thermal_model as tm
 
     ekf = ThermalEKF()
     assert ekf._last_update_at is None

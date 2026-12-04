@@ -50,8 +50,8 @@ ACTIONS: dict[str, set[str]] = {
     "humidity.event": {"room"},
     "ha.service": {"service"},
     "ha.restart": set(),
-    "roommind.reload": set(),
-    "roommind.ws": {"type"},
+    "thermalaccountant.reload": set(),
+    "thermalaccountant.ws": {"type"},
     "sim.param": {"path", "value"},
     "clock.speed": {"factor"},
     "clock.pause": set(),
@@ -192,7 +192,7 @@ def load_scenario_dict(data: dict[str, Any]) -> Scenario:
         outdoor_sensors=outdoor,
         people=people,
         helpers=helpers,
-        roommind=data.get("roommind") or {},
+        thermalaccountant=data.get("thermalaccountant") or {},
         timeline=timeline,
         expect=expect,
         known_failure=data.get("known_failure"),
@@ -333,8 +333,8 @@ def _check_entity_id(eid: Any, domain: str, where: str) -> None:
         raise ScenarioError(f"invalid entity_id {eid!r}", where)
     if not eid.startswith(f"{domain}."):
         raise ScenarioError(f"entity_id {eid!r} must be in domain {domain}", where)
-    if eid.split(".", 1)[1].startswith("roommind_"):
-        raise ScenarioError("entity ids starting with roommind_ are reserved by RoomMind", where)
+    if eid.split(".", 1)[1].startswith("thermalaccountant_"):
+        raise ScenarioError("entity ids starting with thermalaccountant_ are reserved by ThermalAccountant", where)
 
 
 def _name_from(eid: str) -> str:
@@ -366,9 +366,9 @@ def _validate(scn: Scenario) -> None:
         if eid not in known:
             raise ScenarioError(f"references {eid!r}, which the scenario does not define", where)
 
-    rm = scn.roommind
+    rm = scn.thermalaccountant
     for area_id, room in (rm.get("rooms") or {}).items():
-        where = f"roommind.rooms.{area_id}"
+        where = f"thermalaccountant.rooms.{area_id}"
         if area_id not in scn.rooms:
             raise ScenarioError("room is not defined in house.rooms", where)
         for i, dev in enumerate(room.get("devices") or []):
@@ -385,13 +385,13 @@ def _validate(scn: Scenario) -> None:
                 check(sched.get("entity_id"), f"{where}.{key}[{i}]")
     settings = rm.get("settings") or {}
     for key in ("outdoor_temp_sensor", "outdoor_humidity_sensor", "weather_entity"):
-        check(settings.get(key), f"roommind.settings.{key}")
+        check(settings.get(key), f"thermalaccountant.settings.{key}")
     for i, eid in enumerate(settings.get("presence_persons") or []):
-        check(eid, f"roommind.settings.presence_persons[{i}]")
+        check(eid, f"thermalaccountant.settings.presence_persons[{i}]")
     for i, group in enumerate(settings.get("compressor_groups") or []):
         for eid in group.get("members") or []:
-            check(eid, f"roommind.settings.compressor_groups[{i}].members")
-        check(group.get("master_entity"), f"roommind.settings.compressor_groups[{i}].master_entity")
+            check(eid, f"thermalaccountant.settings.compressor_groups[{i}].members")
+        check(group.get("master_entity"), f"thermalaccountant.settings.compressor_groups[{i}].master_entity")
     for item in scn.timeline:
         for key in ("entity_id",):
             if key in item.args and item.action not in ("entity.remove",):

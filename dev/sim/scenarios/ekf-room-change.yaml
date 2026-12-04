@@ -19,8 +19,8 @@ timeline:
   - {at: "+4d", do: sim.param, path: device.climate.kueche_trv.design_factor, value: 2.6}
   - {at: "+4d", do: sim.param, path: room.schlafzimmer.h_air_out, value: 4.654}
   - {at: "+4d", do: sim.param, path: room.schlafzimmer.h_mass_out, value: 2.76}
-  - {at: "+4d00h05m", do: roommind.ws, type: roommind/model/boost_learning, area_id: kueche}
-  - {at: "+4d00h05m", do: roommind.ws, type: roommind/model/boost_learning, area_id: wohnzimmer}
+  - {at: "+4d00h05m", do: thermalaccountant.ws, type: thermalaccountant/model/boost_learning, area_id: kueche}
+  - {at: "+4d00h05m", do: thermalaccountant.ws, type: thermalaccountant/model/boost_learning, area_id: wohnzimmer}
 expect:
   - {invariant: no_rejected_commands}
   - {invariant: setpoints_within_device_range}

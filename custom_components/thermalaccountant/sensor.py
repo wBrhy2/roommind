@@ -1,4 +1,4 @@
-"""Sensor platform for RoomMind."""
+"""Sensor platform for ThermalAccountant."""
 
 from __future__ import annotations
 
@@ -13,24 +13,24 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
-from .coordinator import RoomMindCoordinator
+from .coordinator import ThermalAccountantCoordinator
 from .utils.area_utils import rooms_with_area
 
 
-def _create_room_entities(coordinator: RoomMindCoordinator, area_id: str) -> list[SensorEntity]:
+def _create_room_entities(coordinator: ThermalAccountantCoordinator, area_id: str) -> list[SensorEntity]:
     """Create the standard set of sensor entities for a room."""
     return [
-        RoomMindTargetTemperatureSensor(coordinator, area_id),
-        RoomMindModeSensor(coordinator, area_id),
+        ThermalAccountantTargetTemperatureSensor(coordinator, area_id),
+        ThermalAccountantModeSensor(coordinator, area_id),
     ]
 
 
-def _create_global_entities(coordinator: RoomMindCoordinator) -> list[SensorEntity]:
+def _create_global_entities(coordinator: ThermalAccountantCoordinator) -> list[SensorEntity]:
     """Create the integration-wide sensors (tariff state)."""
     return [
-        RoomMindEnergyRateSensor(coordinator),
-        RoomMindEnergyPeriodSensor(coordinator),
-        RoomMindEnergyNextChangeSensor(coordinator),
+        ThermalAccountantEnergyRateSensor(coordinator),
+        ThermalAccountantEnergyPeriodSensor(coordinator),
+        ThermalAccountantEnergyNextChangeSensor(coordinator),
     ]
 
 
@@ -39,8 +39,8 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up RoomMind sensor entities from a config entry."""
-    coordinator: RoomMindCoordinator = hass.data[DOMAIN][entry.entry_id]
+    """Set up ThermalAccountant sensor entities from a config entry."""
+    coordinator: ThermalAccountantCoordinator = hass.data[DOMAIN][entry.entry_id]
     store = hass.data[DOMAIN]["store"]
 
     # Store the callback on the coordinator so dynamic entity creation works
@@ -60,15 +60,15 @@ async def async_setup_entry(
         async_add_entities(entities)
 
 
-class _RoomMindBaseSensor(CoordinatorEntity, SensorEntity):
-    """Base class for all RoomMind room sensors."""
+class _ThermalAccountantBaseSensor(CoordinatorEntity, SensorEntity):
+    """Base class for all ThermalAccountant room sensors."""
 
     _attr_has_entity_name = True
     _data_key: str  # Key in the room state dict (e.g. "current_temp")
 
     def __init__(
         self,
-        coordinator: RoomMindCoordinator,
+        coordinator: ThermalAccountantCoordinator,
         area_id: str,
         suffix: str,
         name_label: str,
@@ -90,22 +90,22 @@ class _RoomMindBaseSensor(CoordinatorEntity, SensorEntity):
         return None
 
 
-class RoomMindTargetTemperatureSensor(_RoomMindBaseSensor):
-    """Sensor showing the target temperature for a RoomMind room."""
+class ThermalAccountantTargetTemperatureSensor(_ThermalAccountantBaseSensor):
+    """Sensor showing the target temperature for a ThermalAccountant room."""
 
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
     _data_key = "target_temp"
 
-    def __init__(self, coordinator: RoomMindCoordinator, area_id: str) -> None:
+    def __init__(self, coordinator: ThermalAccountantCoordinator, area_id: str) -> None:
         super().__init__(coordinator, area_id, "target_temp", "Target Temperature")
 
 
-class RoomMindModeSensor(_RoomMindBaseSensor):
-    """Sensor showing the current mode for a RoomMind room."""
+class ThermalAccountantModeSensor(_ThermalAccountantBaseSensor):
+    """Sensor showing the current mode for a ThermalAccountant room."""
 
     _data_key = "mode"
 
-    def __init__(self, coordinator: RoomMindCoordinator, area_id: str) -> None:
+    def __init__(self, coordinator: ThermalAccountantCoordinator, area_id: str) -> None:
         super().__init__(coordinator, area_id, "mode", "Mode")
 
     @property
@@ -118,17 +118,17 @@ class RoomMindModeSensor(_RoomMindBaseSensor):
         return "idle"
 
 
-def _tou_snapshot(coordinator: RoomMindCoordinator) -> dict | None:
+def _tou_snapshot(coordinator: ThermalAccountantCoordinator) -> dict | None:
     """Return the latest Time-of-Use snapshot from coordinator data."""
     data = coordinator.data or {}
     snap = data.get("tou")
     return snap if isinstance(snap, dict) and snap.get("enabled") else None
 
 
-class _RoomMindGlobalSensor(CoordinatorEntity, SensorEntity):
+class _ThermalAccountantGlobalSensor(CoordinatorEntity, SensorEntity):
     """Base class for integration-wide (non-room) sensors."""
 
-    def __init__(self, coordinator: RoomMindCoordinator, suffix: str, name: str) -> None:
+    def __init__(self, coordinator: ThermalAccountantCoordinator, suffix: str, name: str) -> None:
         """Initialize the global sensor."""
         super().__init__(coordinator)
         self._attr_unique_id = f"{DOMAIN}_{suffix}"
@@ -136,14 +136,14 @@ class _RoomMindGlobalSensor(CoordinatorEntity, SensorEntity):
         self.entity_id = f"sensor.{DOMAIN}_{suffix}"
 
 
-class RoomMindEnergyRateSensor(_RoomMindGlobalSensor):
+class ThermalAccountantEnergyRateSensor(_ThermalAccountantGlobalSensor):
     """Current electricity rate of the configured Time-of-Use source."""
 
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_icon = "mdi:currency-usd"
 
-    def __init__(self, coordinator: RoomMindCoordinator) -> None:
-        super().__init__(coordinator, "energy_rate", "RoomMind Energy Rate")
+    def __init__(self, coordinator: ThermalAccountantCoordinator) -> None:
+        super().__init__(coordinator, "energy_rate", "ThermalAccountant Energy Rate")
 
     @property
     def native_value(self) -> float | None:
@@ -160,13 +160,13 @@ class RoomMindEnergyRateSensor(_RoomMindGlobalSensor):
         return str(unit) if unit else None
 
 
-class RoomMindEnergyPeriodSensor(_RoomMindGlobalSensor):
+class ThermalAccountantEnergyPeriodSensor(_ThermalAccountantGlobalSensor):
     """Active tariff tier: peak, mid, off or ultra_low."""
 
     _attr_icon = "mdi:clock-fast"
 
-    def __init__(self, coordinator: RoomMindCoordinator) -> None:
-        super().__init__(coordinator, "energy_period", "RoomMind Energy Period")
+    def __init__(self, coordinator: ThermalAccountantCoordinator) -> None:
+        super().__init__(coordinator, "energy_period", "ThermalAccountant Energy Period")
 
     @property
     def native_value(self) -> str | None:
@@ -178,14 +178,14 @@ class RoomMindEnergyPeriodSensor(_RoomMindGlobalSensor):
         return tier
 
 
-class RoomMindEnergyNextChangeSensor(_RoomMindGlobalSensor):
+class ThermalAccountantEnergyNextChangeSensor(_ThermalAccountantGlobalSensor):
     """When the tariff tier changes next (pre-conditioning deadline)."""
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_icon = "mdi:clock-arrow-down"
 
-    def __init__(self, coordinator: RoomMindCoordinator) -> None:
-        super().__init__(coordinator, "energy_next_change", "RoomMind Energy Next Change")
+    def __init__(self, coordinator: ThermalAccountantCoordinator) -> None:
+        super().__init__(coordinator, "energy_next_change", "ThermalAccountant Energy Next Change")
 
     @property
     def native_value(self) -> datetime | None:

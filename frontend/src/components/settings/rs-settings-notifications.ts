@@ -200,7 +200,7 @@ export class RsSettingsNotifications extends RsSettingsBase {
         )}
       </p>
       <rs-list-row
-        href="/roommind/settings/mold"
+        href="/thermalaccountant/settings/mold"
         chevron
         icon="mdi:water-alert"
         .heading=${localize("mold.title", l)}

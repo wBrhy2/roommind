@@ -1,4 +1,4 @@
-"""Constants for the RoomMind integration."""
+"""Constants for the ThermalAccountant integration."""
 
 import time
 from typing import Any, NamedTuple, TypeGuard
@@ -6,8 +6,8 @@ from typing import Any, NamedTuple, TypeGuard
 from homeassistant.const import Platform
 from homeassistant.core import Context
 
-DOMAIN = "roommind"
-VERSION = "2.2.0"
+DOMAIN = "thermalaccountant"
+VERSION = "3.0.0"
 
 # Platforms
 PLATFORMS = [Platform.SENSOR, Platform.SWITCH, Platform.BINARY_SENSOR, Platform.CLIMATE]
@@ -16,7 +16,7 @@ PLATFORMS = [Platform.SENSOR, Platform.SWITCH, Platform.BINARY_SENSOR, Platform.
 CLIMATE_MODE_AUTO = "auto"
 CLIMATE_MODE_HEAT_ONLY = "heat_only"
 CLIMATE_MODE_COOL_ONLY = "cool_only"
-# Parked modes: RoomMind stops its temperature control and holds the room's
+# Parked modes: ThermalAccountant stops its temperature control and holds the room's
 # devices in the matching HVAC mode instead. ``device_auto`` is the device's
 # own automatic mode (HA's ``auto``, distinct from ``heat_cool``); ``off``
 # switches the devices off (the ``climate_control_enabled`` switch keeps its
@@ -113,7 +113,7 @@ DEFAULT_ACTIVITY_LOG_ENABLED = False
 ACTIVITY_LOG_WINDOW_S = 24 * 3600
 ACTIVITY_LOG_MAX_EVENTS = 4000
 ACTIVITY_LOG_SAVE_INTERVAL_S = 60.0
-ACTIVITY_LOG_FILENAME = "roommind_activity.json"
+ACTIVITY_LOG_FILENAME = "thermalaccountant_activity.json"
 # MPC plan horizon cap: a 16 h / 5 min plan is 192 blocks; the tab shows the
 # first 8 h, which is what a decision review reads anyway.
 ACTIVITY_LOG_PLAN_BLOCKS = 96
@@ -123,7 +123,7 @@ DEFAULT_OCCUPANCY_ECO_DELAY_MINUTES = 15
 # Shorter delays flip the target on every motion-sensor edge and flood battery TRVs with setpoints
 MIN_OCCUPANCY_ECO_DELAY_MINUTES = 5
 
-# "Manual while occupied": minutes the room must stay empty before it returns to RoomMind;
+# "Manual while occupied": minutes the room must stay empty before it returns to ThermalAccountant;
 # the floor is 1, a room that just emptied should come back promptly (#590)
 DEFAULT_OCCUPANCY_MANUAL_RESUME_DELAY_MINUTES = 15
 MIN_OCCUPANCY_MANUAL_RESUME_DELAY_MINUTES = 1
@@ -137,14 +137,17 @@ AIR_QUALITY_CLEAR_FACTOR = 0.8
 VENTILATION_DOMAINS = ("fan", "switch", "input_boolean")
 VENTILATION_MIN_RUN_MINUTES = 15
 
-# Context identifier for RoomMind-initiated service calls.
-# Automations can check: trigger.context.parent_id == "roommind"
-ROOMMIND_CONTEXT_ID = "roommind"
+# Context identifier for ThermalAccountant-initiated service calls.
+# The VALUE deliberately stays "roommind": user automations written against the
+# upstream RoomMind project guard on parent_id == "roommind" to ignore
+# integration-originated climate changes (loop guards). Changing the value would
+# silently break those guards after the v3.0 migration.
+THERMALACCOUNTANT_CONTEXT_ID = "roommind"
 
 
-def make_roommind_context() -> Context:
-    """Create a HA Context tagged as originating from RoomMind."""
-    return Context(parent_id=ROOMMIND_CONTEXT_ID)
+def make_thermalaccountant_context() -> Context:
+    """Create a HA Context tagged as originating from ThermalAccountant."""
+    return Context(parent_id=THERMALACCOUNTANT_CONTEXT_ID)
 
 
 class TargetTemps(NamedTuple):
@@ -200,7 +203,7 @@ PROPORTIONAL_SETPOINT_REPORT_TOLERANCE = (
     0.5  # K a shown setpoint may differ from the sent one (device rounding) before it counts as dropped
 )
 BOOST_CAP_FALLBACK_STEP = 0.5  # Distance kept below a device's max_temp for proportional heating setpoints when it reports no target_temp_step (#396)
-# Direct valve control (#413): TRVs whose valve opening RoomMind sets through number entities
+# Direct valve control (#413): TRVs whose valve opening ThermalAccountant sets through number entities
 VALVE_DWELL_SECONDS = 600  # Minimum time a valve position stays before a small correction moves the motor again
 VALVE_DEADBAND_PCT = 5  # Smaller position changes are not sent
 VALVE_OVERSHOOT_STOP_K = 0.5  # A modulating valve closes this far above the target whatever the model says
@@ -296,7 +299,7 @@ EKF_UPDATE_MIN_DT = 3.0  # minutes — matches HISTORY_WRITE_CYCLES
 # Outdoor sensor watchdog: notify when no valid outdoor temperature for this
 # many coordinator cycles (60 × 30 s = 30 min).
 OUTDOOR_UNAVAILABLE_NOTIFY_CYCLES = 60
-OUTDOOR_UNAVAILABLE_NOTIFICATION_ID = "roommind_outdoor_unavailable"
+OUTDOOR_UNAVAILABLE_NOTIFICATION_ID = "thermalaccountant_outdoor_unavailable"
 
 # Prediction clamping: max °C change in one prediction step (prevents unrealistic jumps)
 MAX_PREDICTION_DELTA = 3.0
@@ -434,13 +437,13 @@ DEFAULT_COMPRESSOR_MIN_OFF_MINUTES = 5
 # Long enough that it is not audible as a beep pattern (#416), short enough to heal a lost frame,
 # a change on the remote or a restarted device within one comfortable stretch.
 COMMAND_CACHE_REASSERT_SECONDS = 1800
-# Setpoint changed on the device itself (#259): after RoomMind switches a device's mode, the device may
+# Setpoint changed on the device itself (#259): after ThermalAccountant switches a device's mode, the device may
 # restore a setpoint it stored for that mode. A setpoint change reported up to DEVICE_SETPOINT_MODE_REPORT_SECONDS
 # after the device showed the new mode, within DEVICE_SETPOINT_SETTLE_SECONDS of the switch (cloud integrations
 # report minutes later), is that restore.
 DEVICE_SETPOINT_SETTLE_SECONDS = 300
 DEVICE_SETPOINT_MODE_REPORT_SECONDS = 60
-# A setpoint RoomMind sent this recently is its own echo when the device reports it late (sleepy TRVs).
+# A setpoint ThermalAccountant sent this recently is its own echo when the device reports it late (sleepy TRVs).
 DEVICE_SETPOINT_ECHO_SECONDS = 900
 # A device reading older than this (room resting, processing skipped) says nothing about a change since.
 DEVICE_SETPOINT_GAP_SECONDS = 300

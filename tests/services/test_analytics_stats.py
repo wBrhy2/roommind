@@ -7,7 +7,7 @@ from datetime import datetime
 import pytest
 from homeassistant.util import dt as dt_util
 
-from custom_components.roommind.services.analytics_stats import (
+from custom_components.thermalaccountant.services.analytics_stats import (
     MAX_SAMPLE_GAP_S,
     RHYTHM_DAYS,
     RHYTHM_MAX_DAYS,

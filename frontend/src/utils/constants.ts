@@ -5,7 +5,7 @@ export const VACATION_SENTINEL = 32503680000;
 export const DEFAULT_OCCUPANCY_ECO_DELAY = 15;
 /** Lower bound of the delay; mirrors MIN_OCCUPANCY_ECO_DELAY_MINUTES. */
 export const MIN_OCCUPANCY_ECO_DELAY = 5;
-/** Minutes empty before a manually-used room returns to RoomMind; mirrors the const.py pair (#590). */
+/** Minutes empty before a manually-used room returns to ThermalAccountant; mirrors the const.py pair (#590). */
 export const DEFAULT_OCCUPANCY_MANUAL_RESUME_DELAY = 15;
 export const MIN_OCCUPANCY_MANUAL_RESUME_DELAY = 1;
 

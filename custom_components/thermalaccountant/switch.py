@@ -1,4 +1,4 @@
-"""Switch platform for RoomMind."""
+"""Switch platform for ThermalAccountant."""
 
 from __future__ import annotations
 
@@ -12,16 +12,16 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, VACATION_SENTINEL_UNTIL
-from .coordinator import RoomMindCoordinator
+from .coordinator import ThermalAccountantCoordinator
 from .utils.area_utils import rooms_with_area
 
 
 def _create_room_switches(
-    coordinator: RoomMindCoordinator,
+    coordinator: ThermalAccountantCoordinator,
     area_id: str,
 ) -> list[SwitchEntity]:
     """Create switch entities for a room."""
-    return [RoomMindCoverAutoSwitch(coordinator, area_id)]
+    return [ThermalAccountantCoverAutoSwitch(coordinator, area_id)]
 
 
 async def async_setup_entry(
@@ -29,19 +29,19 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up RoomMind switch entities from a config entry."""
-    coordinator: RoomMindCoordinator = hass.data[DOMAIN][entry.entry_id]
+    """Set up ThermalAccountant switch entities from a config entry."""
+    coordinator: ThermalAccountantCoordinator = hass.data[DOMAIN][entry.entry_id]
     store = hass.data[DOMAIN]["store"]
     coordinator.async_add_switch_entities = async_add_entities
 
     entities: list[SwitchEntity] = [
-        RoomMindVacationSwitch(coordinator),
-        RoomMindGlobalClimateControlSwitch(coordinator),
+        ThermalAccountantVacationSwitch(coordinator),
+        ThermalAccountantGlobalClimateControlSwitch(coordinator),
     ]
 
     rooms = rooms_with_area(hass, store.get_rooms())
     for area_id, room in rooms.items():
-        entities.append(RoomMindClimateControlSwitch(coordinator, area_id))
+        entities.append(ThermalAccountantClimateControlSwitch(coordinator, area_id))
         coordinator._climate_control_switch_areas.add(area_id)
         if room.get("covers"):
             entities.extend(_create_room_switches(coordinator, area_id))
@@ -50,12 +50,12 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class RoomMindCoverAutoSwitch(CoordinatorEntity, SwitchEntity):
+class ThermalAccountantCoverAutoSwitch(CoordinatorEntity, SwitchEntity):
     """Switch to toggle automatic cover control per room."""
 
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: RoomMindCoordinator, area_id: str) -> None:
+    def __init__(self, coordinator: ThermalAccountantCoordinator, area_id: str) -> None:
         super().__init__(coordinator)
         self._area_id = area_id
         self._attr_unique_id = f"{DOMAIN}_{area_id}_cover_auto"
@@ -83,10 +83,10 @@ class RoomMindCoverAutoSwitch(CoordinatorEntity, SwitchEntity):
         await self.coordinator.async_request_refresh()
 
 
-class RoomMindClimateControlSwitch(CoordinatorEntity, SwitchEntity):
+class ThermalAccountantClimateControlSwitch(CoordinatorEntity, SwitchEntity):
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: RoomMindCoordinator, area_id: str) -> None:
+    def __init__(self, coordinator: ThermalAccountantCoordinator, area_id: str) -> None:
         super().__init__(coordinator)
         self._area_id = area_id
         self._attr_unique_id = f"{DOMAIN}_{area_id}_climate_control"
@@ -111,12 +111,12 @@ class RoomMindClimateControlSwitch(CoordinatorEntity, SwitchEntity):
         await self.coordinator.async_request_refresh()
 
 
-class RoomMindVacationSwitch(CoordinatorEntity, SwitchEntity):
+class ThermalAccountantVacationSwitch(CoordinatorEntity, SwitchEntity):
     """Switch to toggle vacation mode globally."""
 
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: RoomMindCoordinator) -> None:
+    def __init__(self, coordinator: ThermalAccountantCoordinator) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{DOMAIN}_vacation"
         self._attr_name = "Vacation Mode"
@@ -151,15 +151,15 @@ class RoomMindVacationSwitch(CoordinatorEntity, SwitchEntity):
         await self.coordinator.async_request_refresh()
 
 
-class RoomMindGlobalClimateControlSwitch(CoordinatorEntity, SwitchEntity):
+class ThermalAccountantGlobalClimateControlSwitch(CoordinatorEntity, SwitchEntity):
     """Switch mirroring the global climate control setting of the settings page (#291)."""
 
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: RoomMindCoordinator) -> None:
+    def __init__(self, coordinator: ThermalAccountantCoordinator) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{DOMAIN}_climate_control"
-        self._attr_name = "RoomMind Climate Control"
+        self._attr_name = "ThermalAccountant Climate Control"
         self._attr_icon = "mdi:thermostat"
         self.entity_id = f"switch.{DOMAIN}_climate_control"
 

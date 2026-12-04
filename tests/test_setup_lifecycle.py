@@ -14,14 +14,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.roommind import async_setup_entry
-from custom_components.roommind.const import DOMAIN
+from custom_components.thermalaccountant import async_setup_entry
+from custom_components.thermalaccountant.const import DOMAIN
 
 
 def _mock_coordinator_class() -> MagicMock:
     """Coordinator class whose first refresh performs the real store read.
 
-    ``RoomMindCoordinator._async_update_data`` dereferences
+    ``ThermalAccountantCoordinator._async_update_data`` dereferences
     ``hass.data[DOMAIN]["store"]`` during refresh; the mock mirrors that
     contract so a missing stash fails setup the same way production does.
     """
@@ -39,7 +39,7 @@ def _wiring() -> dict[str, object]:
     """Patch the heavy side of setup; everything here except the stash logic."""
     return {
         "_async_migrate_storage": AsyncMock(),
-        "RoomMindCoordinator": None,  # set by caller
+        "ThermalAccountantCoordinator": None,  # set by caller
         "_async_register_panel": AsyncMock(),
         "_async_register_card": AsyncMock(),
         "_async_check_version_mismatch": AsyncMock(),
@@ -63,11 +63,11 @@ async def test_cold_setup_stashes_store_without_migration_flag(hass, mock_config
     coord_cls.return_value.async_config_entry_first_refresh = _first_refresh
 
     wiring = _wiring()
-    wiring["RoomMindCoordinator"] = coord_cls
+    wiring["ThermalAccountantCoordinator"] = coord_cls
     with (
-        patch("custom_components.roommind.RoomMindStore", return_value=store),
-        patch("custom_components.roommind.ir.async_create_issue") as create_issue,
-        patch.multiple("custom_components.roommind", **{k: v for k, v in wiring.items() if v is not None}),
+        patch("custom_components.thermalaccountant.ThermalAccountantStore", return_value=store),
+        patch("custom_components.thermalaccountant.ir.async_create_issue") as create_issue,
+        patch.multiple("custom_components.thermalaccountant", **{k: v for k, v in wiring.items() if v is not None}),
     ):
         result = await async_setup_entry(hass, mock_config_entry)
 
@@ -91,11 +91,11 @@ async def test_cold_setup_stashes_store_with_migration_flag(hass, mock_config_en
     coord_cls.return_value.async_config_entry_first_refresh = _first_refresh
 
     wiring = _wiring()
-    wiring["RoomMindCoordinator"] = coord_cls
+    wiring["ThermalAccountantCoordinator"] = coord_cls
     with (
-        patch("custom_components.roommind.RoomMindStore", return_value=store),
-        patch("custom_components.roommind.ir.async_create_issue") as create_issue,
-        patch.multiple("custom_components.roommind", **{k: v for k, v in wiring.items() if v is not None}),
+        patch("custom_components.thermalaccountant.ThermalAccountantStore", return_value=store),
+        patch("custom_components.thermalaccountant.ir.async_create_issue") as create_issue,
+        patch.multiple("custom_components.thermalaccountant", **{k: v for k, v in wiring.items() if v is not None}),
     ):
         result = await async_setup_entry(hass, mock_config_entry)
 
@@ -117,11 +117,11 @@ async def test_second_entry_reuses_stored_store(hass, mock_config_entry, store) 
     coord_cls.return_value.async_config_entry_first_refresh = _first_refresh
 
     wiring = _wiring()
-    wiring["RoomMindCoordinator"] = coord_cls
+    wiring["ThermalAccountantCoordinator"] = coord_cls
     with (
-        patch("custom_components.roommind.RoomMindStore") as store_cls,
-        patch("custom_components.roommind.ir.async_create_issue"),
-        patch.multiple("custom_components.roommind", **{k: v for k, v in wiring.items() if v is not None}),
+        patch("custom_components.thermalaccountant.ThermalAccountantStore") as store_cls,
+        patch("custom_components.thermalaccountant.ir.async_create_issue"),
+        patch.multiple("custom_components.thermalaccountant", **{k: v for k, v in wiring.items() if v is not None}),
     ):
         result = await async_setup_entry(hass, mock_config_entry)
 

@@ -1,8 +1,8 @@
-"""Turn a RoomMind diagnostics export (+ optional history CSVs) into a scenario.
+"""Turn a ThermalAccountant diagnostics export (+ optional history CSVs) into a scenario.
 
 Two modes:
 - ``closed`` (default): the simulation starts at the export time with the reporter's
-  temperatures, EKF state and history; physics continues and RoomMind controls it.
+  temperatures, EKF state and history; physics continues and ThermalAccountant controls it.
   Use it to check a fix against the reporter's setup.
 - ``replay``: the reporter's recorded room and outdoor temperatures are replayed
   exactly over the history period; devices are simulated but cannot change the
@@ -46,10 +46,10 @@ class ImportError_(ValueError):
 
 
 def ws_keys(command: str) -> set[str]:
-    """Keys the RoomMind WS command accepts (read from its schema, so new fields just work)."""
+    """Keys the ThermalAccountant WS command accepts (read from its schema, so new fields just work)."""
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
-    from custom_components.roommind import websocket_api as ws
+    from custom_components.thermalaccountant import websocket_api as ws
 
     for obj in vars(ws).values():
         if getattr(obj, "_ws_command", None) == command:
@@ -70,7 +70,7 @@ def import_diagnostics(
     raw = json.loads(diag_path.read_text())
     data = raw.get("data", raw)
     if "rooms" not in data or "settings" not in data:
-        raise ImportError_("not a RoomMind diagnostics export (no rooms/settings)")
+        raise ImportError_("not a ThermalAccountant diagnostics export (no rooms/settings)")
     name = name or f"import-{diag_path.stem}"
     out = (out_root or sim_home() / "imports") / name
     out.mkdir(parents=True, exist_ok=True)
@@ -78,7 +78,7 @@ def import_diagnostics(
     scenario = imp.build(history or [])
     path = out / "scenario.yaml"
     header = (
-        "# Imported from a RoomMind diagnostics export. Lives outside the repo on purpose:\n"
+        "# Imported from a ThermalAccountant diagnostics export. Lives outside the repo on purpose:\n"
         "# reporter data never goes into git. Review the assumptions below.\n"
     )
     path.write_text(header + yaml.safe_dump(scenario, sort_keys=False, allow_unicode=True, width=120))
@@ -386,8 +386,8 @@ class _Importer:
                     hours = max(0.1, (float(until) - (last_ts or time.time())) / 3600) if until else 0
                     item = {
                         "at": "+0s",
-                        "do": "roommind.ws",
-                        "type": "roommind/override/set",
+                        "do": "thermalaccountant.ws",
+                        "type": "thermalaccountant/override/set",
                         "area_id": area,
                         "override_type": live["override_type"],
                     }
@@ -403,15 +403,15 @@ class _Importer:
         for area, diag in d["rooms"].items():
             cfg = dict(diag.get("config") or {})
             cfg.pop("area_id", None)
-            rm_rooms[area] = self.filtered(cfg, "roommind/rooms/save")
-        rm_settings = self.filtered(settings, "roommind/settings/save")
+            rm_rooms[area] = self.filtered(cfg, "thermalaccountant/rooms/save")
+        rm_settings = self.filtered(settings, "thermalaccountant/settings/save")
         referenced = _referenced(rm_rooms, rm_settings)
         external = sorted((referenced - self.defined - {weather.get("entity_id", "weather.simhome")}) | self.external)
         for eid in external:
-            self.note(f"{eid}: referenced by RoomMind but not simulated (stays missing)")
+            self.note(f"{eid}: referenced by ThermalAccountant but not simulated (stays missing)")
         scenario: dict[str, Any] = {
             "name": self.out.name,
-            "description": f"Imported from diagnostics (schema v{self.version}, RoomMind {(d.get('integration') or {}).get('version')}), mode {self.mode}.",
+            "description": f"Imported from diagnostics (schema v{self.version}, ThermalAccountant {(d.get('integration') or {}).get('version')}), mode {self.mode}.",
             "tags": ["import"],
             "start": start,
             "duration": duration,
@@ -420,7 +420,7 @@ class _Importer:
             "house": {"building": DEFAULT_BUILDING, "outdoor": {"sensors": outdoor_sensors}, "rooms": rooms},
             "people": people,
             "helpers": helpers,
-            "roommind": {"settings": rm_settings, "rooms": rm_rooms},
+            "thermalaccountant": {"settings": rm_settings, "rooms": rm_rooms},
             "timeline": timeline,
             "expect": [{"invariant": "target_never_empty"}, {"invariant": "no_rejected_commands"}],
             "external_entities": external,
@@ -440,7 +440,7 @@ class _Importer:
             path.write_text(json.dumps(thermal))
             seed["thermal_data"] = str(path)
         elif any(diag.get("model") for diag in self.d["rooms"].values()):
-            self.note("schema v1: EKF state not exported, RoomMind starts learning from scratch")
+            self.note("schema v1: EKF state not exported, ThermalAccountant starts learning from scratch")
         if rows and self.mode != "replay":
             hist = self.out / "history"
             hist.mkdir(exist_ok=True)
@@ -486,7 +486,7 @@ def _num(value: Any) -> float | None:
 
 
 def _area_from_csv_name(path: Path, areas: list[str]) -> str:
-    stem = path.stem.removeprefix("roommind_")
+    stem = path.stem.removeprefix("thermalaccountant_")
     for area in sorted(areas, key=len, reverse=True):
         if stem.startswith(area):
             return area

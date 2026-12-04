@@ -11,9 +11,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from custom_components.roommind.const import MODE_COOLING, MODE_HEATING, MODE_IDLE
-from custom_components.roommind.control import mpc_controller
-from custom_components.roommind.control.mpc_controller import infer_running_mode
+from custom_components.thermalaccountant.const import MODE_COOLING, MODE_HEATING, MODE_IDLE
+from custom_components.thermalaccountant.control import mpc_controller
+from custom_components.thermalaccountant.control.mpc_controller import infer_running_mode
 
 from .conftest import SAMPLE_ROOM, _create_coordinator, _make_store_mock, make_mock_states_get
 
@@ -70,8 +70,8 @@ def test_a_sitting_out_ac_does_not_seed_a_heating_run():
     assert infer_running_mode(hass, {**room, "climate_mode": "auto"}) == MODE_HEATING
 
 
-def test_a_device_roommind_switched_off_is_a_manual_run():
-    """Across an integration reload the command cache survives: RoomMind's last word was off."""
+def test_a_device_thermalaccountant_switched_off_is_a_manual_run():
+    """Across an integration reload the command cache survives: ThermalAccountant's last word was off."""
     hass = MagicMock()
     hass.states.get = MagicMock(return_value=_state("heat", "heating"))
     mpc_controller._last_commands[TRV] = {"service": "set_hvac_mode", "hvac_mode": "off"}
@@ -80,7 +80,7 @@ def test_a_device_roommind_switched_off_is_a_manual_run():
 
 async def _first_cycle(hass, mock_config_entry, trv_state):
     store = _make_store_mock({AREA: {**SAMPLE_ROOM, "climate_mode": "heat_only"}})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     base = make_mock_states_get(temp="20.9")
     hass.states.get = MagicMock(side_effect=lambda eid: trv_state if eid == TRV else base(eid))
     hass.services.async_call = AsyncMock()
@@ -113,8 +113,8 @@ async def test_idle_trv_inside_the_band_stays_idle_after_a_restart(hass, mock_co
 
 @pytest.mark.asyncio
 async def test_seed_only_until_the_first_controlled_cycle(hass, mock_config_entry):
-    """Once RoomMind controlled the room, a heating device no longer seeds anything: an
-    idle decision there is RoomMind's own and must stick."""
+    """Once ThermalAccountant controlled the room, a heating device no longer seeds anything: an
+    idle decision there is ThermalAccountant's own and must stick."""
     coordinator, _ = await _first_cycle(hass, mock_config_entry, _state("heat", "idle"))
     assert AREA in coordinator._mode_seeded
     hass.states.get = MagicMock(
@@ -146,11 +146,11 @@ async def test_disabled_room_does_not_seed_every_cycle(hass, mock_config_entry, 
     """Learn-only rooms (climate control off) never seed a run from the devices."""
     calls: list[str] = []
     monkeypatch.setattr(
-        "custom_components.roommind.coordinator.infer_running_mode",
+        "custom_components.thermalaccountant.coordinator.infer_running_mode",
         lambda *a, **k: calls.append("seed") or MODE_HEATING,
     )
     store = _make_store_mock({AREA: {**SAMPLE_ROOM, "climate_mode": "heat_only", "climate_control_enabled": False}})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     base = make_mock_states_get(temp="20.9")
     hass.states.get = MagicMock(side_effect=lambda eid: _state("heat", "heating") if eid == TRV else base(eid))
     hass.services.async_call = AsyncMock()
@@ -161,7 +161,7 @@ async def test_disabled_room_does_not_seed_every_cycle(hass, mock_config_entry, 
 
 
 def test_rebound_tracker_seeded_run_starts_charged():
-    from custom_components.roommind.managers.residual_heat_tracker import AcReboundTracker
+    from custom_components.thermalaccountant.managers.residual_heat_tracker import AcReboundTracker
 
     tracker = AcReboundTracker()
     tracker.seed_running("r")
@@ -181,7 +181,7 @@ async def test_seeded_run_drops_an_old_idle_start(hass, mock_config_entry, monke
         seen.append(kw.get("idle_since"))
         return real(*a, **kw)
 
-    monkeypatch.setattr("custom_components.roommind.coordinator.MPCController", spy)
+    monkeypatch.setattr("custom_components.thermalaccountant.coordinator.MPCController", spy)
     hass.states.get = MagicMock(
         side_effect=lambda eid: _state("heat", "heating") if eid == TRV else make_mock_states_get(temp="20.9")(eid)
     )

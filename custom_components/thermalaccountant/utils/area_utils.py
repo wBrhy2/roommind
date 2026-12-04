@@ -29,7 +29,7 @@ def _known_area_ids(hass: HomeAssistant) -> set[str] | None:
 
 
 def rooms_with_area(hass: HomeAssistant, rooms: dict[str, dict]) -> dict[str, dict]:
-    """The rooms RoomMind runs: those whose area still exists."""
+    """The rooms ThermalAccountant runs: those whose area still exists."""
     known = _known_area_ids(hass)
     if known is None:
         return rooms

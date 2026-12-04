@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.roommind.control.mpc_controller import MPCController
+from custom_components.thermalaccountant.control.mpc_controller import MPCController
 
 from .conftest import (
     SAMPLE_ROOM,
@@ -28,7 +28,7 @@ class TestCoordinatorMPCIntegration:
             "area_id": "mpc_room",
         }
         store = _make_store_mock({"mpc_room": room})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(side_effect=make_mock_states_get(temp="17.0", humidity="50.0"))
         hass.services.async_call = AsyncMock()
@@ -62,7 +62,7 @@ class TestCoordinatorMPCIntegration:
             "area_id": "bangbang_room",
         }
         store = _make_store_mock({"bangbang_room": room})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(side_effect=make_mock_states_get(temp="16.0", humidity="50.0"))
         hass.services.async_call = AsyncMock()
@@ -95,7 +95,7 @@ class TestCoordinatorMPCIntegration:
         }
         store = _make_store_mock({"forecast_room": room})
         store.get_settings.return_value = {"weather_entity": "weather.home"}
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(temp="17.0", humidity="50.0", extra={"weather.home": ("cloudy", None)})
@@ -132,7 +132,7 @@ class TestCoordinatorMPCIntegration:
             "area_id": "learning_room",
         }
         store = _make_store_mock({"learning_room": room})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(side_effect=make_mock_states_get(temp="18.5", humidity="50.0"))
         hass.services.async_call = AsyncMock()
@@ -157,7 +157,7 @@ class TestCoordinatorMPCIntegration:
         }
         store = _make_store_mock({"idle_room": room})
         store.get_settings = MagicMock(return_value={"outdoor_temp_sensor": "sensor.outdoor_temp"})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
@@ -221,7 +221,7 @@ class TestResidualHeatTracking:
         # Default: no heating_system_type
         store = _make_store_mock(rooms={room["area_id"]: room})
         store.get_settings.return_value = {"climate_control_active": True}
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = make_mock_states_get(
             temp="18.0",
             schedule_state="on",
@@ -240,7 +240,7 @@ class TestResidualHeatTracking:
         room = {**SAMPLE_ROOM, "heating_system_type": "underfloor"}
         store = _make_store_mock(rooms={room["area_id"]: room})
         store.get_settings.return_value = {"climate_control_active": True}
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = make_mock_states_get(
             temp="18.0",
             schedule_state="on",
@@ -259,7 +259,7 @@ class TestResidualHeatTracking:
         room = {**SAMPLE_ROOM, "heating_system_type": "underfloor"}
         store = _make_store_mock(rooms={room["area_id"]: room})
         store.get_settings.return_value = {"climate_control_active": True}
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.services.async_call = AsyncMock()
         aid = room["area_id"]
 
@@ -296,7 +296,7 @@ class TestResidualHeatTracking:
         room = {**SAMPLE_ROOM, "heating_system_type": "radiator"}
         store = _make_store_mock(rooms={room["area_id"]: room})
         store.get_settings.return_value = {"climate_control_active": True}
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.services.async_call = AsyncMock()
         aid = room["area_id"]
 
@@ -339,7 +339,7 @@ class TestResidualHeatTracking:
         room = {**SAMPLE_ROOM, "heating_system_type": "underfloor"}
         store = _make_store_mock(rooms={room["area_id"]: room})
         store.get_settings.return_value = {"climate_control_active": True}
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.services.async_call = AsyncMock()
         aid = room["area_id"]
 
@@ -375,7 +375,7 @@ class TestResidualHeatTracking:
         }
         store = _make_store_mock(rooms={room["area_id"]: room})
         store.get_settings.return_value = {"climate_control_active": True}
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = make_mock_states_get(
             temp="20.0",
             schedule_state="on",
@@ -408,7 +408,7 @@ class TestResidualHeatLearning:
             ],
         }
         store = _make_store_mock(rooms={room["area_id"]: room}, settings={"climate_control_active": True})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.services.async_call = AsyncMock()
         hass.states.get = make_mock_states_get(
             temp="18.0",
@@ -435,7 +435,7 @@ class TestResidualHeatLearning:
         assert coordinator._previous_modes.get(aid) == "heating"
         # A long run: the radiators are fully charged
         coordinator._residual_tracker._on_since[aid] = time.time() - 3600
-        with patch("custom_components.roommind.coordinator.MPCController", wraps=MPCController) as ctrl:
+        with patch("custom_components.thermalaccountant.coordinator.MPCController", wraps=MPCController) as ctrl:
             result = await coordinator._async_update_data()
         heat_run = ctrl.call_args.kwargs["heat_run"]
         assert heat_run is not None and heat_run[0] == pytest.approx(60.0, abs=0.5)
@@ -445,7 +445,7 @@ class TestResidualHeatLearning:
     @pytest.mark.asyncio
     async def test_underfloor_room_neither_learns_nor_stops_early(self, hass, mock_config_entry):
         coordinator, aid = self._radiator_coordinator(hass, mock_config_entry)
-        room = coordinator.hass.data["roommind"]["store"].get_rooms.return_value[aid]
+        room = coordinator.hass.data["thermalaccountant"]["store"].get_rooms.return_value[aid]
         room["heating_system_type"] = "underfloor"
         room["devices"][0]["heating_system_type"] = "underfloor"
         coordinator._model_manager.update_residual_scale(aid, 3.0)
@@ -453,7 +453,7 @@ class TestResidualHeatLearning:
         coordinator._residual_tracker._on_since[aid] = time.time() - 3600
         with (
             patch.object(coordinator._residual_learner, "step", return_value=None) as step,
-            patch("custom_components.roommind.coordinator.MPCController", wraps=MPCController) as ctrl,
+            patch("custom_components.thermalaccountant.coordinator.MPCController", wraps=MPCController) as ctrl,
         ):
             result = await coordinator._async_update_data()
         assert step.call_args.kwargs["system_type"] == ""
@@ -477,7 +477,7 @@ class TestResidualHeatLearning:
         coordinator._model_manager.update_residual_scale(aid, 3.0)
         await coordinator._async_update_data()
         coordinator._residual_tracker._on_since[aid] = time.time() - 3600
-        with patch("custom_components.roommind.coordinator.MPCController", wraps=MPCController) as ctrl:
+        with patch("custom_components.thermalaccountant.coordinator.MPCController", wraps=MPCController) as ctrl:
             await coordinator._async_update_data()
         assert ctrl.call_args.kwargs["residual_scale"] == pytest.approx(
             coordinator._model_manager.get_residual_scale(aid)
@@ -501,7 +501,7 @@ class TestResidualHeatLearning:
         assert coordinator._model_manager.get_residual_scale(aid) * tau == pytest.approx(2.0 * 10.0)
         with (
             patch.object(coordinator._residual_learner, "step", return_value=None) as step,
-            patch("custom_components.roommind.coordinator.MPCController", wraps=MPCController) as ctrl,
+            patch("custom_components.thermalaccountant.coordinator.MPCController", wraps=MPCController) as ctrl,
         ):
             await coordinator._async_update_data()
         assert step.call_args.kwargs["tau_minutes"] == pytest.approx(tau)
@@ -549,7 +549,7 @@ class TestPriorMpcStandIn:
         }
 
     def test_seed_priors_maps_watts_and_yields_after_learning(self):
-        from custom_components.roommind.control.thermal_model import RoomModelManager
+        from custom_components.thermalaccountant.control.thermal_model import RoomModelManager
 
         mgr = RoomModelManager()
         assert mgr.ensure_priors("seed_room", 2500.0, 2500.0)
@@ -564,7 +564,7 @@ class TestPriorMpcStandIn:
         assert mgr.get_model("seed_room").Q_heat == pytest.approx(learned, rel=1e-9)
 
     def test_auto_enable_rules(self):
-        from custom_components.roommind.control.mpc_controller import is_prior_mpc_enabled
+        from custom_components.thermalaccountant.control.mpc_controller import is_prior_mpc_enabled
 
         ac_room = {"devices": [{"entity_id": "climate.split", "type": "ac"}]}
         trv_room = {"devices": [{"entity_id": "climate.trv", "type": "trv"}]}
@@ -579,7 +579,7 @@ class TestPriorMpcStandIn:
     async def test_uncalibrated_ac_room_runs_capped_mpc(self, hass, mock_config_entry):
         room = self._ac_room()
         store = _make_store_mock({"standin_room": room})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(temp="16.0", humidity="50.0", extra=AC_STANDIN_CLIMATE)
         )
@@ -610,7 +610,7 @@ class TestPriorMpcStandIn:
     async def test_prior_off_keeps_bangbang(self, hass, mock_config_entry):
         room = self._ac_room(prior_mpc_enabled=False)
         store = _make_store_mock({"standin_room": room})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(temp="16.0", humidity="50.0", extra=AC_STANDIN_CLIMATE)
         )
@@ -628,7 +628,7 @@ class TestPriorMpcStandIn:
     async def test_trv_room_stays_bangbang_by_default(self, hass, mock_config_entry):
         room = {**SAMPLE_ROOM, "area_id": "trv_room"}
         store = _make_store_mock({"trv_room": room})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(side_effect=make_mock_states_get(temp="16.0", humidity="50.0"))
         hass.services.async_call = AsyncMock()
 

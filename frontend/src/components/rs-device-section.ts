@@ -407,11 +407,11 @@ export class RsDeviceSection extends LitElement {
     return { text, color, temp };
   }
 
-  /** Climate entities of the area (RoomMind's own excluded). */
+  /** Climate entities of the area (ThermalAccountant's own excluded). */
   private _areaClimateIds(): string[] {
     return getEntitiesForArea(this.area.area_id, this.hass?.entities, this.hass?.devices)
       .map((e) => e.entity_id)
-      .filter((id) => id.startsWith("climate.") && !id.startsWith("climate.roommind_"));
+      .filter((id) => id.startsWith("climate.") && !id.startsWith("climate.thermalaccountant_"));
   }
 
   private _renderEditMode() {
@@ -1278,7 +1278,7 @@ export class RsDeviceSection extends LitElement {
   private _entityFilter = (entity: { entity_id: string }): boolean => {
     const id = entity.entity_id;
     const idAfterDot = id.substring(id.indexOf(".") + 1);
-    if (idAfterDot.startsWith("roommind_")) return false;
+    if (idAfterDot.startsWith("thermalaccountant_")) return false;
     if (this.devices.some((d) => d.entity_id === id)) return false;
     return id.startsWith("climate.");
   };

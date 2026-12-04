@@ -7,8 +7,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from custom_components.roommind.const import TargetTemps
-from custom_components.roommind.control.mpc_controller import (
+from custom_components.thermalaccountant.const import TargetTemps
+from custom_components.thermalaccountant.control.mpc_controller import (
     MAX_HORIZON_HOURS,
     MODE_HEATING,
     MODE_IDLE,
@@ -17,8 +17,8 @@ from custom_components.roommind.control.mpc_controller import (
     clear_command_cache,
     compute_horizon_blocks,
 )
-from custom_components.roommind.control.mpc_optimizer import MPCOptimizer, MPCPlan
-from custom_components.roommind.control.thermal_model import RCModel, RoomModelManager
+from custom_components.thermalaccountant.control.mpc_optimizer import MPCOptimizer, MPCPlan
+from custom_components.thermalaccountant.control.thermal_model import RCModel, RoomModelManager
 
 from .conftest import build_hass, make_room
 
@@ -114,7 +114,7 @@ def _controller(monkeypatch, plan: MPCPlan, rise_after_s: float):
         heating_system_type="radiator",
     )
     monkeypatch.setattr(
-        "custom_components.roommind.control.mpc_controller.MPCOptimizer.optimize",
+        "custom_components.thermalaccountant.control.mpc_controller.MPCOptimizer.optimize",
         lambda *a, **kw: plan,
     )
     return ctrl
@@ -142,7 +142,7 @@ def test_an_eco_holding_run_does_not_turn_into_an_early_preheat():
 
 
 def test_slider_limits_the_preheat_lead():
-    from custom_components.roommind.control.mpc_optimizer import preheat_max_blocks
+    from custom_components.thermalaccountant.control.mpc_optimizer import preheat_max_blocks
 
     assert preheat_max_blocks(70) is None
     assert preheat_max_blocks(100) is None
@@ -179,7 +179,7 @@ def test_controller_and_analytics_take_the_limit_from_the_slider():
 
 def test_room_switch_turns_the_preheat_lead_off():
     """Pre-heating off for a room (#478): no lead, whatever the slider says."""
-    from custom_components.roommind.control.mpc_optimizer import preheat_max_blocks
+    from custom_components.thermalaccountant.control.mpc_optimizer import preheat_max_blocks
 
     assert preheat_max_blocks(70, enabled=False) == 0
     assert preheat_max_blocks(100, enabled=False) == 0
@@ -203,7 +203,7 @@ def test_controller_reads_the_room_switch(room_value, expected):
 def test_analytics_reads_the_room_switch():
     from unittest.mock import patch
 
-    from custom_components.roommind.control import analytics_simulator
+    from custom_components.thermalaccountant.control import analytics_simulator
 
     seen = []
     real = analytics_simulator.MPCOptimizer
@@ -282,7 +282,7 @@ def _spy_optimize(monkeypatch, module: str) -> list:
         seen.append(kwargs.get("schedule_heat_series"))
         return real(self, *args, **kwargs)
 
-    monkeypatch.setattr(f"custom_components.roommind.control.{module}.MPCOptimizer.optimize", spy)
+    monkeypatch.setattr(f"custom_components.thermalaccountant.control.{module}.MPCOptimizer.optimize", spy)
     return seen
 
 
@@ -319,7 +319,7 @@ def test_controller_without_a_price_room_passes_no_schedule_series(monkeypatch):
 
 
 def test_prediction_unshifts_the_forecast_for_the_deadline(monkeypatch):
-    from custom_components.roommind.control.analytics_simulator import _simulate_mpc
+    from custom_components.thermalaccountant.control.analytics_simulator import _simulate_mpc
 
     seen = _spy_optimize(monkeypatch, "analytics_simulator")
     shifted = {"target_temp": 18.0, "heat_target": 18.0, "cool_target": None, "price_shift_heat": -1.0}
@@ -332,7 +332,7 @@ def test_prediction_unshifts_the_forecast_for_the_deadline(monkeypatch):
 
 
 def test_unshifted_forecast_has_no_float_noise():
-    from custom_components.roommind.control.analytics_simulator import _schedule_series
+    from custom_components.thermalaccountant.control.analytics_simulator import _schedule_series
 
     # A 60 °F block (15.6 °C) charged by 0.5: 16.1 - 0.5 must not read as a rise over 15.6
     charged = {"target_temp": 16.1, "heat_target": 16.1, "cool_target": None, "price_shift_heat": 0.5}
@@ -342,7 +342,7 @@ def test_unshifted_forecast_has_no_float_noise():
 
 
 def test_controller_and_prediction_hand_the_unshifted_cool_schedule_to_the_plan(monkeypatch):
-    from custom_components.roommind.control.analytics_simulator import _simulate_mpc
+    from custom_components.thermalaccountant.control.analytics_simulator import _simulate_mpc
 
     seen: list = []
     real = MPCOptimizer.optimize
@@ -352,7 +352,7 @@ def test_controller_and_prediction_hand_the_unshifted_cool_schedule_to_the_plan(
         return real(self, *args, **kwargs)
 
     for module in ("mpc_controller", "analytics_simulator"):
-        monkeypatch.setattr(f"custom_components.roommind.control.{module}.MPCOptimizer.optimize", spy)
+        monkeypatch.setattr(f"custom_components.thermalaccountant.control.{module}.MPCOptimizer.optimize", spy)
     ctrl = MPCController(
         build_hass(),
         make_room(climate_mode="cool_only", thermostats=[], acs=["climate.ac"]),

@@ -96,7 +96,7 @@ export function isInvalidBand(heat: number | null, cool: number | null): boolean
 }
 
 /**
- * WS message for `roommind/override/set`; presets take their targets from the room.
+ * WS message for `thermalaccountant/override/set`; presets take their targets from the room.
  * `untilScheduleChange`: hold until the next schedule change, `hours` is the fallback for
  * rooms without a schedule.
  */
@@ -109,7 +109,7 @@ export function overrideSetMessage(
   untilScheduleChange = false,
 ): Record<string, unknown> {
   const msg: Record<string, unknown> = {
-    type: "roommind/override/set",
+    type: "thermalaccountant/override/set",
     area_id: areaId,
     override_type: type,
     duration: hours,
@@ -156,7 +156,7 @@ export function quickOptions(
 
 /** WS message for a quick choice: clear, or comfort/eco for the room's configured hold. */
 export function quickMessage(config: RoomConfig, value: QuickValue): Record<string, unknown> {
-  if (value === "schedule") return { type: "roommind/override/clear", area_id: config.area_id };
+  if (value === "schedule") return { type: "thermalaccountant/override/clear", area_id: config.area_id };
   return holdMessage(
     config.area_id,
     value === "comfort" ? "boost" : "eco",
@@ -167,7 +167,7 @@ export function quickMessage(config: RoomConfig, value: QuickValue): Record<stri
 }
 
 /**
- * WS `roommind/override/set` message honoring the room's stored hold: fixed minutes
+ * WS `thermalaccountant/override/set` message honoring the room's stored hold: fixed minutes
  * (0 = permanent), else until the next schedule change with the usual fallback.
  */
 export function holdMessage(

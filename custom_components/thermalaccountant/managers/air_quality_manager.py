@@ -1,8 +1,8 @@
-"""Room air quality from CO2/VOC sensors, and the ventilation RoomMind runs for it (#267).
+"""Room air quality from CO2/VOC sensors, and the ventilation ThermalAccountant runs for it (#267).
 
 Air counts as bad from the threshold on and good again below ``AIR_QUALITY_CLEAR_FACTOR`` of it.
 A ventilation entity (fan, switch, input_boolean) is switched on when the air turns bad while it
-is off, and off again once no room wants it any more and its minimum run is over. RoomMind only
+is off, and off again once no room wants it any more and its minimum run is over. ThermalAccountant only
 switches off what it switched on itself: a unit that was already running, or that someone
 switched off during the bad spell, is left alone until the air was good again.
 """
@@ -20,7 +20,7 @@ from ..const import (
     AIR_QUALITY_CLEAR_FACTOR,
     MAX_SENSOR_STALENESS,
     VENTILATION_MIN_RUN_MINUTES,
-    make_roommind_context,
+    make_thermalaccountant_context,
 )
 
 if TYPE_CHECKING:
@@ -91,8 +91,8 @@ class AirQualityTracker:
 class VentilationController:
     """Switches ventilation entities on for bad air and off once nobody needs them.
 
-    Ownership (entity -> time RoomMind switched it on) is persisted, so a restart still
-    switches off what RoomMind switched on before it.
+    Ownership (entity -> time ThermalAccountant switched it on) is persisted, so a restart still
+    switches off what ThermalAccountant switched on before it.
     """
 
     def __init__(self, hass: HomeAssistant) -> None:
@@ -100,7 +100,7 @@ class VentilationController:
         self._owned: dict[str, float] = {}
         # Switched off by someone during a bad spell: not switched on again until the air was good
         self._declined: set[str] = set()
-        # State read in the last cycle (or commanded by RoomMind): tells a hand on the switch
+        # State read in the last cycle (or commanded by ThermalAccountant): tells a hand on the switch
         # from a unit coming back after a dropout
         self._last_state: dict[str, str | None] = {}
         self.dirty = False
@@ -119,7 +119,7 @@ class VentilationController:
 
         ``wanted`` has an entry for every entity a room under control uses (True: some room
         needs fresh air). An owned entity missing there (room deleted, entity removed from the
-        room, climate control off) goes off at once; while it is unavailable RoomMind keeps it
+        room, climate control off) goes off at once; while it is unavailable ThermalAccountant keeps it
         and switches it off once it is back.
         """
         for entity_id, want in wanted.items():
@@ -208,7 +208,7 @@ class VentilationController:
                 "turn_on" if on else "turn_off",
                 {"entity_id": entity_id},
                 blocking=True,
-                context=make_roommind_context(),
+                context=make_thermalaccountant_context(),
             )
         except Exception:  # noqa: BLE001
             _LOGGER.warning("Ventilation '%s': switching %s failed", entity_id, "on" if on else "off", exc_info=True)

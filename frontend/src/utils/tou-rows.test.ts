@@ -4,7 +4,7 @@ import { DEF_WIRE_KEYS, matchesRowWireShape, thinRow, wireRow, wireRows } from "
 
 /**
  * Round-trip guards: every row the card emits must validate against the
- * production `roommind/rooms/save` schema for `tou_overrides` (see
+ * production `thermalaccountant/rooms/save` schema for `tou_overrides` (see
  * websocket_api.ROOM_SAVE_SCHEMA and the upsert tests in
  * tests/test_websocket_api.py, which feed the shapes asserted here).
  */

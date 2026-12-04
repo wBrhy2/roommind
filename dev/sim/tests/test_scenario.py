@@ -6,9 +6,9 @@ import time
 
 import pytest
 
-from roommind_sim.scenario import ScenarioError, load_scenario_dict
-from roommind_sim.scenario.loader import deep_merge
-from roommind_sim.scenario.timespec import format_offset, parse_at, parse_duration, parse_start
+from thermalaccountant_sim.scenario import ScenarioError, load_scenario_dict
+from thermalaccountant_sim.scenario.loader import deep_merge
+from thermalaccountant_sim.scenario.timespec import format_offset, parse_at, parse_duration, parse_start
 
 
 def base() -> dict:
@@ -30,7 +30,7 @@ def base() -> dict:
             },
         },
         "helpers": {"schedule": {"wz_plan": {"weekdays": ["06:00-22:00"]}}},
-        "roommind": {
+        "thermalaccountant": {
             "settings": {"outdoor_temp_sensor": "sensor.aussen_temp"},
             "rooms": {
                 "wohnzimmer": {
@@ -76,7 +76,7 @@ def test_loads_and_merges_profiles():
             "unknown devices profile",
         ),
         (
-            lambda d: d["roommind"]["rooms"]["wohnzimmer"].update(temperature_sensor="sensor.typo"),
+            lambda d: d["thermalaccountant"]["rooms"]["wohnzimmer"].update(temperature_sensor="sensor.typo"),
             "temperature_sensor",
             "does not define",
         ),
@@ -84,7 +84,7 @@ def test_loads_and_merges_profiles():
         (lambda d: d["timeline"][0].update(do="window.explode"), "timeline[0]", "unknown action"),
         (lambda d: d["timeline"][0].update(at="+5d"), "timeline[0]", "outside the scenario"),
         (
-            lambda d: d["house"]["rooms"]["wohnzimmer"]["devices"][0].update(entity_id="climate.roommind_x"),
+            lambda d: d["house"]["rooms"]["wohnzimmer"]["devices"][0].update(entity_id="climate.thermalaccountant_x"),
             "devices[0]",
             "reserved",
         ),
@@ -93,7 +93,7 @@ def test_loads_and_merges_profiles():
             "devices[0]",
             "domain climate",
         ),
-        (lambda d: d["roommind"]["rooms"].update(kueche={}), "roommind.rooms.kueche", "not defined"),
+        (lambda d: d["thermalaccountant"]["rooms"].update(kueche={}), "thermalaccountant.rooms.kueche", "not defined"),
         (lambda d: d.update(duration="2 Tage"), "duration", "invalid duration"),
         (lambda d: d["expect"].append({"foo": 1}), "expect[1]", "metric, invariant or check"),
     ],
@@ -109,7 +109,7 @@ def test_errors_name_the_spot(mutate, where, fragment):
 
 def test_external_entities_allow_missing_references():
     data = base()
-    data["roommind"]["rooms"]["wohnzimmer"]["humidity_sensor"] = "sensor.gone"
+    data["thermalaccountant"]["rooms"]["wohnzimmer"]["humidity_sensor"] = "sensor.gone"
     data["external_entities"] = ["sensor.gone"]
     load_scenario_dict(data)
 
@@ -142,7 +142,7 @@ def test_deep_merge_removes_with_minus():
 
 
 def test_all_device_profiles_load():
-    from roommind_sim.scenario.loader import PROFILE_DIR, load_profile
+    from thermalaccountant_sim.scenario.loader import PROFILE_DIR, load_profile
 
     for kind in ("devices", "buildings", "sensors", "covers", "people", "weather"):
         for path in (PROFILE_DIR / kind).glob("*.yaml"):

@@ -12,8 +12,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.roommind.const import TargetTemps
-from custom_components.roommind.managers.frozen_source_manager import FrozenSourceManager
+from custom_components.thermalaccountant.const import TargetTemps
+from custom_components.thermalaccountant.managers.frozen_source_manager import FrozenSourceManager
 
 from .conftest import _create_coordinator, _make_store_mock, make_mock_states_get  # noqa: F401
 
@@ -53,7 +53,7 @@ def _setup(hass, mock_config_entry, values=None, room_over=None):
     if room_over:
         room.update(room_over)
     store = _make_store_mock({AREA: room})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     base = make_mock_states_get(temp="20.0", humidity="50.0")
     values = values or {}
 
@@ -165,8 +165,8 @@ class TestCoordinatorIntegration:
         room_state = {"temp_source_entity": PRIMARY, "current_temp": 18.7}
         targets = TargetTemps(heat=21.0, cool=None)
         with patch(
-            "custom_components.roommind.coordinator.async_send_sensor_stall_notification"
-        ) as send, patch("custom_components.roommind.coordinator.dismiss_sensor_stall_notification") as dismiss:
+            "custom_components.thermalaccountant.coordinator.async_send_sensor_stall_notification"
+        ) as send, patch("custom_components.thermalaccountant.coordinator.dismiss_sensor_stall_notification") as dismiss:
             await coordinator._async_update_data()  # one-time store load
             # 45 minutes of heating, the number never moves
             coordinator._update_frozen_watch(AREA, room, settings, room_state, "heating", targets, now=1.0)

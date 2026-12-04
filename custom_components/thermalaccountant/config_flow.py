@@ -1,4 +1,4 @@
-"""Config flow for RoomMind integration."""
+"""Config flow for ThermalAccountant integration."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from .const import DOMAIN
 
 
-class RoomMindConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
-    """Handle the config flow for RoomMind."""
+class ThermalAccountantConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
+    """Handle the config flow for ThermalAccountant."""
 
     VERSION = 1
 
@@ -18,6 +18,6 @@ class RoomMindConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
             # Prevent multiple instances
             await self.async_set_unique_id(DOMAIN)
             self._abort_if_unique_id_configured()
-            return self.async_create_entry(title="RoomMind", data={})
+            return self.async_create_entry(title="ThermalAccountant", data={})
 
         return self.async_show_form(step_id="user")

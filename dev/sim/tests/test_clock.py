@@ -6,7 +6,7 @@ from conftest import run_isolated
 
 PRELUDE = """
 import asyncio, time, datetime
-from roommind_sim import clock as c
+from thermalaccountant_sim import clock as c
 START = 1_768_176_000.0
 clk = c.install(START, mode=MODE, policy_loops=POLICY)
 """
@@ -139,7 +139,7 @@ asyncio.run(main(), loop_factory=asyncio.EventLoop)
 def test_stalled_executor_aborts():
     code = """
 import asyncio, time
-from roommind_sim import clock as c
+from thermalaccountant_sim import clock as c
 clk = c.install(0.0, stall_warn_s=0.2, stall_abort_s=0.6)
 real_sleep = time.sleep
 async def main():
@@ -171,7 +171,7 @@ def test_install_after_homeassistant_import_fails():
         """
 import sys, types
 sys.modules["homeassistant"] = types.ModuleType("homeassistant")
-from roommind_sim import clock as c
+from thermalaccountant_sim import clock as c
 try:
     c.install(0.0)
 except c.ClockError as err:

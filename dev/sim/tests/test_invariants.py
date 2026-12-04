@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from helpers import scenario
 
-from roommind_sim.analysis.invariants import (
+from thermalaccountant_sim.analysis.invariants import (
     hold_shows_running_unit,
     max_commands_per_hour,
     min_run_commanded,
@@ -16,8 +16,8 @@ from roommind_sim.analysis.invariants import (
     target_never_empty,
     window_open_pauses,
 )
-from roommind_sim.analysis.load import RunData
-from roommind_sim.scenario import load_scenario_dict
+from thermalaccountant_sim.analysis.load import RunData
+from thermalaccountant_sim.scenario import load_scenario_dict
 
 AC = "climate.r_ac"
 
@@ -304,5 +304,5 @@ def test_cover_lowered_over_open_window():
     )
     assert no_cover_lowered_over_open_window(_cover_run([(1080, "set_cover_position", {"position": 0})], windows)) == []
     assert no_cover_lowered_over_open_window(_cover_run([(370, "set_cover_position", {"position": 0})], windows)) == []
-    # rooms without window sensors in RoomMind are not checked
+    # rooms without window sensors in ThermalAccountant are not checked
     assert no_cover_lowered_over_open_window(_cover_run(down, windows, window_sensors=False)) == []

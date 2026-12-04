@@ -178,7 +178,7 @@ export function panelTops(panels: readonly SubPanel[]): number[] {
 }
 
 /**
- * Colours the price line and the area under it by the level RoomMind saw (cheap, normal,
+ * Colours the price line and the area under it by the level ThermalAccountant saw (cheap, normal,
  * expensive), along time like the humidity. Bounds stay finite (see humidityVisualMap).
  */
 export function priceVisualMap(

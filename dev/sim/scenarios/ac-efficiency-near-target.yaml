@@ -9,7 +9,7 @@ description: >
 refs: [450]
 tags: [ac, control]
 duration: 3d
-roommind:
+thermalaccountant:
   settings:
     comfort_weight: 20
 expect:

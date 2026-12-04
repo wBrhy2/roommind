@@ -12,7 +12,7 @@ from .conftest import SAMPLE_ROOM, _create_coordinator, _make_store_mock, make_m
 @pytest.mark.asyncio
 async def test_cycle_records_recent_temps_and_seeds_from_history(hass, mock_config_entry):
     store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.states.get = MagicMock(side_effect=make_mock_states_get())
     hass.services.async_call = AsyncMock()
 
@@ -34,7 +34,7 @@ async def test_cycle_records_recent_temps_and_seeds_from_history(hass, mock_conf
 @pytest.mark.asyncio
 async def test_seed_failure_does_not_break_the_cycle(hass, mock_config_entry):
     store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.states.get = MagicMock(side_effect=make_mock_states_get())
     hass.services.async_call = AsyncMock()
 

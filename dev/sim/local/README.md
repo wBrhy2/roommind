@@ -13,9 +13,9 @@ dev/sim/local/ha-test.sh reset     # stop + delete all instance data
 ```
 
 Runs Home Assistant **2026.10** from the sim's existing venv
-(`~/.roommind-sim/venvs/ha-2026.10.0`, created by any `dev/sim` run; make one
+(`~/.thermalaccountant-sim/venvs/ha-2026.10.0`, created by any `dev/sim` run; make one
 with `dev/sim/bin/sim venv add 2026.10.0`) with a fresh config in
-`~/.roommind-ha-test/` and `custom_components/roommind` symlinked from this
+`~/.thermalaccountant-ha-test/` and `custom_components/thermalaccountant` symlinked from this
 checkout — so code edits show up after an HA restart, and nothing from the
 sim harness (virtual clock, simhome) is involved. Real onboarding, real
 "Add Integration" flow, real sidebar panel.
@@ -24,17 +24,17 @@ Seeded entities in its `configuration.yaml` (delete the file or `reset` to
 re-seed):
 
 - `demo:` — a fake house: climate/weather/calendar/sensor/cover entities to
-  create rooms from, so RoomMind has something to control.
+  create rooms from, so ThermalAccountant has something to control.
 - `input_number.strompreis` + `input_select.tarifperiode` + 
   `input_datetime.naechster_wechsel` — the TOU sources: bind them in
   **Settings → Time-of-Use control** (cost thresholds 0.20 / 0.12 / 0.06).
   Flip `input_select.tarifperiode` in the UI (or with
   `dev/sim/bin/sim`-style `ha.service` calls / dev-tools → Actions) and watch
-  tier shaping, coast-rule windows and the `sensor.roommind_tou_*` entities
+  tier shaping, coast-rule windows and the `sensor.thermalaccountant_tou_*` entities
   follow. The demo `calendar.*` entities also work as calendar sources.
 
-Version knobs: `ROOMMIND_HA_TEST_VERSION=2026.11.0` (add that venv first),
-`ROOMMIND_HA_TEST_PORT`, `ROOMMIND_HA_TEST_HOST=0.0.0.0` to reach it from a
+Version knobs: `THERMALACCOUNTANT_HA_TEST_VERSION=2026.11.0` (add that venv first),
+`THERMALACCOUNTANT_HA_TEST_PORT`, `THERMALACCOUNTANT_HA_TEST_HOST=0.0.0.0` to reach it from a
 phone on the LAN.
 
 ## 2. `docker-compose.yml` — official HA container (closer to a VM)
@@ -55,7 +55,7 @@ the two options above cover plugin testing without it.
 
 ```bash
 dev/sim/local/preview.sh          # bring up instance "tou", catch up to now
-# browse the printed URLs (http://127.0.0.1:<port>/roommind/settings ...)
+# browse the printed URLs (http://127.0.0.1:<port>/thermalaccountant/settings ...)
 dev/sim/local/preview.sh down     # stop and delete it
 ```
 
@@ -68,7 +68,7 @@ What you see:
   "Carry the pre-charge until 07:00" for schlafzimmer).
 - **Room detail → Time-of-Use** — wohnzimmer/büro on `setback + boost`,
   kueche/schlafzimmer on `setback`.
-- **Global tariff sensors** (`sensor.roommind_tou_*`) with the current tier.
+- **Global tariff sensors** (`sensor.thermalaccountant_tou_*`) with the current tier.
 
 After catch-up the simulated clock runs in real time and sits in a fresh
 **peak** window (~2 h in), so the living rooms show live coasting; tier
@@ -85,13 +85,13 @@ Tweaks:
 - Push a tier change by hand:
   `sim do tou ha.service service=input_select.select_option data={entity_id:input_select.tarifperiode,option:Off-Peak}`
   (or in the HA UI: Settings → Entities).
-- Screenshots: `dev/sim/bin/sim shot tou --path /roommind/settings --full`.
+- Screenshots: `dev/sim/bin/sim shot tou --path /thermalaccountant/settings --full`.
 
-The frontend bundle (`custom_components/roommind/frontend/roommind-panel.js`)
+The frontend bundle (`custom_components/thermalaccountant/frontend/thermalaccountant-panel.js`)
 is gitignored; `sim up` rebuilds it automatically when `frontend/src` is newer.
 
 Caveat: this machine's systemd lets `sim up` start HA **as root**, which leaves
 root-owned `token`/state files that later `sim status/shot/down` runs can't
 read (`Permission denied`). Options: run the sim commands with `sudo -E`, or
-clean up once with `sudo rm -rf ~/.roommind-sim/instances/{tou,main}` and
+clean up once with `sudo rm -rf ~/.thermalaccountant-sim/instances/{tou,main}` and
 prefer routes 1/2 above, which stay in your own user account.

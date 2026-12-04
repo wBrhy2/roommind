@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Manage Home Assistant venvs for the simulation: add <version> | list | prune <version>
 set -euo pipefail
-ROOMMIND_SIM_HOME="${ROOMMIND_SIM_HOME:-$HOME/.roommind-sim}"
-VENVS="$ROOMMIND_SIM_HOME/venvs"
+THERMALACCOUNTANT_SIM_HOME="${THERMALACCOUNTANT_SIM_HOME:-$HOME/.thermalaccountant-sim}"
+VENVS="$THERMALACCOUNTANT_SIM_HOME/venvs"
 mkdir -p "$VENVS"
 # Requirements of the integrations the sim loads that HA would otherwise pip-install at
 # startup (or fail on, like analytics importing hassio).

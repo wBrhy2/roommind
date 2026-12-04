@@ -5,7 +5,7 @@ description: >
   helper that was deleted in Home Assistant (schedule.geloescht exists neither as
   state nor in the registry). The day starts at noon with the shutter open; at 15:00
   it is closed by hand, so night close finds it already down. A hand-closed shutter
-  stays whoever's it was: RoomMind must not open it in the morning. Before the fix
+  stays whoever's it was: ThermalAccountant must not open it in the morning. Before the fix
   the missing helper counted as "not loaded yet" for good, so the shutter was taken
   over as if found inside a forced phase after a start and opened in the morning.
 tags: [covers]
@@ -27,7 +27,7 @@ house:
       devices: [{entity_id: climate.sz_trv, profile: generic_trv}]
       sensors:
         temperature: {entity_id: sensor.sz_temp}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     weather_entity: weather.simhome

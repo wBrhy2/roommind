@@ -11,7 +11,7 @@ duration: 2d
 helpers:
   input_boolean:
     pv_ueberschuss: {name: PV-Überschuss}
-roommind:
+thermalaccountant:
   settings:
     tou_enabled: true
     tou_rate_entity: input_boolean.pv_ueberschuss

@@ -7,8 +7,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from custom_components.roommind.const import DOMAIN
-from custom_components.roommind.diagnostics import (
+from custom_components.thermalaccountant.const import DOMAIN
+from custom_components.thermalaccountant.diagnostics import (
     DIAGNOSTICS_SCHEMA_VERSION,
     _build_device_states,
     _build_entity_states,
@@ -62,10 +62,10 @@ def test_device_states_include_capabilities_and_command_ages(hass):
     )
     hass.states.get = MagicMock(return_value=state)
     with (
-        patch("custom_components.roommind.diagnostics._last_commands", {}),
-        patch("custom_components.roommind.diagnostics._sent_at", {("climate.trv", "set_temperature"): 90.0}),
-        patch("custom_components.roommind.diagnostics._active_targets", {"climate.trv": (21.0, None)}),
-        patch("custom_components.roommind.diagnostics._now", return_value=100.0),
+        patch("custom_components.thermalaccountant.diagnostics._last_commands", {}),
+        patch("custom_components.thermalaccountant.diagnostics._sent_at", {("climate.trv", "set_temperature"): 90.0}),
+        patch("custom_components.thermalaccountant.diagnostics._active_targets", {"climate.trv": (21.0, None)}),
+        patch("custom_components.thermalaccountant.diagnostics._now", return_value=100.0),
     ):
         dev = _build_device_states(hass, [{"entity_id": "climate.trv", "type": "trv"}])[0]
     assert dev["target_temp_step"] == 0.5
@@ -94,7 +94,7 @@ def test_entity_states_cover_every_referenced_entity(hass):
         "presence_persons": ["person.someone"],
         "schedules": [{"entity_id": "schedule.plan"}],
     }
-    with patch("custom_components.roommind.diagnostics.time.time", return_value=1060.0):
+    with patch("custom_components.thermalaccountant.diagnostics.time.time", return_value=1060.0):
         result = _build_entity_states(hass, room)
     assert result["sensor.t"] == {"state": "21.3", "unit": "°C", "device_class": "temperature", "age_s": 60}
     assert result["binary_sensor.win"]["device_class"] == "window"

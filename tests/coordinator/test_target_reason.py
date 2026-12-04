@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.roommind.const import (
+from custom_components.thermalaccountant.const import (
     TARGET_REASON_AWAY,
     TARGET_REASON_OVERRIDE,
     TARGET_REASON_VACANT,
@@ -69,14 +69,14 @@ def test_empty_room_is_named_only_when_it_lowered_the_target(hass, mock_config_e
 
 
 def _targets(heat, cool):
-    from custom_components.roommind.utils.schedule_utils import TargetTemps
+    from custom_components.thermalaccountant.utils.schedule_utils import TargetTemps
 
     return TargetTemps(heat=heat, cool=cool)
 
 
 async def _run_cycle(hass, mock_config_entry, room, mold_delta=None):
     store = _make_store_mock({"living_room_abc12345": room})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.states.get = MagicMock(side_effect=make_mock_states_get(schedule_state="off"))
     hass.services.async_call = AsyncMock()
     coordinator = _create_coordinator(hass, mock_config_entry)

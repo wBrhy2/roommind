@@ -1,10 +1,10 @@
 {
   "domain": "simhome",
-  "name": "RoomMind Sim Home",
+  "name": "ThermalAccountant Sim Home",
   "codeowners": [],
   "config_flow": true,
   "dependencies": ["http", "websocket_api"],
-  "after_dependencies": ["roommind", "schedule", "person", "input_boolean", "input_number", "input_select"],
+  "after_dependencies": ["thermalaccountant", "schedule", "person", "input_boolean", "input_number", "input_select"],
   "integration_type": "hub",
   "iot_class": "local_push",
   "requirements": [],

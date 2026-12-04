@@ -7,7 +7,7 @@ description: >
   is switched off instead of staying in heat at the setback target all night (#255, #87).
 refs: [255, 87]
 tags: [compressor, ac, idle]
-roommind:
+thermalaccountant:
   rooms:
     wohnzimmer:
       devices: [{entity_id: climate.wz_split, type: ac, idle_action: setback, setback_auto_off: true}]

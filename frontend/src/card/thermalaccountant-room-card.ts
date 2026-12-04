@@ -79,7 +79,7 @@ const CLIMATE_MODES: { value: ClimateMode; icon: string; key: TranslationKey }[]
   { value: "off", icon: "mdi:power", key: "mode.off" },
 ];
 
-export class RoomMindRoomCard extends LitElement {
+export class ThermalAccountantRoomCard extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
 
   @state() private _config?: RoomCardConfig;
@@ -117,10 +117,10 @@ export class RoomMindRoomCard extends LitElement {
 
   public static getStubConfig(hass?: HomeAssistant): RoomCardConfig {
     const own = Object.values(hass?.entities ?? {}).find(
-      (e) => e.platform === "roommind" && e.entity_id.startsWith("climate.") && e.area_id,
+      (e) => e.platform === "thermalaccountant" && e.entity_id.startsWith("climate.") && e.area_id,
     );
     return {
-      type: "custom:roommind-room-card",
+      type: "custom:thermalaccountant-room-card",
       area: own?.area_id ?? Object.keys(hass?.areas ?? {})[0] ?? "",
     };
   }
@@ -333,7 +333,7 @@ export class RoomMindRoomCard extends LitElement {
   }
 
   private _roomPath(): string {
-    return `/roommind/room/${encodeURIComponent(this._config?.area ?? "")}`;
+    return `/thermalaccountant/room/${encodeURIComponent(this._config?.area ?? "")}`;
   }
 
   private _renderName(area: string, room: RoomConfig | undefined) {
@@ -887,7 +887,7 @@ export class RoomMindRoomCard extends LitElement {
     else this._controlDraft = changes.climate_control_enabled!;
     try {
       await this.hass.callWS({
-        type: "roommind/rooms/save",
+        type: "thermalaccountant/rooms/save",
         area_id: this._config.area,
         ...changes,
       });
@@ -927,7 +927,7 @@ export class RoomMindRoomCard extends LitElement {
     const edit = this._tempsEdit;
     try {
       await this.hass.callWS({
-        type: "roommind/rooms/save",
+        type: "thermalaccountant/rooms/save",
         area_id: area,
         comfort_heat: t.comfortHeat,
         comfort_cool: t.comfortCool,
@@ -1552,18 +1552,18 @@ export class RoomMindRoomCard extends LitElement {
   ];
 }
 
-const TAG = "roommind-room-card";
+const TAG = "thermalaccountant-room-card";
 
 // HA swaps window.customElements for a scoped-registry polyfill while it starts, and extra
 // modules load in parallel with it: a define before that lands in the replaced registry and
 // the dashboard never finds the card. HA defines <home-assistant> after the swap.
 // The get() guard covers a manually added Lovelace resource loading the bundle twice.
 void customElements.whenDefined("home-assistant").then(() => {
-  if (!window.customElements.get(TAG)) window.customElements.define(TAG, RoomMindRoomCard);
+  if (!window.customElements.get(TAG)) window.customElements.define(TAG, ThermalAccountantRoomCard);
 });
 
 declare global {
   interface HTMLElementTagNameMap {
-    "roommind-room-card": RoomMindRoomCard;
+    "thermalaccountant-room-card": ThermalAccountantRoomCard;
   }
 }

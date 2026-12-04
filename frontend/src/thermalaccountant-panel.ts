@@ -53,8 +53,8 @@ const ESC_KEEPING_TAGS = new Set([
   "HA-LIST-ITEM",
 ]);
 
-@customElement("roommind-panel")
-export class RoomMindPanel extends LitElement {
+@customElement("thermalaccountant-panel")
+export class ThermalAccountantPanel extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
   @property({ type: Boolean, reflect: true }) public narrow = false;
   @property({ type: Object }) public route: { path: string } = { path: "" };
@@ -469,7 +469,7 @@ export class RoomMindPanel extends LitElement {
                   (tab) => html`
                     <a
                       class="tab"
-                      href=${tab === "areas" ? "/roommind" : `/roommind/${tab}`}
+                      href=${tab === "areas" ? "/thermalaccountant" : `/thermalaccountant/${tab}`}
                       aria-current=${this._activeTab === tab ? "page" : nothing}
                       @click=${(e: MouseEvent) => {
                         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
@@ -735,7 +735,7 @@ export class RoomMindPanel extends LitElement {
         coil_dry_fan_mode: string;
         server_time?: number;
       }>({
-        type: "roommind/rooms/list",
+        type: "thermalaccountant/rooms/list",
       });
       if (fetchId < this._roomsAppliedId) return;
       this._roomsAppliedId = fetchId;
@@ -774,7 +774,7 @@ export class RoomMindPanel extends LitElement {
       this._roomsError = "";
     } catch (err) {
       // eslint-disable-next-line no-console
-      console.debug("[RoomMind] loadRooms:", err);
+      console.debug("[ThermalAccountant] loadRooms:", err);
       // Poll failures keep the rooms already shown; only a first load without data says so
       if (!this._roomsLoaded) {
         const l = this.hass.language;
@@ -953,11 +953,11 @@ export class RoomMindPanel extends LitElement {
     this._layoutSaves++;
     fireSaveStatus(this, "saving");
     try {
-      await this.hass.callWS({ type: "roommind/settings/save", ...changes });
+      await this.hass.callWS({ type: "thermalaccountant/settings/save", ...changes });
       fireSaveStatus(this, "saved");
     } catch (err) {
       // eslint-disable-next-line no-console
-      console.debug("[RoomMind] save dashboard layout:", err);
+      console.debug("[ThermalAccountant] save dashboard layout:", err);
       rollback();
       this._areaInfosCache = computeAreaInfos(this.hass, this._rooms, this._roomOrder);
       fireSaveStatus(this, "error");
@@ -1032,10 +1032,10 @@ export class RoomMindPanel extends LitElement {
 
   /** A new page gets its own history entry, so the browser's back returns to the one before. */
   private _navigate(path: string, { replace = false } = {}) {
-    const url = `/roommind${path}`;
+    const url = `/thermalaccountant${path}`;
     if (replace || url === location.pathname + location.search)
       history.replaceState(history.state, "", url);
-    else history.pushState({ roommindFrom: location.pathname + location.search }, "", url);
+    else history.pushState({ thermalaccountantFrom: location.pathname + location.search }, "", url);
     window.dispatchEvent(new Event("location-changed"));
   }
 
@@ -1044,7 +1044,7 @@ export class RoomMindPanel extends LitElement {
    * in place of the current entry (a link opened straight into a room must not pile up pages).
    */
   private _navigateBack(path: string) {
-    if ((history.state as { roommindFrom?: string } | null)?.roommindFrom === `/roommind${path}`) {
+    if ((history.state as { thermalaccountantFrom?: string } | null)?.thermalaccountantFrom === `/thermalaccountant${path}`) {
       history.back();
       return;
     }
@@ -1100,6 +1100,6 @@ export class RoomMindPanel extends LitElement {
 
 declare global {
   interface HTMLElementTagNameMap {
-    "roommind-panel": RoomMindPanel;
+    "thermalaccountant-panel": ThermalAccountantPanel;
   }
 }

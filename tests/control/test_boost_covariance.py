@@ -8,7 +8,7 @@ import random
 
 import pytest
 
-from custom_components.roommind.control.thermal_model import RoomModelManager, ThermalEKF
+from custom_components.thermalaccountant.control.thermal_model import RoomModelManager, ThermalEKF
 
 ALPHA = 0.015  # 1/h, ~67 h time constant like the sim's radiator rooms
 T_OUT = 2.0

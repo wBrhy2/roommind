@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from custom_components.roommind.control.thermal_model import RCModel, ThermalEKF
+from custom_components.thermalaccountant.control.thermal_model import RCModel, ThermalEKF
 
 # ---------------------------------------------------------------------------
 # RCModel

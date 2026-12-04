@@ -1,6 +1,6 @@
 import { localize, type TranslationKey } from "./localize";
 
-/** RoomMind and Home Assistant error codes with a message of their own. */
+/** ThermalAccountant and Home Assistant error codes with a message of their own. */
 const CODE_KEYS: Record<string, TranslationKey> = {
   "3": "error.connection_lost",
   timeout: "error.timeout",

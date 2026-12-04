@@ -40,7 +40,7 @@ export class RsSettingsModel extends RsSettingsBase {
     this._error = "";
     try {
       const res = await this.hass.callWS<{ rooms: Record<string, ModelLadder> }>({
-        type: "roommind/model/ladder",
+        type: "thermalaccountant/model/ladder",
       });
       this._ladders = res.rooms ?? {};
     } catch (err) {
@@ -59,7 +59,7 @@ export class RsSettingsModel extends RsSettingsBase {
     const ceiling = value === "" ? null : Number(value);
     try {
       await this.hass.callWS({
-        type: "roommind/rooms/save",
+        type: "thermalaccountant/rooms/save",
         area_id: areaId,
         model_complexity_max: ceiling,
       });

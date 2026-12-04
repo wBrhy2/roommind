@@ -1,4 +1,4 @@
-"""MPC Optimizer using Dynamic Programming for RoomMind."""
+"""MPC Optimizer using Dynamic Programming for ThermalAccountant."""
 
 from __future__ import annotations
 

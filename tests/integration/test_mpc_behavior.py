@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.util import dt as dt_util
 
-from custom_components.roommind.control.thermal_model import RoomModelManager
+from custom_components.thermalaccountant.control.thermal_model import RoomModelManager
 
 from .conftest import make_hass_states, setup_room
 

@@ -1,4 +1,4 @@
-"""CSV-based rolling history store for RoomMind analytics."""
+"""CSV-based rolling history store for ThermalAccountant analytics."""
 
 from __future__ import annotations
 

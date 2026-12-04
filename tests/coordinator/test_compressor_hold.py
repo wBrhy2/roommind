@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.roommind.const import MIN_POWER_FRACTION, MODE_HEATING, MODE_IDLE
+from custom_components.thermalaccountant.const import MIN_POWER_FRACTION, MODE_HEATING, MODE_IDLE
 
 from .conftest import (
     SAMPLE_ROOM,
@@ -76,7 +76,7 @@ def _calls(hass, service: str):
 
 async def _setup(hass, mock_config_entry, room=AC_ROOM, groups=(GROUP,)):
     store = _make_store_mock({AREA: room}, settings={"compressor_groups": list(groups)})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.services.async_call = AsyncMock()
     return _create_coordinator(hass, mock_config_entry)
 
@@ -186,7 +186,7 @@ class TestHoldFollowsDeliberateTargetChange:
     @staticmethod
     async def _run_scenario(hass, mock_config_entry, scenario: dict, ticks: int = 1):
         store = _make_store_mock({AREA: AC_ROOM}, settings={"compressor_groups": [GROUP]})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.services.async_call = AsyncMock()
         coordinator = _create_coordinator(hass, mock_config_entry)
         ac = {"state": _ac_state("off", 16.0)}
@@ -236,7 +236,7 @@ class TestHoldFollowsDeliberateTargetChange:
         compressor hold sends the new target right away instead of a tick later."""
         scenario, expected = self.SCENARIOS[name]
         store = _make_store_mock({AREA: AC_ROOM}, settings={"compressor_groups": [GROUP]})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.services.async_call = AsyncMock()
         coordinator = _create_coordinator(hass, mock_config_entry)
         ac = {"state": _ac_state("off", 16.0)}
@@ -370,7 +370,7 @@ class TestHoldSurvivesStateLag:
 
         _wire_states(hass, ac, temp="22.5")
         _age_mode(coordinator)
-        with patch("custom_components.roommind.managers.compressor_group_manager.monotonic") as mono:
+        with patch("custom_components.thermalaccountant.managers.compressor_group_manager.monotonic") as mono:
             mono.return_value = coordinator._compressor_manager.get_state("group1").compressor_on_since + 300
             await coordinator._async_update_data()
 
@@ -382,7 +382,7 @@ class TestOrchestratedParkedAc:
     @pytest.mark.asyncio
     async def test_parked_ac_is_not_tracked_as_running(self, hass, mock_config_entry):
         """An AC the heat-source plan parks must not count as an active compressor member."""
-        from custom_components.roommind.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
+        from custom_components.thermalaccountant.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
 
         room = {
             **AC_ROOM,
@@ -404,7 +404,7 @@ class TestOrchestratedParkedAc:
             active_sources="primary",
             reason="t",
         )
-        with patch("custom_components.roommind.coordinator.evaluate_heat_sources", return_value=plan):
+        with patch("custom_components.thermalaccountant.coordinator.evaluate_heat_sources", return_value=plan):
             data = await coordinator._async_update_data()
 
         assert data["rooms"][AREA]["commanded_mode"] == MODE_HEATING
@@ -413,7 +413,7 @@ class TestOrchestratedParkedAc:
     @pytest.mark.asyncio
     async def test_ac_parked_by_plan_keeps_running_during_min_run(self, hass, mock_config_entry):
         """The plan switching the AC off mid-run must wait for min-run like any other stop."""
-        from custom_components.roommind.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
+        from custom_components.thermalaccountant.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
 
         room = {
             **AC_ROOM,
@@ -443,7 +443,7 @@ class TestOrchestratedParkedAc:
             active_sources="primary",
             reason="t",
         )
-        with patch("custom_components.roommind.coordinator.evaluate_heat_sources", side_effect=[both, trv_only]):
+        with patch("custom_components.thermalaccountant.coordinator.evaluate_heat_sources", side_effect=[both, trv_only]):
             await coordinator._async_update_data()
             ac["state"] = _ac_state("heat", 24.0)
             hass.services.async_call.reset_mock()
@@ -455,7 +455,7 @@ class TestOrchestratedParkedAc:
     @pytest.mark.asyncio
     async def test_parked_ac_reporting_off_is_not_commanded_during_min_run(self, hass, mock_config_entry):
         """State lag (or a manual switch-off) on a parked AC: no mode or setpoint command goes out (#436)."""
-        from custom_components.roommind.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
+        from custom_components.thermalaccountant.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
 
         room = {
             **AC_ROOM,
@@ -485,7 +485,7 @@ class TestOrchestratedParkedAc:
             active_sources="primary",
             reason="t",
         )
-        with patch("custom_components.roommind.coordinator.evaluate_heat_sources", side_effect=[both, trv_only]):
+        with patch("custom_components.thermalaccountant.coordinator.evaluate_heat_sources", side_effect=[both, trv_only]):
             await coordinator._async_update_data()
             hass.services.async_call.reset_mock()
             await coordinator._async_update_data()  # AC state still "off"
@@ -503,7 +503,7 @@ class TestOrchestratedUnlistedAc:
 
     @staticmethod
     async def _tick_with_unlisted_ac(hass, mock_config_entry, ac_state: str):
-        from custom_components.roommind.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
+        from custom_components.thermalaccountant.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
 
         room = {
             **AC_ROOM,
@@ -525,7 +525,7 @@ class TestOrchestratedUnlistedAc:
             active_sources="primary",
             reason="t",
         )
-        with patch("custom_components.roommind.coordinator.evaluate_heat_sources", return_value=plan):
+        with patch("custom_components.thermalaccountant.coordinator.evaluate_heat_sources", return_value=plan):
             data = await coordinator._async_update_data()
         assert data["rooms"][AREA]["commanded_mode"] == MODE_HEATING
         return coordinator
@@ -586,7 +586,7 @@ class TestHoldShowsTheRunningUnit:
     @pytest.mark.asyncio
     async def test_held_unit_shows_the_power_of_the_run_it_holds(self, hass, mock_config_entry):
         """The unit keeps the setpoint of the last run, so the room shows that run's power."""
-        from custom_components.roommind.control.mpc_controller import MPCController
+        from custom_components.thermalaccountant.control.mpc_controller import MPCController
 
         coordinator = await _setup(hass, mock_config_entry)
         ac = {"state": _ac_state("off", 16.0)}

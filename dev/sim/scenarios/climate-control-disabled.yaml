@@ -1,6 +1,6 @@
 name: climate-control-disabled
 description: >
-  Global climate control off: RoomMind only observes (and learns), it must not send a
+  Global climate control off: ThermalAccountant only observes (and learns), it must not send a
   single command to the devices (#36, #74, #365).
 refs: [36, 74, 365]
 tags: [settings]
@@ -17,7 +17,7 @@ house:
       initial: {temperature: 19.0}
       devices: [{entity_id: climate.wz_trv, profile: generic_trv, initial_mode: heat, initial_target_c: 21}]
       sensors: {temperature: {entity_id: sensor.wz_temp}}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     climate_control_active: false

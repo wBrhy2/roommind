@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from custom_components.roommind.const import HEAD_OFFSET_MIN_SAMPLES, HEAD_OFFSET_SETTLE_S
-from custom_components.roommind.managers.head_offset_tracker import HeadOffsetTracker
+from custom_components.thermalaccountant.const import HEAD_OFFSET_MIN_SAMPLES, HEAD_OFFSET_SETTLE_S
+from custom_components.thermalaccountant.managers.head_offset_tracker import HeadOffsetTracker
 
 AC = "climate.ac"
 

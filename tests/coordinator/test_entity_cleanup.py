@@ -16,7 +16,7 @@ class TestCoverageGaps:
 
     def test_cleanup_orphaned_entities_removes_orphaned(self, hass, mock_config_entry):
         """cleanup_orphaned_entities removes entities for deleted rooms."""
-        from custom_components.roommind.const import DOMAIN
+        from custom_components.thermalaccountant.const import DOMAIN
 
         coordinator = _create_coordinator(hass, mock_config_entry)
 
@@ -28,30 +28,30 @@ class TestCoverageGaps:
         entry_valid_temp = MagicMock()
         entry_valid_temp.platform = DOMAIN
         entry_valid_temp.unique_id = f"{DOMAIN}_living_room_target_temp"
-        entry_valid_temp.entity_id = "sensor.roommind_living_room_target_temp"
+        entry_valid_temp.entity_id = "sensor.thermalaccountant_living_room_target_temp"
 
         entry_valid_mode = MagicMock()
         entry_valid_mode.platform = DOMAIN
         entry_valid_mode.unique_id = f"{DOMAIN}_living_room_mode"
-        entry_valid_mode.entity_id = "sensor.roommind_living_room_mode"
+        entry_valid_mode.entity_id = "sensor.thermalaccountant_living_room_mode"
 
         entry_valid_cover_auto = MagicMock()
         entry_valid_cover_auto.platform = DOMAIN
         entry_valid_cover_auto.unique_id = f"{DOMAIN}_living_room_cover_auto"
-        entry_valid_cover_auto.entity_id = "switch.roommind_living_room_cover_auto"
+        entry_valid_cover_auto.entity_id = "switch.thermalaccountant_living_room_cover_auto"
 
         entry_valid_cover_paused = MagicMock()
         entry_valid_cover_paused.platform = DOMAIN
         entry_valid_cover_paused.unique_id = f"{DOMAIN}_living_room_cover_paused"
-        entry_valid_cover_paused.entity_id = "binary_sensor.roommind_living_room_cover_paused"
+        entry_valid_cover_paused.entity_id = "binary_sensor.thermalaccountant_living_room_cover_paused"
 
         # Orphaned: room no longer exists
         entry_orphaned_room = MagicMock()
         entry_orphaned_room.platform = DOMAIN
         entry_orphaned_room.unique_id = f"{DOMAIN}_deleted_room_target_temp"
-        entry_orphaned_room.entity_id = "sensor.roommind_deleted_room_target_temp"
+        entry_orphaned_room.entity_id = "sensor.thermalaccountant_deleted_room_target_temp"
 
-        # Non-roommind entity -- should be ignored
+        # Non-thermalaccountant entity -- should be ignored
         entry_other = MagicMock()
         entry_other.platform = "other_integration"
         entry_other.unique_id = "other_integration_something"
@@ -62,12 +62,12 @@ class TestCoverageGaps:
         entry_vacation = MagicMock()
         entry_vacation.platform = DOMAIN
         entry_vacation.unique_id = f"{DOMAIN}_vacation"
-        entry_vacation.entity_id = "switch.roommind_vacation"
+        entry_vacation.entity_id = "switch.thermalaccountant_vacation"
 
         entry_climate_control = MagicMock()
         entry_climate_control.platform = DOMAIN
         entry_climate_control.unique_id = f"{DOMAIN}_climate_control"
-        entry_climate_control.entity_id = "switch.roommind_climate_control"
+        entry_climate_control.entity_id = "switch.thermalaccountant_climate_control"
 
         mock_registry.entities.values.return_value = [
             entry_valid_temp,
@@ -87,11 +87,11 @@ class TestCoverageGaps:
             coordinator.cleanup_orphaned_entities()
 
         # Only the orphaned entity should be removed (vacation is global, not orphaned)
-        mock_registry.async_remove.assert_called_once_with("sensor.roommind_deleted_room_target_temp")
+        mock_registry.async_remove.assert_called_once_with("sensor.thermalaccountant_deleted_room_target_temp")
 
     def test_cleanup_orphaned_entities_removes_cover_entities_without_covers(self, hass, mock_config_entry):
         """cleanup_orphaned_entities removes cover entities when room has no covers configured."""
-        from custom_components.roommind.const import DOMAIN
+        from custom_components.thermalaccountant.const import DOMAIN
 
         coordinator = _create_coordinator(hass, mock_config_entry)
 
@@ -103,17 +103,17 @@ class TestCoverageGaps:
         entry_cover_auto = MagicMock()
         entry_cover_auto.platform = DOMAIN
         entry_cover_auto.unique_id = f"{DOMAIN}_living_room_cover_auto"
-        entry_cover_auto.entity_id = "switch.roommind_living_room_cover_auto"
+        entry_cover_auto.entity_id = "switch.thermalaccountant_living_room_cover_auto"
 
         entry_cover_paused = MagicMock()
         entry_cover_paused.platform = DOMAIN
         entry_cover_paused.unique_id = f"{DOMAIN}_living_room_cover_paused"
-        entry_cover_paused.entity_id = "binary_sensor.roommind_living_room_cover_paused"
+        entry_cover_paused.entity_id = "binary_sensor.thermalaccountant_living_room_cover_paused"
 
         entry_valid = MagicMock()
         entry_valid.platform = DOMAIN
         entry_valid.unique_id = f"{DOMAIN}_living_room_target_temp"
-        entry_valid.entity_id = "sensor.roommind_living_room_target_temp"
+        entry_valid.entity_id = "sensor.thermalaccountant_living_room_target_temp"
 
         mock_registry = MagicMock()
         mock_registry.entities.values.return_value = [
@@ -130,13 +130,13 @@ class TestCoverageGaps:
 
         # Cover entities removed (room has no covers), target_temp kept
         removed_ids = [c.args[0] for c in mock_registry.async_remove.call_args_list]
-        assert "switch.roommind_living_room_cover_auto" in removed_ids
-        assert "binary_sensor.roommind_living_room_cover_paused" in removed_ids
-        assert "sensor.roommind_living_room_target_temp" not in removed_ids
+        assert "switch.thermalaccountant_living_room_cover_auto" in removed_ids
+        assert "binary_sensor.thermalaccountant_living_room_cover_paused" in removed_ids
+        assert "sensor.thermalaccountant_living_room_target_temp" not in removed_ids
 
     def test_cleanup_orphaned_entities_no_orphans(self, hass, mock_config_entry):
         """cleanup_orphaned_entities does nothing when all entities are valid."""
-        from custom_components.roommind.const import DOMAIN
+        from custom_components.thermalaccountant.const import DOMAIN
 
         coordinator = _create_coordinator(hass, mock_config_entry)
 
@@ -147,7 +147,7 @@ class TestCoverageGaps:
         entry_valid = MagicMock()
         entry_valid.platform = DOMAIN
         entry_valid.unique_id = f"{DOMAIN}_living_room_target_temp"
-        entry_valid.entity_id = "sensor.roommind_living_room_target_temp"
+        entry_valid.entity_id = "sensor.thermalaccountant_living_room_target_temp"
 
         mock_registry = MagicMock()
         mock_registry.entities.values.return_value = [entry_valid]
@@ -160,9 +160,9 @@ class TestCoverageGaps:
 
         mock_registry.async_remove.assert_not_called()
 
-    def test_cleanup_ignores_foreign_platform_with_roommind_prefix(self, hass, mock_config_entry):
-        """Entities of other platforms keep their roommind_ unique_id untouched (#433)."""
-        from custom_components.roommind.const import DOMAIN
+    def test_cleanup_ignores_foreign_platform_with_thermalaccountant_prefix(self, hass, mock_config_entry):
+        """Entities of other platforms keep their thermalaccountant_ unique_id untouched (#433)."""
+        from custom_components.thermalaccountant.const import DOMAIN
 
         coordinator = _create_coordinator(hass, mock_config_entry)
 
@@ -173,13 +173,13 @@ class TestCoverageGaps:
         foreign = MagicMock()
         foreign.platform = "input_boolean"
         foreign.unique_id = f"{DOMAIN}_summer_mode"
-        foreign.entity_id = "input_boolean.roommind_summer_mode"
+        foreign.entity_id = "input_boolean.thermalaccountant_summer_mode"
 
         orphan_no_entry = MagicMock()
         orphan_no_entry.platform = DOMAIN
         orphan_no_entry.config_entry_id = None
         orphan_no_entry.unique_id = f"{DOMAIN}_deleted_room_target_temp"
-        orphan_no_entry.entity_id = "sensor.roommind_deleted_room_target_temp"
+        orphan_no_entry.entity_id = "sensor.thermalaccountant_deleted_room_target_temp"
 
         mock_registry = MagicMock()
         mock_registry.entities.values.return_value = [foreign, orphan_no_entry]
@@ -190,11 +190,11 @@ class TestCoverageGaps:
         ):
             coordinator.cleanup_orphaned_entities()
 
-        mock_registry.async_remove.assert_called_once_with("sensor.roommind_deleted_room_target_temp")
+        mock_registry.async_remove.assert_called_once_with("sensor.thermalaccountant_deleted_room_target_temp")
 
     def test_cleanup_orphaned_entities_skips_non_string_unique_id(self, hass, mock_config_entry):
         """cleanup_orphaned_entities skips entities with non-string unique_id (e.g. int)."""
-        from custom_components.roommind.const import DOMAIN
+        from custom_components.thermalaccountant.const import DOMAIN
 
         coordinator = _create_coordinator(hass, mock_config_entry)
 
@@ -255,12 +255,12 @@ class TestCoverageGaps:
 
         mock_registry = MagicMock()
         mock_registry.entities.values.return_value = [
-            MagicMock(entity_id="climate.roommind_old_room", platform="roommind", unique_id="roommind_old_room_climate")
+            MagicMock(entity_id="climate.thermalaccountant_old_room", platform="thermalaccountant", unique_id="thermalaccountant_old_room_climate")
         ]
         with patch("homeassistant.helpers.entity_registry.async_get", return_value=mock_registry):
             await coordinator.async_room_paused("old_room")
 
-        mock_registry.async_remove.assert_called_once_with("climate.roommind_old_room")
+        mock_registry.async_remove.assert_called_once_with("climate.thermalaccountant_old_room")
         assert "old_room" not in coordinator._entity_areas
         coordinator._model_manager.remove_room.assert_not_called()
         coordinator._history_store.remove_room.assert_not_called()
@@ -270,10 +270,10 @@ class TestCoverageGaps:
         """A shorter area_id must not claim a longer room's entities (#340).
 
         Rooms ``bedroom`` and ``bedroom_2_l`` coexist. The entity
-        ``roommind_bedroom_2_l_override`` must survive cleanup — previously the
+        ``thermalaccountant_bedroom_2_l_override`` must survive cleanup — previously the
         prefix match against ``bedroom`` deleted it.
         """
-        from custom_components.roommind.const import DOMAIN
+        from custom_components.thermalaccountant.const import DOMAIN
 
         coordinator = _create_coordinator(hass, mock_config_entry)
 
@@ -310,7 +310,7 @@ class TestCoverageGaps:
     @pytest.mark.asyncio
     async def test_room_removed_does_not_remove_prefix_sibling_entities(self, hass, mock_config_entry):
         """Removing ``bedroom`` must not delete ``bedroom_2_l`` entities (#340)."""
-        from custom_components.roommind.const import DOMAIN
+        from custom_components.thermalaccountant.const import DOMAIN
 
         coordinator = _create_coordinator(hass, mock_config_entry)
         coordinator.async_request_refresh = AsyncMock()
@@ -319,12 +319,12 @@ class TestCoverageGaps:
         entry_bedroom = MagicMock()
         entry_bedroom.platform = DOMAIN
         entry_bedroom.unique_id = f"{DOMAIN}_bedroom_override"
-        entry_bedroom.entity_id = "climate.roommind_bedroom_override"
+        entry_bedroom.entity_id = "climate.thermalaccountant_bedroom_override"
 
         entry_sibling = MagicMock()
         entry_sibling.platform = DOMAIN
         entry_sibling.unique_id = f"{DOMAIN}_bedroom_2_l_override"
-        entry_sibling.entity_id = "climate.roommind_bedroom_2_l_override"
+        entry_sibling.entity_id = "climate.thermalaccountant_bedroom_2_l_override"
 
         mock_registry = MagicMock()
         mock_registry.entities.values.return_value = [entry_bedroom, entry_sibling]
@@ -336,13 +336,13 @@ class TestCoverageGaps:
             await coordinator.async_room_removed("bedroom")
 
         removed_ids = [c.args[0] for c in mock_registry.async_remove.call_args_list]
-        assert "climate.roommind_bedroom_override" in removed_ids
-        assert "climate.roommind_bedroom_2_l_override" not in removed_ids
+        assert "climate.thermalaccountant_bedroom_override" in removed_ids
+        assert "climate.thermalaccountant_bedroom_2_l_override" not in removed_ids
 
     @pytest.mark.asyncio
     async def test_room_removed_keeps_foreign_platform_entities(self, hass, mock_config_entry):
         """Removing a room must not delete foreign entities that mimic its unique_id (#433)."""
-        from custom_components.roommind.const import DOMAIN
+        from custom_components.thermalaccountant.const import DOMAIN
 
         coordinator = _create_coordinator(hass, mock_config_entry)
         coordinator.async_request_refresh = AsyncMock()
@@ -351,12 +351,12 @@ class TestCoverageGaps:
         own = MagicMock()
         own.platform = DOMAIN
         own.unique_id = f"{DOMAIN}_bedroom_override"
-        own.entity_id = "climate.roommind_bedroom_override"
+        own.entity_id = "climate.thermalaccountant_bedroom_override"
 
         foreign = MagicMock()
         foreign.platform = "input_boolean"
         foreign.unique_id = f"{DOMAIN}_bedroom_override"
-        foreign.entity_id = "input_boolean.roommind_bedroom_override"
+        foreign.entity_id = "input_boolean.thermalaccountant_bedroom_override"
 
         mock_registry = MagicMock()
         mock_registry.entities.values.return_value = [own, foreign]
@@ -367,7 +367,7 @@ class TestCoverageGaps:
         ):
             await coordinator.async_room_removed("bedroom")
 
-        mock_registry.async_remove.assert_called_once_with("climate.roommind_bedroom_override")
+        mock_registry.async_remove.assert_called_once_with("climate.thermalaccountant_bedroom_override")
 
 
 class TestRoomClimateEntity:
@@ -375,7 +375,7 @@ class TestRoomClimateEntity:
 
     @staticmethod
     def _entries(areas):
-        from custom_components.roommind.const import DOMAIN
+        from custom_components.thermalaccountant.const import DOMAIN
 
         entries = []
         for area in areas:
@@ -392,8 +392,8 @@ class TestRoomClimateEntity:
         return entries
 
     def test_cleanup_keeps_room_climate_next_to_a_room_named_like_an_override(self, hass, mock_config_entry):
-        """``climate.roommind_x_override`` of room ``x_override`` and the override of room ``x`` both stay."""
-        from custom_components.roommind.const import DOMAIN
+        """``climate.thermalaccountant_x_override`` of room ``x_override`` and the override of room ``x`` both stay."""
+        from custom_components.thermalaccountant.const import DOMAIN
 
         coordinator = _create_coordinator(hass, mock_config_entry)
         store = MagicMock()
@@ -419,12 +419,12 @@ class TestRoomClimateEntity:
             await coordinator.async_room_removed("x")
 
         removed = sorted(c.args[0] for c in mock_registry.async_remove.call_args_list)
-        # climate.roommind_x_override is room x's override, room x_override's entities all stay
-        assert removed == ["climate.roommind_x", "climate.roommind_x_override", "sensor.roommind_x_mode"]
+        # climate.thermalaccountant_x_override is room x's override, room x_override's entities all stay
+        assert removed == ["climate.thermalaccountant_x", "climate.thermalaccountant_x_override", "sensor.thermalaccountant_x_mode"]
 
     @pytest.mark.asyncio
     async def test_turn_room_off_disables_control_and_queues_switch_off(self, hass, mock_config_entry):
-        from custom_components.roommind.const import DOMAIN
+        from custom_components.thermalaccountant.const import DOMAIN
 
         coordinator = _create_coordinator(hass, mock_config_entry)
         coordinator.async_request_refresh = AsyncMock()
@@ -441,7 +441,7 @@ class TestRoomClimateEntity:
 
 def test_cleanup_removes_leftover_residual_heat_switches(hass, mock_config_entry):
     """The per-room residual heat switch is gone: entities a pre-release build created are orphaned."""
-    from custom_components.roommind.const import DOMAIN
+    from custom_components.thermalaccountant.const import DOMAIN
 
     coordinator = _create_coordinator(hass, mock_config_entry)
     store = MagicMock()
@@ -456,7 +456,7 @@ def test_cleanup_removes_leftover_residual_heat_switches(hass, mock_config_entry
         e = MagicMock()
         e.platform = DOMAIN
         e.unique_id = f"{DOMAIN}_{area}_residual_heat"
-        e.entity_id = f"switch.roommind_{area}_residual_heat"
+        e.entity_id = f"switch.thermalaccountant_{area}_residual_heat"
         entries.append(e)
     mock_registry = MagicMock()
     mock_registry.entities.values.return_value = entries
@@ -465,4 +465,4 @@ def test_cleanup_removes_leftover_residual_heat_switches(hass, mock_config_entry
         coordinator.cleanup_orphaned_entities()
 
     removed_ids = [c.args[0] for c in mock_registry.async_remove.call_args_list]
-    assert removed_ids == ["switch.roommind_living_room_residual_heat", "switch.roommind_bathroom_residual_heat"]
+    assert removed_ids == ["switch.thermalaccountant_living_room_residual_heat", "switch.thermalaccountant_bathroom_residual_heat"]

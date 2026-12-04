@@ -1,4 +1,4 @@
-"""Sensor reading utilities for RoomMind."""
+"""Sensor reading utilities for ThermalAccountant."""
 
 from __future__ import annotations
 

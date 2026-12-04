@@ -6,10 +6,15 @@ import math
 
 import pytest
 
-from custom_components.roommind.const import AC_REBOUND_TAU_MINUTES, MIN_POWER_FRACTION, MODE_COOLING, MODE_IDLE
-from custom_components.roommind.control.mpc_optimizer import MPCOptimizer, MPCPlan
-from custom_components.roommind.control.residual_heat import advance_rebound, mean_rebound
-from custom_components.roommind.control.thermal_model import RCModel, ThermalEKF
+from custom_components.thermalaccountant.const import (
+    AC_REBOUND_TAU_MINUTES,
+    MIN_POWER_FRACTION,
+    MODE_COOLING,
+    MODE_IDLE,
+)
+from custom_components.thermalaccountant.control.mpc_optimizer import MPCOptimizer, MPCPlan
+from custom_components.thermalaccountant.control.residual_heat import advance_rebound, mean_rebound
+from custom_components.thermalaccountant.control.thermal_model import RCModel, ThermalEKF
 
 # ---------------------------------------------------------------------------
 # Charge helpers
@@ -262,8 +267,8 @@ def test_closed_form_cooling_counters_the_rebound():
 
 
 def _controller(q_rebound: float | None):
-    from custom_components.roommind.control.mpc_controller import MPCController
-    from custom_components.roommind.control.thermal_model import RoomModelManager
+    from custom_components.thermalaccountant.control.mpc_controller import MPCController
+    from custom_components.thermalaccountant.control.thermal_model import RoomModelManager
 
     from .conftest import build_hass, make_room
 
@@ -288,7 +293,7 @@ def test_controller_idle_drift_includes_rebound():
 def test_controller_hands_charge_to_optimizer_and_closed_form():
     from unittest.mock import patch
 
-    from custom_components.roommind.control.mpc_controller import TargetTemps
+    from custom_components.thermalaccountant.control.mpc_controller import TargetTemps
 
     ctrl = _controller(0.4)
     with patch.object(MPCOptimizer, "optimize", autospec=True, side_effect=MPCOptimizer.optimize) as opt:

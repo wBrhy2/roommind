@@ -1,4 +1,4 @@
-"""WebSocket API for RoomMind room CRUD operations."""
+"""WebSocket API for ThermalAccountant room CRUD operations."""
 
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ from homeassistant.core import HomeAssistant, callback
 from .const import (
     AUX_NOMINAL_W_MAX,
     AUX_SOURCES_MAX,
-    MODEL_COMPLEXITY_LEVELS,
     CLIMATE_MODES,
     CONFLICT_RESOLUTIONS,
     CONTROL_MODE_BANGBANG,
@@ -34,15 +33,16 @@ from .const import (
     DOMAIN,
     MAX_CO2_THRESHOLD,
     MAX_PRICE_SHIFT_K,
-    PRIOR_MPC_Q_MAX_W,
-    PRIOR_MPC_Q_MIN_W,
     MIN_CO2_THRESHOLD,
     MIN_OCCUPANCY_ECO_DELAY_MINUTES,
     MIN_OCCUPANCY_MANUAL_RESUME_DELAY_MINUTES,
+    MODEL_COMPLEXITY_LEVELS,
     OVERRIDE_CUSTOM,
     OVERRIDE_TYPES,
     PREHEAT_LEAD_MODE_AUTO,
     PREHEAT_LEAD_MODE_MANUAL,
+    PRIOR_MPC_Q_MAX_W,
+    PRIOR_MPC_Q_MIN_W,
     TOU_EDGES,
     TOU_EXTRA_TIER_ID_CHARS,
     TOU_EXTRA_TIER_KINDS,
@@ -151,13 +151,13 @@ def _validate_device_valve(device: dict) -> dict:
 if TYPE_CHECKING:
     from homeassistant.components.websocket_api import ActiveConnection
 
-    from .coordinator import RoomMindCoordinator
-    from .store import RoomMindStore
+    from .coordinator import ThermalAccountantCoordinator
+    from .store import ThermalAccountantStore
 
 
-def _get_coordinator(hass: HomeAssistant) -> RoomMindCoordinator | None:
-    """Return the RoomMindCoordinator from hass.data, or None."""
-    coordinator: RoomMindCoordinator | None = hass.data.get(DOMAIN, {}).get("coordinator")
+def _get_coordinator(hass: HomeAssistant) -> ThermalAccountantCoordinator | None:
+    """Return the ThermalAccountantCoordinator from hass.data, or None."""
+    coordinator: ThermalAccountantCoordinator | None = hass.data.get(DOMAIN, {}).get("coordinator")
     return coordinator
 
 
@@ -338,19 +338,19 @@ def _compute_anyone_home(hass: HomeAssistant, settings: dict) -> bool:
 
 
 def _validate_no_own_entities(config: dict, own_prefix: str) -> str | None:
-    """Check that no RoomMind-owned entities are assigned. Returns error message or None."""
+    """Check that no ThermalAccountant-owned entities are assigned. Returns error message or None."""
     for field in ("thermostats", "acs", "window_sensors", "covers", "occupancy_sensors"):
         for eid in config.get(field, []):
             if eid.split(".", 1)[-1].startswith(own_prefix):
-                return f"Cannot assign RoomMind's own entity '{eid}' to a room"
+                return f"Cannot assign ThermalAccountant's own entity '{eid}' to a room"
     for device in config.get("devices", []):
         eid = device.get("entity_id", "")
         if eid.split(".", 1)[-1].startswith(own_prefix):
-            return f"Cannot assign RoomMind's own entity '{eid}' to a room"
+            return f"Cannot assign ThermalAccountant's own entity '{eid}' to a room"
     for field in ("temperature_sensor", "humidity_sensor", "co2_sensor", "voc_sensor", "ventilation_entity"):
         eid = config.get(field, "")
         if eid and eid.split(".", 1)[-1].startswith(own_prefix):
-            return f"Cannot assign RoomMind's own entity '{eid}' to a room"
+            return f"Cannot assign ThermalAccountant's own entity '{eid}' to a room"
     return None
 
 
@@ -600,7 +600,7 @@ def _validate_no_duplicate_devices(config: dict) -> str | None:
 # ---------------------------------------------------------------------------
 
 
-@websocket_api.websocket_command({vol.Required("type"): "roommind/rooms/list"})
+@websocket_api.websocket_command({vol.Required("type"): "thermalaccountant/rooms/list"})
 @websocket_api.async_response
 async def websocket_list_rooms(
     hass: HomeAssistant,
@@ -785,7 +785,7 @@ async def websocket_list_rooms(
 
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): "roommind/rooms/save",
+        vol.Required("type"): "thermalaccountant/rooms/save",
         vol.Required("area_id"): str,
         vol.Optional("thermostats"): [str],
         vol.Optional("acs"): [str],
@@ -972,7 +972,7 @@ async def websocket_save_room(
         if key in msg:
             config[key] = msg[key]
 
-    # Reject RoomMind's own entities to prevent self-assignment (#86)
+    # Reject ThermalAccountant's own entities to prevent self-assignment (#86)
     own_prefix = f"{DOMAIN}_"
     err = _validate_no_own_entities(config, own_prefix)
     if err:
@@ -1049,9 +1049,9 @@ async def _async_release_dropped_valves(
     *,
     hand_back: bool = True,
 ) -> None:
-    """Hand valves RoomMind no longer controls back to their TRVs (#413).
+    """Hand valves ThermalAccountant no longer controls back to their TRVs (#413).
 
-    Nobody else would: without the config RoomMind does not know these number
+    Nobody else would: without the config ThermalAccountant does not know these number
     entities any more, and the valve would stay pinned where it was last set. A changed
     closing mode alone is left to the next cycle (#482): a release in the old mode would
     open a TRV-ZBT fully while it idles.
@@ -1081,7 +1081,7 @@ async def _async_release_dropped_valves(
 
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): "roommind/rooms/delete",
+        vol.Required("type"): "thermalaccountant/rooms/delete",
         vol.Required("area_id"): str,
     }
 )
@@ -1099,7 +1099,7 @@ async def websocket_delete_room(
     connection.send_result(msg["id"], {"success": True})
 
 
-async def _async_drop_boost_anchors(store: RoomMindStore, area_ids: list[str] | None = None) -> None:
+async def _async_drop_boost_anchors(store: ThermalAccountantStore, area_ids: list[str] | None = None) -> None:
     """Forget the boost anchor with the model it counted on (None = every room)."""
     anchors = store.get_settings().get("boost_applied_at", {})
     if not anchors:
@@ -1109,7 +1109,7 @@ async def _async_drop_boost_anchors(store: RoomMindStore, area_ids: list[str] | 
         await store.async_save_settings({"boost_applied_at": kept})
 
 
-async def _async_forget_in_room_lists(store: RoomMindStore, area_id: str) -> None:
+async def _async_forget_in_room_lists(store: ThermalAccountantStore, area_id: str) -> None:
     """Drop a deleted room from the settings lists, else a new room in the same area inherits them."""
     settings = store.get_settings()
     changes = {
@@ -1172,7 +1172,7 @@ async def async_resume_room(hass: HomeAssistant, area_id: str) -> None:
 
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): "roommind/override/set",
+        vol.Required("type"): "thermalaccountant/override/set",
         vol.Required("area_id"): str,
         vol.Required("override_type"): vol.In(OVERRIDE_TYPES),
         vol.Optional("heat"): vol.Coerce(float),
@@ -1245,7 +1245,7 @@ async def websocket_override_set(
 
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): "roommind/override/clear",
+        vol.Required("type"): "thermalaccountant/override/clear",
         vol.Required("area_id"): str,
     }
 )
@@ -1287,7 +1287,7 @@ async def websocket_override_clear(
 # ---------------------------------------------------------------------------
 
 
-@websocket_api.websocket_command({vol.Required("type"): "roommind/settings/get"})
+@websocket_api.websocket_command({vol.Required("type"): "thermalaccountant/settings/get"})
 @websocket_api.async_response
 async def websocket_get_settings(
     hass: HomeAssistant,
@@ -1306,7 +1306,7 @@ async def websocket_get_settings(
 
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): "roommind/settings/save",
+        vol.Required("type"): "thermalaccountant/settings/save",
         vol.Optional("outdoor_temp_sensor"): str,
         vol.Optional("outdoor_humidity_sensor"): str,
         vol.Optional("sensor_stale_minutes"): vol.All(vol.Coerce(float), vol.Range(min=10, max=1440)),
@@ -1717,7 +1717,7 @@ async def websocket_save_settings(
     connection.send_result(msg["id"], {"settings": settings})
     coordinator = _get_coordinator(hass)
     if "climate_control_active" in changes and coordinator:
-        # Stop or resume control now, which also updates switch.roommind_climate_control (#291).
+        # Stop or resume control now, which also updates switch.thermalaccountant_climate_control (#291).
         await coordinator.async_request_refresh()
 
 
@@ -1728,7 +1728,7 @@ async def websocket_save_settings(
 
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): "roommind/tou/preview",
+        vol.Required("type"): "thermalaccountant/tou/preview",
         vol.Optional("area_id"): str,
     }
 )
@@ -1759,7 +1759,7 @@ async def websocket_tou_preview(
 
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): "roommind/analytics/get",
+        vol.Required("type"): "thermalaccountant/analytics/get",
         vol.Required("area_id"): str,
         vol.Optional("range"): vol.In(["12h", "24h", "2d", "7d", "14d", "30d", "90d"]),
         vol.Optional("start_ts"): vol.Coerce(float),
@@ -1794,7 +1794,7 @@ async def websocket_get_analytics(
 
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): "roommind/activity/get",
+        vol.Required("type"): "thermalaccountant/activity/get",
         vol.Optional("area_id"): str,
         vol.Optional("since"): vol.Coerce(float),
         vol.Optional("kind"): vol.In(
@@ -1846,7 +1846,7 @@ async def websocket_get_activity(
 # ---------------------------------------------------------------------------
 
 
-@websocket_api.websocket_command({vol.Required("type"): "roommind/model/ladder"})
+@websocket_api.websocket_command({vol.Required("type"): "thermalaccountant/model/ladder"})
 @websocket_api.async_response
 async def websocket_model_ladder(
     hass: HomeAssistant,
@@ -1874,7 +1874,7 @@ async def websocket_model_ladder(
 
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): "roommind/thermal/reset",
+        vol.Required("type"): "thermalaccountant/thermal/reset",
         vol.Required("area_id"): str,
     }
 )
@@ -1909,7 +1909,7 @@ async def websocket_thermal_reset(
 # ---------------------------------------------------------------------------
 
 
-@websocket_api.websocket_command({vol.Required("type"): "roommind/thermal/reset_all"})
+@websocket_api.websocket_command({vol.Required("type"): "thermalaccountant/thermal/reset_all"})
 @websocket_api.async_response
 async def websocket_thermal_reset_all(
     hass: HomeAssistant,
@@ -1939,7 +1939,7 @@ async def websocket_thermal_reset_all(
 
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): "roommind/model/boost_learning",
+        vol.Required("type"): "thermalaccountant/model/boost_learning",
         vol.Required("area_id"): str,
     }
 )
@@ -1977,7 +1977,7 @@ async def websocket_boost_learning(
 # ---------------------------------------------------------------------------
 
 
-@websocket_api.websocket_command({vol.Required("type"): "roommind/diagnostics/get"})
+@websocket_api.websocket_command({vol.Required("type"): "thermalaccountant/diagnostics/get"})
 @websocket_api.async_response
 async def websocket_get_diagnostics(
     hass: HomeAssistant,
@@ -2002,7 +2002,7 @@ async def websocket_get_diagnostics(
 
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): "roommind/covers/clear_override",
+        vol.Required("type"): "thermalaccountant/covers/clear_override",
         vol.Required("area_id"): str,
     }
 )
@@ -2034,7 +2034,7 @@ async def websocket_covers_clear_override(
 
 @callback
 def async_register_websocket_commands(hass: HomeAssistant) -> None:
-    """Register all RoomMind WebSocket commands."""
+    """Register all ThermalAccountant WebSocket commands."""
     websocket_api.async_register_command(hass, websocket_list_rooms)
     websocket_api.async_register_command(hass, websocket_save_room)
     websocket_api.async_register_command(hass, websocket_delete_room)

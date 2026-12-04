@@ -1,6 +1,6 @@
 # Time-of-Use Control and Pre-conditioning
 
-RoomMind can read an electricity tariff and shape every room's targets by
+ThermalAccountant can read an electricity tariff and shape every room's targets by
 time of use: easing demand while energy is expensive, pre-charging while it
 is cheap, and coasting through the expensive window on stored heat instead of
 bought energy. Everything here builds on the learned thermal model — the
@@ -25,16 +25,16 @@ select is kept, just ignored:
   `input_boolean`/`binary_sensor` per tier.
 
 When nothing resolves (deleted sensor, unavailable, no thresholds), the tier
-is unknown and RoomMind shapes nothing — never guesses.
+is unknown and ThermalAccountant shapes nothing — never guesses.
 
-## How far RoomMind can see into the future
+## How far ThermalAccountant can see into the future
 
 Choose **Plan the tariff future from**. The future view is what enables
 pre-conditioning, coasting and the energy price rule rows; **No future view**
 means only shaping of the currently active tier:
 
 - **Tariff calendars** (recommended) — bind a `calendar.*` per tier and
-  RoomMind gets the *entire* tariff timeline: exact peak windows in both
+  ThermalAccountant gets the *entire* tariff timeline: exact peak windows in both
   directions, which is what the optimizer plans against. The built-in
   **Local Calendar** integration works — no automations required. No
   calendar entities? Define **Manual tariff windows** instead: rows of rate +
@@ -56,7 +56,7 @@ means only shaping of the currently active tier:
 `Settings -> Energy price` shows a live dictionary: every tier with the
 price your bound sources actually know — observed rate, manual-window rate or
 configured threshold, each marked so you can tell them apart — plus the raw
-period names that resolve into it, and the strings RoomMind could *not*
+period names that resolve into it, and the strings ThermalAccountant could *not*
 place. Assign any unmapped name to a tier right there; the alias outranks
 built-in word recognition from the next cycle on, so provider vocabulary the
 normalizer cannot read becomes a one-tap fix instead of a helper automation.
@@ -71,7 +71,7 @@ Every valid price is **remembered**: per tier, the last valid cost, a rolling
 range and an observation count — including the provider's price for the
 upcoming period, kept before that period has ever started. If the cost
 entity drops, nothing goes blind: the panel keeps showing the last known
-price (marked "(last known)"), `sensor.roommind_energy_rate` reports it, and
+price (marked "(last known)"), `sensor.thermalaccountant_energy_rate` reports it, and
 a tariff derived from cost thresholds keeps classifying with it for up to an
 hour — long enough to ride out a flaky integration, never long enough for a
 stale price to steer your heating.
@@ -81,7 +81,7 @@ stale price to steer your heating.
 Each room (except outdoor rooms) has two independent switches:
 
 - **Charge cheap, coast expensive** (the room's *Energy price* dialog) — the
-  economic layer. RoomMind relaxes targets across future expensive stretches
+  economic layer. ThermalAccountant relaxes targets across future expensive stretches
   and pre-charges cheap hours ahead of them, against the learned decay
   model, so the room coasts on stored heat and lands back on comfort when
   the stretch ends. Presence does not gate the store — the pre-charge often
@@ -208,7 +208,7 @@ arrive comfortable at the door" case, in two modes:
 - **At a time of day** — pick the period that carries the energy under
   *Charge during* and set the clock under *Arrive by*. Ultra-low ends at
   07:00, you leave at 09:00 and the room must be at 20 °C when you go — but
-  heating should *stop* at 07:00, not trickle through the morning. RoomMind
+  heating should *stop* at 07:00, not trickle through the morning. ThermalAccountant
   derives the temperature the room must already have at the boundary from
   the learned heat-loss rate:
 
@@ -241,7 +241,7 @@ the room's own control boxes offer:
 - **Fan only** — no heating, no cooling; the ACs keep circulating air on
   their idle fan speed. Thermostats have no fan and stop.
 - **Dry** and **Device auto** — the ACs run that HVAC mode themselves;
-  RoomMind sends no temperature commands while the window holds.
+  ThermalAccountant sends no temperature commands while the window holds.
 - **Off** — the room's devices are switched off for the window.
 - **Heat only / Cool only / Auto** — the running sides are masked, not
   stopped: a row can switch a mixed room to cooling-only through an
@@ -279,7 +279,7 @@ pre-conditioning, coasting, price weighting) applies to it unchanged:
 - **Holds while** picks how the sensor is read: `Sensor is on` for a binary
   or on/off signal; `Value is above` / `Value is below` for a number
   compared to a threshold — the direction is yours, because meter sign
-  conventions differ per integration and RoomMind never guesses; `State is
+  conventions differ per integration and ThermalAccountant never guesses; `State is
   one of` for a state name from the sensor's own vocabulary. **For at least**
   debounces chatter (hh:mm:ss plus a milliseconds box — the same idiom as an
   automation trigger's `for:`): a generator reaching steady speed or an inverter
@@ -315,9 +315,9 @@ deliberately yours to set.
 
 ## Reading it back
 
-Three global entities reflect the tariff: `sensor.roommind_energy_rate`
-(current cost as the sources feed it), `sensor.roommind_energy_period`
-(`peak` / `mid` / `off` / `ultra_low`) and `sensor.roommind_energy_next_change`
+Three global entities reflect the tariff: `sensor.thermalaccountant_energy_rate`
+(current cost as the sources feed it), `sensor.thermalaccountant_energy_period`
+(`peak` / `mid` / `off` / `ultra_low`) and `sensor.thermalaccountant_energy_next_change`
 (the next change the future view can see). They are added once the feature
 is enabled. The dashboard's price pill reads the same tier dictionary, the
 analytics page keeps its price line and the cheap/expensive heating-hours
@@ -339,7 +339,7 @@ arrival. Vacation, overrides and every safety limit keep priority as always.
 ## Refresh semantics
 
 The tariff is not polled by a separate timer: every bound source entity is
-read fresh once per RoomMind control cycle (about 30 s), and the tier
+read fresh once per ThermalAccountant control cycle (about 30 s), and the tier
 timeline is rebuilt from scratch in that same cycle. Commands stay
 declarative, so a tier change propagates to proportional devices with the
 next cycle's setpoints; devices that never report state back (IR) receive a
@@ -352,7 +352,7 @@ tariff path changes how often your devices are commanded overall.
    sensor and `…_active_peak` as the period sensor.
 2. Create four Local Calendars (`ULTOU-Peak`, `ULTOU-Mid`, `ULTOU-Low`,
    `ULTOU-UL`) and bind them as tariff calendars with the matching tier.
-   The calendars are the schedule of record — RoomMind reads the events; no
+   The calendars are the schedule of record — ThermalAccountant reads the events; no
    `Power-*` automations or `input_boolean` flags needed.
 3. `Settings -> Energy price`: leave the Fine-tune defaults (band 17–28 °C
    heating / 18–30 °C cooling, swing 3 °C, gap ×1) and keep price-weighted
@@ -365,7 +365,7 @@ tariff path changes how often your devices are commanded overall.
    change).
 6. Tariff rule "Warm for the door": (Reach target temperature by time) (at a
    time of day) (Charge during Ultra-low) heating 20 °C (Arrive by 09:00) —
-   RoomMind derives the boundary temperature from the learned decay, so
+   ThermalAccountant derives the boundary temperature from the learned decay, so
    heating stops when the cheap window ends and the room is exactly 20 °C
    at departure.
 

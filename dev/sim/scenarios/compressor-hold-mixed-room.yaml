@@ -17,7 +17,7 @@ house:
         - entity_id: climate.wohnzimmer_trv
           profile: generic_trv
           quirks: [{type: no_state_feedback, beep_per_command: false, current_temperature: true}]
-roommind:
+thermalaccountant:
   rooms:
     wohnzimmer:
       devices:

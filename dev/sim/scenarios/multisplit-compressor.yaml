@@ -1,7 +1,7 @@
 name: multisplit-compressor
 description: >
   Three indoor units on one outdoor unit (compressor group, min run 15 / min off 5).
-  One unit reports its state with a delay. RoomMind must keep the group running for
+  One unit reports its state with a delay. ThermalAccountant must keep the group running for
   the minimum time and never heat and cool at once (#436, #79, #128).
 refs: [436, 79, 128]
 tags: [compressor, ac]
@@ -34,7 +34,7 @@ house:
 helpers:
   schedule:
     tag: {daily: ["06:30-22:30"]}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     weather_entity: weather.simhome

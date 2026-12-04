@@ -1,4 +1,4 @@
-"""MPC-based climate controller for RoomMind."""
+"""MPC-based climate controller for ThermalAccountant."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ from ..const import (
     VALVE_PROPORTIONAL_BAND_K,
     TargetTemps,
     is_override_active,
-    make_roommind_context,
+    make_thermalaccountant_context,
 )
 from ..managers.heat_source_orchestrator import evaluate_heat_sources
 from ..utils.device_utils import (
@@ -128,7 +128,7 @@ def _now() -> float:
 
 
 def _controlled_setpoints(data: dict, temp_intent: str) -> dict[str, float]:
-    """The setpoint values of a send that RoomMind computed (a range device's other side is copied)."""
+    """The setpoint values of a send that ThermalAccountant computed (a range device's other side is copied)."""
     if data.get("temperature") is not None:
         return {"temperature": float(data["temperature"])}
     keys = {"heat": ("target_temp_low",), "cool": ("target_temp_high",)}.get(
@@ -407,7 +407,7 @@ async def _send_idle_setpoint(
     ):
         if entity_id not in _setpoint_override_warned:
             _LOGGER.warning(
-                "Area '%s': device '%s' setpoint is %.1f but RoomMind previously sent %.1f — "
+                "Area '%s': device '%s' setpoint is %.1f but ThermalAccountant previously sent %.1f — "
                 "an external controller may be overriding the setpoint. "
                 "Check the device's own schedule/minimum temperature settings",
                 area_id,
@@ -423,7 +423,7 @@ async def _send_idle_setpoint(
             "set_temperature",
             {"entity_id": entity_id, "temperature": setpoint},
             blocking=True,
-            context=make_roommind_context(),
+            context=make_thermalaccountant_context(),
         )
         _remember_command(entity_id, "set_temperature", {"temperature": setpoint})
     except Exception:  # noqa: BLE001
@@ -503,7 +503,7 @@ async def async_turn_off_climate(
                 "set_hvac_mode",
                 {"entity_id": entity_id, "hvac_mode": "off"},
                 blocking=True,
-                context=make_roommind_context(),
+                context=make_thermalaccountant_context(),
             )
             _remember_command(entity_id, "set_hvac_mode", {"hvac_mode": "off"})
         except Exception:  # noqa: BLE001
@@ -589,7 +589,7 @@ async def async_turn_off_climate(
             "set_temperature",
             svc_data,
             blocking=True,
-            context=make_roommind_context(),
+            context=make_thermalaccountant_context(),
         )
         _remember_command(entity_id, "set_temperature", svc_data)
     except Exception:  # noqa: BLE001
@@ -759,7 +759,7 @@ async def async_idle_device(
                 "set_temperature",
                 {"entity_id": entity_id, "temperature": ha_t},
                 blocking=True,
-                context=make_roommind_context(),
+                context=make_thermalaccountant_context(),
             )
             _remember_command(entity_id, "set_temperature", {"temperature": ha_t})
         except Exception:  # noqa: BLE001
@@ -826,7 +826,7 @@ async def async_idle_device(
             "set_hvac_mode",
             {"entity_id": entity_id, "hvac_mode": park_hvac},
             blocking=True,
-            context=make_roommind_context(),
+            context=make_thermalaccountant_context(),
         )
         _remember_command(entity_id, "set_hvac_mode", {"hvac_mode": park_hvac})
         # The device may have come back to fan_only on another speed than last time
@@ -849,7 +849,7 @@ async def async_idle_device(
                 "set_fan_mode",
                 {"entity_id": entity_id, "fan_mode": fan_mode},
                 blocking=True,
-                context=make_roommind_context(),
+                context=make_thermalaccountant_context(),
             )
             _note_applied(entity_id, "set_fan_mode", {"fan_mode": fan_mode})
         except Exception:  # noqa: BLE001
@@ -1185,7 +1185,7 @@ def decide_mpc_action(
     """Apply the controller's rules to the optimizer's first block.
 
     Shared by ``MPCController._evaluate_mpc`` and the analytics prediction, so the
-    prediction line follows what RoomMind actually does. Pure apart from the two
+    prediction line follows what ThermalAccountant actually does. Pure apart from the two
     callbacks: ``idle_drift(minutes)`` predicts the room without HVAC,
     ``continuation_power(mode, target)`` gives the power of a min-run continuation.
     ``area_id`` enables the hard-ceiling log lines (the prediction passes None).
@@ -1322,7 +1322,7 @@ def infer_running_mode(hass: HomeAssistant, room_config: dict, before: float | N
     The previous mode lives in memory only: after a reload or restart a run inside the
     start hysteresis band (20.9 at a 21 target) would read as "idle" and be switched off
     once. A device counts when it reports ``hvac_action`` heating/cooling, unless the last
-    command RoomMind sent it (kept across an integration reload) switched it off, which
+    command ThermalAccountant sent it (kept across an integration reload) switched it off, which
     marks a manual switch-on; ``before`` (monotonic) limits that to commands sent before
     the start, not the ones of the first cycles. Devices disagreeing on the direction
     seed nothing. None while a device has no usable state yet (Zigbee TRVs are
@@ -1484,7 +1484,7 @@ class MPCController:
         self.outdoor_forecast = outdoor_forecast or []
         self.previous_mode = previous_mode
         self.has_external_sensor = has_external_sensor
-        # Direct valve control needs RoomMind's own room sensor; Managed Mode keeps the TRV's setpoint
+        # Direct valve control needs ThermalAccountant's own room sensor; Managed Mode keeps the TRV's setpoint
         self._valve_eids = self._valve_entities if has_external_sensor else {}
         self._model_manager = model_manager
         self._area_id = room_config.get("area_id", "unknown")
@@ -1684,7 +1684,7 @@ class MPCController:
 
         A direct unit holds the room target in its own deadband: its compressor starts
         past the target and stops on its own once through it. The min run, counted from
-        RoomMind's start, ran out while the unit still idled, so the run was cut at the
+        ThermalAccountant's start, ran out while the unit still idled, so the run was cut at the
         target a few minutes in and the starts doubled against the unit alone. Only when
         every AC is direct, no TRV heats along on its boost, never into the target of the
         other side and at most ``DIRECT_RUN_STOP_K`` past the target: a unit reading warm (or
@@ -3497,7 +3497,7 @@ class MPCController:
                 service,
                 data,
                 blocking=True,
-                context=make_roommind_context(),
+                context=make_thermalaccountant_context(),
             )
             if eid:
                 _remember_command(eid, service, data)

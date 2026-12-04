@@ -8,9 +8,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from custom_components.roommind.const import SENSOR_OFFSET_ALPHA
-from custom_components.roommind.coordinator import RoomMindCoordinator
-from custom_components.roommind.managers.sensor_offset_tracker import SensorOffsetTracker
+from custom_components.thermalaccountant.const import SENSOR_OFFSET_ALPHA
+from custom_components.thermalaccountant.coordinator import ThermalAccountantCoordinator
+from custom_components.thermalaccountant.managers.sensor_offset_tracker import SensorOffsetTracker
 
 from .conftest import _create_coordinator, _make_store_mock, make_mock_states_get
 
@@ -59,7 +59,7 @@ def _setup(hass, mock_config_entry, *, primary_age_s=60.0, backup_age_s=60.0, st
         room.update(room_over)
     store = _make_store_mock({AREA: room})
     store.get_settings.return_value.update(settings_over or {})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     base = make_mock_states_get(temp="20.0", humidity="50.0")
 
     def _get(eid):
@@ -138,7 +138,7 @@ class TestSourceResolution:
             "eco_temp": 17.0,
         }
         store = _make_store_mock({AREA: room})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(side_effect=make_mock_states_get(temp="18.0", humidity="55.0"))
         hass.services.async_call = AsyncMock()
         coordinator = _create_coordinator(hass, mock_config_entry)
@@ -241,13 +241,13 @@ class TestRankedUnitSources:
     def test_last_seen_parsing_formats(self):
         # Mirrors the frontend util's coverage: seconds, milliseconds, ISO, junk
         now_epoch = time.time()
-        assert RoomMindCoordinator._last_seen_age_s(now_epoch - 120) == pytest.approx(120, abs=1)
-        assert RoomMindCoordinator._last_seen_age_s((now_epoch - 60) * 1000) == pytest.approx(60, abs=1)
+        assert ThermalAccountantCoordinator._last_seen_age_s(now_epoch - 120) == pytest.approx(120, abs=1)
+        assert ThermalAccountantCoordinator._last_seen_age_s((now_epoch - 60) * 1000) == pytest.approx(60, abs=1)
         iso = datetime.fromtimestamp(now_epoch - 3600, tz=timezone.utc).isoformat()
-        assert RoomMindCoordinator._last_seen_age_s(iso) == pytest.approx(3600, abs=2)
-        assert RoomMindCoordinator._last_seen_age_s(now_epoch + 7200) == 0.0  # future: fresh, not stale
-        assert RoomMindCoordinator._last_seen_age_s("not a date") is None
-        assert RoomMindCoordinator._last_seen_age_s(None) is None
+        assert ThermalAccountantCoordinator._last_seen_age_s(iso) == pytest.approx(3600, abs=2)
+        assert ThermalAccountantCoordinator._last_seen_age_s(now_epoch + 7200) == 0.0  # future: fresh, not stale
+        assert ThermalAccountantCoordinator._last_seen_age_s("not a date") is None
+        assert ThermalAccountantCoordinator._last_seen_age_s(None) is None
 
 
 class TestOffsetLearning:

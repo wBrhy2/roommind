@@ -1,7 +1,7 @@
 """Learned offset between an AC's own sensor and the room sensor.
 
 An AC regulates on the sensor in its indoor unit, not on the room sensor
-RoomMind controls against. While the compressor runs, that sensor often reads
+ThermalAccountant controls against. While the compressor runs, that sensor often reads
 differently from the room: a wall unit under the ceiling draws its intake from
 the warm layer, so it reads warm while heating (and in many rooms while cooling
 too). The unit then stops at a different room temperature than the setpoint

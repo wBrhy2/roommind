@@ -1,6 +1,6 @@
 """Electricity price signal: read a price source, rank prices, shift targets.
 
-RoomMind takes one price source (a price sensor with or without a forecast attribute, or a
+ThermalAccountant takes one price source (a price sensor with or without a forecast attribute, or a
 switch that is on while energy is cheap) and turns it into a level per hour: cheap, normal or
 expensive. Rooms that opted in shift their schedule targets by a small amount: charge the
 house while it is cheap and an expensive stretch is coming, coast while it is expensive. All

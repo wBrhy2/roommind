@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 import time
 
-from custom_components.roommind.const import ACTIVITY_LOG_MAX_EVENTS
-from custom_components.roommind.utils.activity_log import (
+from custom_components.thermalaccountant.const import ACTIVITY_LOG_MAX_EVENTS
+from custom_components.thermalaccountant.utils.activity_log import (
     KIND_MODE,
     KIND_TARGET,
     ActivityLog,
@@ -91,7 +91,7 @@ def test_load_tolerates_corrupt_file(tmp_path) -> None:
 
 
 def test_save_throttled_until_due(tmp_path) -> None:
-    from custom_components.roommind.const import ACTIVITY_LOG_SAVE_INTERVAL_S
+    from custom_components.thermalaccountant.const import ACTIVITY_LOG_SAVE_INTERVAL_S
 
     log = ActivityLog(str(tmp_path / "a.json"))
     now = time.time()

@@ -12,15 +12,15 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from custom_components.roommind.const import MIN_POWER_FRACTION, TargetTemps
-from custom_components.roommind.control.mpc_controller import (
+from custom_components.thermalaccountant.const import MIN_POWER_FRACTION, TargetTemps
+from custom_components.thermalaccountant.control.mpc_controller import (
     MODE_COOLING,
     MODE_HEATING,
     MODE_IDLE,
     MPCController,
 )
-from custom_components.roommind.control.mpc_optimizer import MPCOptimizer, MPCPlan
-from custom_components.roommind.control.thermal_model import RCModel, RoomModelManager
+from custom_components.thermalaccountant.control.mpc_optimizer import MPCOptimizer, MPCPlan
+from custom_components.thermalaccountant.control.thermal_model import RCModel, RoomModelManager
 
 from .conftest import build_hass, make_room
 
@@ -49,7 +49,7 @@ def _fake_plan(monkeypatch, action: str, pf: float = 0.6, lookahead_blocks: int 
         lookahead_blocks=lookahead_blocks,
     )
     monkeypatch.setattr(
-        "custom_components.roommind.control.mpc_controller.MPCOptimizer.optimize",
+        "custom_components.thermalaccountant.control.mpc_controller.MPCOptimizer.optimize",
         lambda *a, **kw: plan,
     )
 
@@ -476,7 +476,7 @@ async def test_simple_mode_keeps_the_plain_min_run():
 
 
 def test_prediction_bangbang_capped_only_while_learning():
-    from custom_components.roommind.control.analytics_simulator import _simulate_bangbang
+    from custom_components.thermalaccountant.control.analytics_simulator import _simulate_bangbang
 
     model = RCModel(C=1.0, U=0.3, Q_heat=40.0, Q_cool=0.0)
     room = make_room(climate_mode="heat_only")

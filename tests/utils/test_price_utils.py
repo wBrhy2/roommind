@@ -6,8 +6,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from custom_components.roommind.const import TargetTemps
-from custom_components.roommind.utils.price_utils import (
+from custom_components.thermalaccountant.const import TargetTemps
+from custom_components.thermalaccountant.utils.price_utils import (
     LEVEL_CHEAP,
     LEVEL_EXPENSIVE,
     LEVEL_NORMAL,

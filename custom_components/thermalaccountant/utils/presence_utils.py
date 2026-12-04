@@ -1,4 +1,4 @@
-"""Presence detection utilities for RoomMind."""
+"""Presence detection utilities for ThermalAccountant."""
 
 from __future__ import annotations
 

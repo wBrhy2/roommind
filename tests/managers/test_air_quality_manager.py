@@ -1,4 +1,4 @@
-"""Tests for air_quality_manager.py: CO2/VOC hysteresis and the ventilation RoomMind runs (#267)."""
+"""Tests for air_quality_manager.py: CO2/VOC hysteresis and the ventilation ThermalAccountant runs (#267)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from homeassistant.core import CoreState
 
-from custom_components.roommind.const import MAX_SENSOR_STALENESS
-from custom_components.roommind.managers.air_quality_manager import (
+from custom_components.thermalaccountant.const import MAX_SENSOR_STALENESS
+from custom_components.thermalaccountant.managers.air_quality_manager import (
     VENTILATION_MIN_RUN_S,
     VENTILATION_REPORT_GRACE_S,
     AirQualityTracker,
@@ -229,7 +229,7 @@ async def test_hand_on_then_hand_off_during_a_bad_spell_stays_off():
     await v.async_reconcile({FAN: True}, 30)
     await v.async_reconcile({FAN: True}, 60)
     assert hass.calls == []
-    # The next bad spell is RoomMind's again
+    # The next bad spell is ThermalAccountant's again
     await v.async_reconcile({FAN: False}, 90)
     await v.async_reconcile({FAN: True}, 120)
     assert hass.calls == [("fan", "turn_on", FAN)]
@@ -237,7 +237,7 @@ async def test_hand_on_then_hand_off_during_a_bad_spell_stays_off():
 
 @pytest.mark.asyncio
 async def test_own_switch_off_is_no_hand_on_it():
-    """RoomMind ended its run; the air turning bad again right after switches it on again."""
+    """ThermalAccountant ended its run; the air turning bad again right after switches it on again."""
     hass = _Hass({FAN: "off"})
     v = VentilationController(hass)
     await v.async_reconcile({FAN: True}, 0)
@@ -295,7 +295,7 @@ async def test_first_reading_after_a_restart_off_is_switched_on_again():
 @pytest.mark.parametrize("wanted", [{FAN: True}, {}])
 async def test_unit_deleted_in_ha_is_released(monkeypatch, wanted):
     """No state and no registry entry once HA runs (Mi6); still loading or registered: kept."""
-    from custom_components.roommind.managers import air_quality_manager
+    from custom_components.thermalaccountant.managers import air_quality_manager
 
     registry = SimpleNamespace(async_get=lambda eid: None)
     monkeypatch.setattr(air_quality_manager.er, "async_get", lambda _hass: registry)

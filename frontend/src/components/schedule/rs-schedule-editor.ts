@@ -667,7 +667,7 @@ export class RsScheduleEditor extends LitElement {
   /** Reads the rooms from the backend: the panel's poll can lag behind a save just made. */
   private async _fetchRooms(): Promise<Record<string, RoomConfig>> {
     const result = await this.hass.callWS<{ rooms: Record<string, RoomConfig> }>({
-      type: "roommind/rooms/list",
+      type: "thermalaccountant/rooms/list",
     });
     this._freshRooms = result.rooms;
     return result.rooms;
@@ -1794,7 +1794,7 @@ export class RsScheduleEditor extends LitElement {
       );
     }
     if (!Object.keys(changes).length) return;
-    await this.hass.callWS({ type: "roommind/rooms/save", area_id: room.area_id, ...changes });
+    await this.hass.callWS({ type: "thermalaccountant/rooms/save", area_id: room.area_id, ...changes });
   }
 
   private _removeFromRoom = async () => {

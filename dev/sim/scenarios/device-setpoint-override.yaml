@@ -4,7 +4,7 @@ description: >
   set on the device over as the room target until the next schedule change, in Managed Mode
   and in Full Control, where the device showed its boost or idle setpoint before. A room
   without the option is unchanged: an idle TRV keeps the dial value until its next run, then
-  RoomMind sets its own value. Three days of normal operation around it must not produce an
+  ThermalAccountant sets its own value. Three days of normal operation around it must not produce an
   override nobody asked for.
 refs: [259]
 tags: [override, trv, ac]
@@ -44,7 +44,7 @@ helpers:
   schedule:
     plan_wohnen: {weekdays: ["06:00-08:00", "16:30-22:30"], weekend: ["07:30-23:00"]}
     plan_buero: {weekdays: ["08:00-17:30"]}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
   rooms:
@@ -78,7 +78,7 @@ roommind:
       schedules: [{entity_id: schedule.plan_wohnen}]
       comfort_temp: 20.0
       eco_temp: 17.0
-    # range-only thermostat in auto: RoomMind's own low/high sends must never become an override
+    # range-only thermostat in auto: ThermalAccountant's own low/high sends must never become an override
     flur:
       devices: [{entity_id: climate.flur_thermostat, type: trv, heating_system_type: radiator}]
       temperature_sensor: sensor.flur_temp
@@ -93,7 +93,7 @@ timeline:
   - {at: "+0d10h", do: mark, label: dial}
   - {at: "+0d10h", do: device.manual, entity_id: climate.kz_trv, temperature: 22.5}
   - {at: "+0d10h", do: device.manual, entity_id: climate.wz_trv, temperature: 23}
-  # the rest of the turn arrives after RoomMind already sent its setpoint for the first part
+  # the rest of the turn arrives after ThermalAccountant already sent its setpoint for the first part
   - {at: "+0d10h00m45s", do: device.manual, entity_id: climate.wz_trv, temperature: 22}
   - {at: "+0d10h", do: device.manual, entity_id: climate.sz_trv, temperature: 24}
   - {at: "+0d11h", do: device.manual, entity_id: climate.buero_ac, temperature: 30}
@@ -107,7 +107,7 @@ expect:
   - {check: "room.buero.override_active == true and room.buero.heat_target == 30.0", at: "+0d11h05m", label: AC remote value becomes the target}
   # the idle TRV sits at 5 °C in off; turned to 24 it would be a 35 °C target if the turn were added to the target
   - {check: "room.schlafzimmer.override_active == false", at: "+0d10h05m", label: without the option no override}
-  - {check: "dev('climate.sz_trv').target != 24", at: "+0d16h40m", label: without the option RoomMind sets its own value at the next run}
+  - {check: "dev('climate.sz_trv').target != 24", at: "+0d16h40m", label: without the option ThermalAccountant sets its own value at the next run}
   - {check: "room.wohnzimmer.override_active == false and room.kinderzimmer.override_active == false and room.wohnzimmer.heat_target == 21.0", at: "+0d16h35m", label: the hold ends with the next schedule change}
   - {check: "room.buero.override_active == false and room.flur.override_active == false", at: "+0d17h35m", label: AC hold ends with the next schedule change}
   # An override holds until the next schedule change, so a check just before every change

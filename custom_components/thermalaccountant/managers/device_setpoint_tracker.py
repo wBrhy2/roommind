@@ -1,16 +1,16 @@
 """Setpoint changes made on a device itself (#259).
 
-RoomMind writes a setpoint to every device it controls and sends it again when
+ThermalAccountant writes a setpoint to every device it controls and sends it again when
 the device reports something else, so a turn of the TRV dial or a press on the
 AC remote is undone within one cycle. Rooms that opt in take such a change over
 as an override instead.
 
 State updates from Zigbee or cloud integrations carry no trace of who changed a
-setpoint, not even the echo of RoomMind's own command. The tracker therefore
-records every climate command RoomMind sends (``EVENT_CALL_SERVICE`` with the
-RoomMind context) and judges by value: a reported setpoint that moved away from
-the last one seen, is no value RoomMind sent and the device has not shown yet,
-and did not come with a mode switch RoomMind sent was changed by someone else.
+setpoint, not even the echo of ThermalAccountant's own command. The tracker therefore
+records every climate command ThermalAccountant sends (``EVENT_CALL_SERVICE`` with the
+ThermalAccountant context) and judges by value: a reported setpoint that moved away from
+the last one seen, is no value ThermalAccountant sent and the device has not shown yet,
+and did not come with a mode switch ThermalAccountant sent was changed by someone else.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from ..const import (
     DEVICE_SETPOINT_GAP_SECONDS,
     DEVICE_SETPOINT_MODE_REPORT_SECONDS,
     DEVICE_SETPOINT_SETTLE_SECONDS,
-    ROOMMIND_CONTEXT_ID,
+    THERMALACCOUNTANT_CONTEXT_ID,
 )
 
 SETPOINT_ATTRS = ("temperature", "target_temp_low", "target_temp_high")
@@ -59,7 +59,7 @@ def _shows(mode: str, hvac_state: str) -> bool:
 
 
 class _ModeSwitch:
-    """A mode switch RoomMind sent, until the device shows it."""
+    """A mode switch ThermalAccountant sent, until the device shows it."""
 
     def __init__(self, at: float, mode: str) -> None:
         self.at = at
@@ -68,13 +68,13 @@ class _ModeSwitch:
 
 
 class DeviceSetpointTracker:
-    """Tells setpoint changes made on a device apart from RoomMind's own commands."""
+    """Tells setpoint changes made on a device apart from ThermalAccountant's own commands."""
 
     def __init__(self, now: Callable[[], float]) -> None:
         self._now = now
-        # {entity_id: last mode switch RoomMind sent}
+        # {entity_id: last mode switch ThermalAccountant sent}
         self._switch: dict[str, _ModeSwitch] = {}
-        # {(entity_id, attr): [(time, value), ...]} setpoints RoomMind sent and the device has not shown yet
+        # {(entity_id, attr): [(time, value), ...]} setpoints ThermalAccountant sent and the device has not shown yet
         self._sent: dict[tuple[str, str], list[tuple[float, float]]] = {}
         # {(entity_id, attr): (value reported at the last observation, its time)}
         self._seen: dict[tuple[str, str], tuple[float, float]] = {}
@@ -82,7 +82,7 @@ class DeviceSetpointTracker:
         self._state: dict[str, tuple[str, float]] = {}
 
     def async_track(self, hass: HomeAssistant) -> Callable[[], None]:
-        """Record every climate command RoomMind sends from now on; returns the unsubscribe."""
+        """Record every climate command ThermalAccountant sends from now on; returns the unsubscribe."""
 
         @callback
         def _is_climate_call(event_data: Mapping[str, Any]) -> bool:
@@ -90,7 +90,7 @@ class DeviceSetpointTracker:
 
         @callback
         def _record(event: Event) -> None:
-            if event.context.parent_id != ROOMMIND_CONTEXT_ID:
+            if event.context.parent_id != THERMALACCOUNTANT_CONTEXT_ID:
                 return
             data = event.data.get(_ATTR_SERVICE_DATA) or {}
             service = event.data.get(ATTR_SERVICE, "")
@@ -106,7 +106,7 @@ class DeviceSetpointTracker:
     def note_command(
         self, entity_id: str, service: str, data: Mapping[str, Any], *, switch_to: str | None = None
     ) -> None:
-        """Remember a command RoomMind sent to *entity_id*; *switch_to* is the mode it switches to."""
+        """Remember a command ThermalAccountant sent to *entity_id*; *switch_to* is the mode it switches to."""
         now = self._now()
         pending = self._switch.get(entity_id)
         # Resent every cycle while the device does not show it yet; the first send starts the wait
@@ -121,11 +121,11 @@ class DeviceSetpointTracker:
                 self._sent[(entity_id, attr)] = [*recent, (now, value)]
 
     def _settling(self, entity_id: str, hvac_state: str, now: float) -> bool:
-        """True while a setpoint report may still be the device's answer to a mode switch RoomMind sent.
+        """True while a setpoint report may still be the device's answer to a mode switch ThermalAccountant sent.
 
         Until the device shows the commanded mode (it may report the restored setpoint
         first), and for a short while after it does. A mode someone else picked on the
-        device does not count, nor does a later report in RoomMind's mode.
+        device does not count, nor does a later report in ThermalAccountant's mode.
         """
         last_state = self._state.get(entity_id)
         if last_state is None or last_state[0] != hvac_state:
@@ -150,7 +150,7 @@ class DeviceSetpointTracker:
         """Fold in the device's reported state; returns ``{attr: (before, after)}`` changed on the device.
 
         Values are in the device's unit. *tolerance* is the smallest change that counts,
-        *echo_tolerance* how far the device may round a value RoomMind sent.
+        *echo_tolerance* how far the device may round a value ThermalAccountant sent.
         """
         now = self._now()
         settling = self._settling(entity_id, hvac_state, now)

@@ -17,7 +17,7 @@ import yaml
 from . import instance as inst_mod
 from .haconfig import write_ha_config
 from .instance import Instance
-from .paths import DEFAULT_HA_VERSION, REPO_ROOT, SIM_ROOT, roommind_src, simhome_src, source_info, venv_python
+from .paths import DEFAULT_HA_VERSION, REPO_ROOT, SIM_ROOT, simhome_src, source_info, thermalaccountant_src, venv_python
 from .scenario import Scenario, ScenarioError, load_scenario
 from .scenario.timespec import format_offset, parse_duration
 
@@ -83,7 +83,7 @@ def _prepare(
         scn,
         instance=inst.name,
         port=port,
-        roommind_src=rm_src or roommind_src(),
+        thermalaccountant_src=rm_src or thermalaccountant_src(),
         simhome_src=simhome_src(),
         trusted_cidrs=cidrs,
         recorder=recorder,
@@ -93,21 +93,21 @@ def _prepare(
 
 
 def _apply_seed(inst: Instance, scn: Scenario) -> None:
-    """Imported setups: pre-load RoomMind's EKF state and history before the first start."""
+    """Imported setups: pre-load ThermalAccountant's EKF state and history before the first start."""
     seed = scn.raw.get("seed_data") or {}
     storage = inst.config_dir / ".storage"
-    target = storage / "roommind"
+    target = storage / "thermalaccountant"
     if seed.get("thermal_data") and not target.exists():
         thermal = json.loads(Path(seed["thermal_data"]).read_text())
         payload = {
             "version": 1,
             "minor_version": 1,
-            "key": "roommind",
+            "key": "thermalaccountant",
             "data": {"rooms": {}, "settings": {}, "thermal_data": thermal},
         }
         target.write_text(json.dumps(payload))
     if seed.get("history_dir"):
-        dest = storage / "roommind_history"
+        dest = storage / "thermalaccountant_history"
         dest.mkdir(parents=True, exist_ok=True)
         for csv_file in Path(seed["history_dir"]).glob("*.csv"):
             if not (dest / csv_file.name).exists():
@@ -122,7 +122,7 @@ def _python(version: str) -> Path:
 
 
 def _check_frontend() -> None:
-    bundle = roommind_src() / "frontend" / "roommind-panel.js"
+    bundle = thermalaccountant_src() / "frontend" / "thermalaccountant-panel.js"
     src = REPO_ROOT / "frontend" / "src"
     newest = max((p.stat().st_mtime for p in src.rglob("*") if p.is_file()), default=0)
     if not bundle.exists() or bundle.stat().st_mtime < newest:
@@ -186,7 +186,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     _check_frontend() if args.ui else None
     inst = Instance.run(scn.name)
     port = inst_mod.allocate_port(inst.name, batch=True)
-    rm_src = roommind_src(override=args.roommind_src)
+    rm_src = thermalaccountant_src(override=args.thermalaccountant_src)
     _prepare(inst, scn, port, args.recorder, rm_src, args.ha)
     src = source_info(rm_src)
     inst.write_meta(
@@ -201,7 +201,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     py = _python(args.ha)
     max_real = parse_duration(args.max_real)
     print(f"run {inst.dir.name}: {scn.name}, {format_offset(scn.duration)} simulated", flush=True)
-    print(f"  RoomMind {src.get('git', '?')} ({src['path']})", flush=True)
+    print(f"  ThermalAccountant {src.get('git', '?')} ({src['path']})", flush=True)
     t0 = time.time()
     with (inst.logs_dir / "boot.log").open("ab") as log:
         proc = subprocess.Popen(
@@ -292,7 +292,7 @@ def _shrink_run(inst: Instance) -> None:
 
 def _suite_run_args(args: argparse.Namespace) -> list[str]:
     """Options every `sim run` of a suite gets."""
-    extra = ["--roommind-src", args.roommind_src] if args.roommind_src else []
+    extra = ["--thermalaccountant-src", args.thermalaccountant_src] if args.thermalaccountant_src else []
     if args.ha != DEFAULT_HA_VERSION:
         extra += ["--ha", args.ha]
     return extra
@@ -434,8 +434,8 @@ def cmd_up(args: argparse.Namespace) -> int:
         scn = load_scenario(args.scenario, _overrides(args.set))
     else:
         scn = load_scenario_dict(json.loads(inst.scenario_path.read_text()))
-    rm_src = roommind_src(override=args.roommind_src)
-    if rm_src == REPO_ROOT / "custom_components" / "roommind":
+    rm_src = thermalaccountant_src(override=args.thermalaccountant_src)
+    if rm_src == REPO_ROOT / "custom_components" / "thermalaccountant":
         _check_frontend()
     port = inst_mod.allocate_port(args.name)
     _prepare(inst, scn, port, args.recorder, rm_src, args.ha)
@@ -629,7 +629,7 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 
 def cmd_compare(args: argparse.Namespace) -> int:
-    """Metric diff of two runs, e.g. before/after a fix (sim run X --roommind-src v1.7.8 vs. this checkout)."""
+    """Metric diff of two runs, e.g. before/after a fix (sim run X --thermalaccountant-src v1.7.8 vs. this checkout)."""
     a_dir, b_dir = _resolve_run(args.a), _resolve_run(args.b)
     a = json.loads((a_dir / "summary.json").read_text())
     b = json.loads((b_dir / "summary.json").read_text())
@@ -702,7 +702,7 @@ def _resolve_run(value: str) -> Path:
 
 
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="sim", description="RoomMind simulation environment")
+    p = argparse.ArgumentParser(prog="sim", description="ThermalAccountant simulation environment")
     sub = p.add_subparsers()
 
     run = sub.add_parser("run", help="batch run a scenario (turbo) and evaluate it")
@@ -711,7 +711,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--until", help="override duration, e.g. 3d")
     run.add_argument("--ha", default=DEFAULT_HA_VERSION)
     run.add_argument(
-        "--roommind-src", help="RoomMind code to test: path or git ref (e.g. v1.7.7); default: this checkout"
+        "--thermalaccountant-src", help="ThermalAccountant code to test: path or git ref (e.g. v1.7.7); default: this checkout"
     )
     run.add_argument("--recorder", action="store_true")
     run.add_argument("--keep", action="store_true", help="keep the full HA config dir")
@@ -739,7 +739,7 @@ def _parser() -> argparse.ArgumentParser:
     up.add_argument("--speed", type=float, help="time-lapse factor")
     up.add_argument("--ttl", default="2h", help="auto-stop after this real time (default 2h)")
     up.add_argument("--ha", default=DEFAULT_HA_VERSION)
-    up.add_argument("--roommind-src", help="RoomMind code: path or git ref; default: this checkout")
+    up.add_argument("--thermalaccountant-src", help="ThermalAccountant code: path or git ref; default: this checkout")
     up.add_argument("--recorder", action="store_true")
     up.set_defaults(func=cmd_up)
 
@@ -775,7 +775,7 @@ def _parser() -> argparse.ArgumentParser:
     do.add_argument("kv", nargs="*")
     do.set_defaults(func=cmd_do)
 
-    ws = sub.add_parser("ws", help="send any WebSocket command, e.g. sim ws main roommind/rooms/list")
+    ws = sub.add_parser("ws", help="send any WebSocket command, e.g. sim ws main thermalaccountant/rooms/list")
     ws.add_argument("name")
     ws.add_argument("type")
     ws.add_argument("payload", nargs="?")
@@ -786,10 +786,10 @@ def _parser() -> argparse.ArgumentParser:
     world.set_defaults(func=cmd_world)
 
     shot = sub.add_parser(
-        "shot", help="screenshot the UI, e.g. sim shot main --path /roommind/room/wohnzimmer --viewport mobile"
+        "shot", help="screenshot the UI, e.g. sim shot main --path /thermalaccountant/room/wohnzimmer --viewport mobile"
     )
     shot.add_argument("name", nargs="?", default="main")
-    shot.add_argument("--path", default="/roommind")
+    shot.add_argument("--path", default="/thermalaccountant")
     shot.add_argument("--viewport", default="desktop", choices=["desktop", "mobile", "tablet"])
     shot.add_argument("--dark", action="store_true")
     shot.add_argument("--lang", default="de")
@@ -808,7 +808,7 @@ def _parser() -> argparse.ArgumentParser:
     suite.add_argument("--tag", action="append", default=[])
     suite.add_argument("--skip-tag", action="append", default=[])
     suite.add_argument("-j", "--jobs", type=int, default=3)
-    suite.add_argument("--roommind-src")
+    suite.add_argument("--thermalaccountant-src")
     suite.add_argument("--ha", default=DEFAULT_HA_VERSION)
     suite.set_defaults(func=cmd_suite)
 
@@ -821,10 +821,10 @@ def _parser() -> argparse.ArgumentParser:
     prune.set_defaults(func=cmd_prune)
 
     imp = sub.add_parser(
-        "import", help="diagnostics export (+ history CSVs) -> scenario under $ROOMMIND_SIM_HOME/imports"
+        "import", help="diagnostics export (+ history CSVs) -> scenario under $THERMALACCOUNTANT_SIM_HOME/imports"
     )
     imp.add_argument("diagnostics")
-    imp.add_argument("--history", action="append", default=[], help="roommind_<room>_*.csv from the analytics export")
+    imp.add_argument("--history", action="append", default=[], help="thermalaccountant_<room>_*.csv from the analytics export")
     imp.add_argument("--name")
     imp.add_argument("--mode", choices=["closed", "replay"], default="closed")
     imp.add_argument("--duration", default="2d", help="closed mode: how long to continue after the export")

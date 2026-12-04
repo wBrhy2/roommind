@@ -1,4 +1,4 @@
-"""AC evaporator coil drying (anti-odour) manager for RoomMind.
+"""AC evaporator coil drying (anti-odour) manager for ThermalAccountant.
 
 An AC that is cut hard out of cooling leaves a wet evaporator behind: biofilm
 grows on it and the next cooling start smells musty.  This manager runs the
@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 
 from homeassistant.core import HomeAssistant
 
-from ..const import MODE_COOLING, MODE_HEATING, TargetTemps, make_roommind_context
+from ..const import MODE_COOLING, MODE_HEATING, TargetTemps, make_thermalaccountant_context
 from ..control.mpc_controller import async_idle_device, match_fan_mode
 from ..utils.device_utils import (
     COIL_DRY_MODE_DRY,
@@ -97,7 +97,7 @@ class AcCoilDryManager:
         """Advance the state machine for every AC in this room.
 
         ``commandable`` is ``climate_active and not waiting_for_data`` — when
-        False, RoomMind must send no commands at all (see #36).
+        False, ThermalAccountant must send no commands at all (see #36).
         """
         result = CoilDryRoomResult()
         now = time.time()
@@ -419,7 +419,7 @@ class AcCoilDryManager:
                 service,
                 {"entity_id": eid, **data},
                 blocking=True,
-                context=make_roommind_context(),
+                context=make_thermalaccountant_context(),
             )
         except Exception:  # noqa: BLE001
             _LOGGER.warning("Area '%s': coil dry climate.%s failed on '%s'", area_id, service, eid, exc_info=True)

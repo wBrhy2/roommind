@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.roommind.const import MODE_HEATING
+from custom_components.thermalaccountant.const import MODE_HEATING
 
 from .conftest import SAMPLE_ROOM, _create_coordinator, _make_store_mock, make_mock_states_get
 
@@ -42,7 +42,7 @@ def _ac_state():
 
 async def _run(hass, mock_config_entry, room):
     store = _make_store_mock({AREA: room}, settings={"compressor_groups": [GROUP]})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     base = make_mock_states_get(temp="18.0")
     ac = _ac_state()
     hass.states.get = MagicMock(side_effect=lambda eid: ac if eid == AC else base(eid))
@@ -123,7 +123,7 @@ async def test_a_trv_in_a_boiler_group_still_counts_as_demand(hass, mock_config_
 async def test_blocked_trv_idles_the_room_although_the_ac_is_free(hass, mock_config_entry):
     """The sitting-out AC must not keep the room in heating when its only heater is blocked."""
     coordinator = await _run(hass, mock_config_entry, _room())
-    store = hass.data["roommind"]["store"]
+    store = hass.data["thermalaccountant"]["store"]
     store.get_settings.return_value = {
         **store.get_settings.return_value,
         "compressor_groups": [GROUP, {"id": "g2", "name": "Boiler", "members": [TRV], "min_off_minutes": 30}],

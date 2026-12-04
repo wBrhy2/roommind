@@ -83,7 +83,7 @@ def min_run_respected(run: RunData, tolerance_s: float = 75.0) -> list[Violation
 
 
 def min_run_commanded(run: RunData, tolerance_s: float = 45.0) -> list[Violation]:
-    """RoomMind keeps the group commanded on for ``min_run_minutes``.
+    """ThermalAccountant keeps the group commanded on for ``min_run_minutes``.
 
     The minimum run protects the shared compressor, so it counts per group: a member
     may stop early while another member keeps the compressor running.
@@ -132,12 +132,12 @@ def _active_targets_before(run: RunData, area: str, t: float) -> dict[str, Any] 
     return None
 
 
-# RoomMind's HOLD_OVERSHOOT_MARGIN: past target + this the hold throttles the unit to minimum.
+# ThermalAccountant's HOLD_OVERSHOOT_MARGIN: past target + this the hold throttles the unit to minimum.
 HOLD_THROTTLE_MARGIN_K = 0.5
 
 
 def min_run_hold_keeps_setpoint(run: RunData, tolerance_k: float = 0.05) -> list[Violation]:
-    """While the min-run holds a unit on, RoomMind does not cut its setpoint back (#436).
+    """While the min-run holds a unit on, ThermalAccountant does not cut its setpoint back (#436).
 
     A heating setpoint lowered (cooling setpoint raised) during the hold stops units
     whose own sensor already reads the room as warm (cold) enough; in #436 the mode
@@ -248,7 +248,7 @@ def target_never_empty(run: RunData) -> list[Violation]:
 def no_cooling_below_outdoor_min(run: RunData, tolerance_k: float = 0.3) -> list[Violation]:
     """No cooling while outdoor < outdoor_cooling_min unless an override is active (#447, #295).
 
-    RoomMind sees a rounded, noisy sensor; the tolerance keeps the true value at the
+    ThermalAccountant sees a rounded, noisy sensor; the tolerance keeps the true value at the
     threshold from counting.
     """
     limit = float(run.settings().get("outdoor_cooling_min", 16)) - tolerance_k
@@ -266,7 +266,7 @@ def no_cooling_below_outdoor_min(run: RunData, tolerance_k: float = 0.3) -> list
 
 
 def setpoints_within_device_range(run: RunData) -> list[Violation]:
-    """RoomMind never sends a setpoint outside the device's min/max (#29, #396)."""
+    """ThermalAccountant never sends a setpoint outside the device's min/max (#29, #396)."""
     limits = {
         d.entity_id: (float(d.capabilities.get("min_temp", -1e9)), float(d.capabilities.get("max_temp", 1e9)))
         for d in run.scenario.all_devices()
@@ -322,7 +322,7 @@ def window_open_pauses(run: RunData, grace_s: float = 120.0) -> list[Violation]:
     """While a window is open (past its delay) the room is idle (#437).
 
     Intervals end at the first sample that shows the window closed, so the real close
-    lies up to one sample interval earlier; RoomMind may already resume there.
+    lies up to one sample interval earlier; ThermalAccountant may already resume there.
     """
     out: list[Violation] = []
     rooms_cfg = run.rooms_config()
@@ -386,7 +386,7 @@ def no_heat_and_cool_same_group(run: RunData) -> list[Violation]:
 
 
 def no_commands_when_climate_off(run: RunData) -> list[Violation]:
-    """With climate control off RoomMind sends no device commands (#36, #74, #365).
+    """With climate control off ThermalAccountant sends no device commands (#36, #74, #365).
 
     Handing a pinned valve back (degree to 100, #413) is the exception: the TRV could
     not regulate on its own otherwise.

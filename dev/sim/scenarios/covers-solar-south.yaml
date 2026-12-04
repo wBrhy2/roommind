@@ -3,7 +3,7 @@ description: >
   Summer, south-facing living room with an exterior venetian blind under automatic
   control and a cooling AC. The blind shades on hot sunny afternoons and opens again
   in the evening; someone working in the room must not trigger shading on its own (#418, #325).
-  RoomMind's own moves never count as manual; real manual moves on day 3 pause the
+  ThermalAccountant's own moves never count as manual; real manual moves on day 3 pause the
   automatic control and the manual night position is kept.
 refs: [418, 325]
 tags: [covers, solar, ac]
@@ -29,7 +29,7 @@ house:
         occupancy: {entity_id: binary_sensor.wz_praesenz}
 people:
   - {id: ben, profile: home_office, rooms: {office: wohnzimmer, living: wohnzimmer}}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     weather_entity: weather.simhome
@@ -57,7 +57,7 @@ expect:
   # day 3: one more move to shade again after the manual opening (6-7 on seeds 1-4);
   # seed 4 reaches 7 on an unattended day too, with and without the AC restart delay
   - {metric: cover.max_commands_per_day, entity_id: cover.wohnzimmer_raffstore, max: 7, label: cover moves on the day of the manual opening}
-  # RoomMind's own moves, read mid-travel included, are never taken for a user move
+  # ThermalAccountant's own moves, read mid-travel included, are never taken for a user move
   - {check: "room.wohnzimmer.cover_auto_paused == false", at: "+0d18h35m", label: own deploy step is not a manual move (day 1)}
   - {check: "room.wohnzimmer.cover_auto_paused == false", at: "+1d06h55m", label: own morning deploy is not a manual move}
   - {check: "room.wohnzimmer.cover_auto_paused == false", at: "+1d18h37m", label: own deploy step is not a manual move (day 2)}

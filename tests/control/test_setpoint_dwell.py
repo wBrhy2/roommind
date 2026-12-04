@@ -6,20 +6,20 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.roommind.const import (
+from custom_components.thermalaccountant.const import (
     MODE_HEATING,
     MODE_IDLE,
     PROPORTIONAL_SETPOINT_DWELL_SECONDS,
     TargetTemps,
 )
-from custom_components.roommind.control import mpc_controller
-from custom_components.roommind.control.mpc_controller import MPCController
-from custom_components.roommind.control.thermal_model import RoomModelManager
+from custom_components.thermalaccountant.control import mpc_controller
+from custom_components.thermalaccountant.control.mpc_controller import MPCController
+from custom_components.thermalaccountant.control.thermal_model import RoomModelManager
 
 from .conftest import build_hass, make_room
 
 TRV = "climate.living_trv"
-_NOW = "custom_components.roommind.control.mpc_controller._now"
+_NOW = "custom_components.thermalaccountant.control.mpc_controller._now"
 
 
 def _device(hass, state="heat", setpoint=None):
@@ -497,7 +497,7 @@ async def test_a_failed_reassert_is_not_repeated_every_cycle():
     assert hass.services.async_call.await_count == 1
 
 
-def test_a_range_send_records_only_the_side_roommind_computed():
+def test_a_range_send_records_only_the_side_thermalaccountant_computed():
     data = {"target_temp_low": 30.0, "target_temp_high": 31.5}
     assert mpc_controller._controlled_setpoints(data, "heat") == {"target_temp_low": 30.0}
     assert mpc_controller._controlled_setpoints(data, "cool") == {"target_temp_high": 31.5}

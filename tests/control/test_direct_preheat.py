@@ -7,8 +7,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from custom_components.roommind.const import TargetTemps
-from custom_components.roommind.control.mpc_controller import (
+from custom_components.thermalaccountant.const import TargetTemps
+from custom_components.thermalaccountant.control.mpc_controller import (
     MODE_COOLING,
     MODE_HEATING,
     MODE_IDLE,
@@ -17,11 +17,11 @@ from custom_components.roommind.control.mpc_controller import (
     _last_commands,
     clear_command_cache,
 )
-from custom_components.roommind.control.mpc_optimizer import MPCPlan
-from custom_components.roommind.control.thermal_model import RoomModelManager
-from custom_components.roommind.coordinator import RoomMindCoordinator
-from custom_components.roommind.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
-from custom_components.roommind.utils.schedule_utils import make_target_resolver
+from custom_components.thermalaccountant.control.mpc_optimizer import MPCPlan
+from custom_components.thermalaccountant.control.thermal_model import RoomModelManager
+from custom_components.thermalaccountant.coordinator import ThermalAccountantCoordinator
+from custom_components.thermalaccountant.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
+from custom_components.thermalaccountant.utils.schedule_utils import make_target_resolver
 
 from .conftest import build_hass, make_room
 
@@ -81,7 +81,7 @@ def _controller(room, resolver, *, system="underfloor", plan_action=MODE_HEATING
     )
     assert monkeypatch is not None
     monkeypatch.setattr(
-        "custom_components.roommind.control.mpc_controller.MPCOptimizer.optimize",
+        "custom_components.thermalaccountant.control.mpc_controller.MPCOptimizer.optimize",
         lambda *a, **kw: plan,
     )
     return hass, ctrl
@@ -233,12 +233,12 @@ def test_direct_target_public_helper(monkeypatch):
 
 def test_display_shows_the_lead_target():
     assert (
-        RoomMindCoordinator._compute_device_setpoint(
+        ThermalAccountantCoordinator._compute_device_setpoint(
             MODE_HEATING, 0.8, 19.2, 19.0, True, all_direct=True, direct_offset=1.0, direct_target=21.5
         )
         == 22.5
     )
-    assert RoomMindCoordinator._compute_device_setpoint(MODE_HEATING, 0.8, 19.2, 19.0, True, all_direct=True) == 19.0
+    assert ThermalAccountantCoordinator._compute_device_setpoint(MODE_HEATING, 0.8, 19.2, 19.0, True, all_direct=True) == 19.0
 
 
 @pytest.mark.asyncio
@@ -261,7 +261,7 @@ def test_orchestrated_display_shows_the_lead_target():
         active_sources="primary",
         reason="test",
     )
-    shown = RoomMindCoordinator._compute_device_setpoint_orchestrated(
+    shown = ThermalAccountantCoordinator._compute_device_setpoint_orchestrated(
         plan, 19.2, 19.0, 30.0, 30.0, direct_eids={"climate.dev"}, direct_target=21.5
     )
     assert shown == 21.5

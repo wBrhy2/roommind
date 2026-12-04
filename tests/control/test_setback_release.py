@@ -7,8 +7,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from custom_components.roommind.const import TargetTemps
-from custom_components.roommind.control.mpc_controller import (
+from custom_components.thermalaccountant.const import TargetTemps
+from custom_components.thermalaccountant.control.mpc_controller import (
     MODE_COOLING,
     MODE_HEATING,
     MODE_IDLE,
@@ -19,8 +19,8 @@ from custom_components.roommind.control.mpc_controller import (
     async_idle_device,
     clear_command_cache,
 )
-from custom_components.roommind.control.mpc_optimizer import MPCPlan
-from custom_components.roommind.control.thermal_model import RoomModelManager
+from custom_components.thermalaccountant.control.mpc_optimizer import MPCPlan
+from custom_components.thermalaccountant.control.thermal_model import RoomModelManager
 
 from .conftest import build_hass, make_room
 
@@ -90,7 +90,7 @@ def _controller(
         power_fractions=[0.0 if a == MODE_IDLE else 0.5 for a in actions],
     )
     monkeypatch.setattr(
-        "custom_components.roommind.control.mpc_controller.MPCOptimizer.optimize",
+        "custom_components.thermalaccountant.control.mpc_controller.MPCOptimizer.optimize",
         lambda *a, **kw: plan,
     )
     return hass, ctrl
@@ -258,7 +258,7 @@ def test_nothing_is_released_when_the_controller_decides_to_run(monkeypatch):
     """The guard can start a run the plan did not have; no device may be switched off then."""
     _, ctrl = _controller("heat", 21.0, [MODE_IDLE] * 36, monkeypatch)
     monkeypatch.setattr(
-        "custom_components.roommind.control.mpc_controller.decide_mpc_action",
+        "custom_components.thermalaccountant.control.mpc_controller.decide_mpc_action",
         lambda *a, **kw: (MODE_HEATING, 0.5),
     )
 

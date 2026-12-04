@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from custom_components.roommind.control.thermal_model import RCModel, RoomModelManager, ThermalEKF
+from custom_components.thermalaccountant.control.thermal_model import RCModel, RoomModelManager, ThermalEKF
 
 
 def _feed(mgr, area, duties_series, true_gains, U=0.2, T_out=5.0, nominal_mix_weights=None):

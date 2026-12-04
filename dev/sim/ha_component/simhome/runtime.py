@@ -23,9 +23,9 @@ from homeassistant.helpers.event import async_track_point_in_utc_time, async_tra
 from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 
-from roommind_sim import clock as clockmod
-from roommind_sim.scenario import Scenario, load_scenario_dict
-from roommind_sim.world import World
+from thermalaccountant_sim import clock as clockmod
+from thermalaccountant_sim.scenario import Scenario, load_scenario_dict
+from thermalaccountant_sim.world import World
 
 from .bridge import WsBridge
 from .const import FLUSH_INTERVAL_S, OBSERVE_INTERVAL_S, OBSERVED_STATE_DOMAINS, PERSIST_INTERVAL_S
@@ -129,7 +129,7 @@ class SimRuntime:
                 seed_name = room.name if slugify(room.name) == area_id else area_id.replace("_", " ")
                 created = areas.async_create(seed_name)
                 if created.id != area_id:
-                    _LOGGER.warning("area %s got id %s; RoomMind config refers to %s", room.name, created.id, area_id)
+                    _LOGGER.warning("area %s got id %s; ThermalAccountant config refers to %s", room.name, created.id, area_id)
                 areas.async_update(created.id, name=room.name)
             if room.floor:
                 areas.async_update(area_id, floor_id=floor_ids[room.floor])
@@ -250,14 +250,14 @@ class SimRuntime:
 
     @callback
     def _observe(self, _now: Any) -> None:
-        coordinator = (self.hass.data.get("roommind") or {}).get("coordinator")
+        coordinator = (self.hass.data.get("thermalaccountant") or {}).get("coordinator")
         if coordinator is None:
             return
         rooms = {}
         for area_id, live in (getattr(coordinator, "rooms", None) or {}).items():
             rooms[area_id] = {k: v for k, v in live.items() if _jsonable(v)}
         rec: dict[str, Any] = {"t": round(time.time(), 1), "rooms": rooms}
-        # Helpers and fans RoomMind may switch (ventilation, #267): their state for checks
+        # Helpers and fans ThermalAccountant may switch (ventilation, #267): their state for checks
         states = {s.entity_id: s.state for s in self.hass.states.async_all(OBSERVED_STATE_DOMAINS)}
         if states:
             rec["states"] = states
@@ -339,7 +339,7 @@ class SimRuntime:
         if not token_file.exists():
             refresh = await auth.async_create_refresh_token(
                 user,
-                client_name="roommind-sim",
+                client_name="thermalaccountant-sim",
                 token_type=TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN,
                 access_token_expiration=timedelta(days=3650),
             )
@@ -352,20 +352,20 @@ class SimRuntime:
         if self.provisioned:
             return
         assert self.bridge is not None
-        if not self.hass.config_entries.async_entries("roommind"):
-            await self.hass.config_entries.flow.async_init("roommind", context={"source": "user"}, data={})
+        if not self.hass.config_entries.async_entries("thermalaccountant"):
+            await self.hass.config_entries.flow.async_init("thermalaccountant", context={"source": "user"}, data={})
             await self.hass.async_block_till_done()
-        rm = self.scn.roommind
+        rm = self.scn.thermalaccountant
         settings = rm.get("settings") or {}
         if settings:
-            await self.bridge.call("roommind/settings/save", settings)
+            await self.bridge.call("thermalaccountant/settings/save", settings)
         for area_id, room in (rm.get("rooms") or {}).items():
             payload = {"area_id": area_id, **room}
-            await self.bridge.call("roommind/rooms/save", payload)
+            await self.bridge.call("thermalaccountant/rooms/save", payload)
         self.provisioned = True
         self.event("ha", {"what": "provisioned", "rooms": sorted((rm.get("rooms") or {}).keys())})
         await self.async_persist()
-        coordinator = (self.hass.data.get("roommind") or {}).get("coordinator")
+        coordinator = (self.hass.data.get("thermalaccountant") or {}).get("coordinator")
         if coordinator is not None:
             await coordinator.async_refresh()
 

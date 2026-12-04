@@ -15,7 +15,7 @@ house:
   rooms:
     wohnzimmer:
       devices: [{entity_id: climate.wz_ac, profile: generic_split_ac, cool_capacity_w: 3500}]
-roommind:
+thermalaccountant:
   rooms:
     # Model reference: shading would change the solar input the EKF sees.
     # covers-shade-before-cooling switches it back on.

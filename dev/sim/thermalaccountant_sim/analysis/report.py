@@ -60,7 +60,7 @@ def write_report(run: RunData, summary: dict[str, Any]) -> Path:
     uplot_js = (ASSETS / "uPlot.iife.min.js").read_text()
     uplot_css = (ASSETS / "uPlot.min.css").read_text()
     doc = f"""<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{html.escape(run.scenario.name)} – RoomMind Sim</title><style>{uplot_css}{CSS}</style></head>
+<title>{html.escape(run.scenario.name)} – ThermalAccountant Sim</title><style>{uplot_css}{CSS}</style></head>
 <body><div class="viz-root">{"".join(parts)}</div>
 <script>{uplot_js}</script>
 <script>const DATA={json.dumps(data, separators=(",", ":"))};const TZ={json.dumps(run.scenario.location.time_zone)};{_JS}</script>
@@ -116,7 +116,7 @@ def _metrics_tables(metrics: dict[str, Any]) -> str:
         + table("Räume", metrics["rooms"])
         + table("Geräte", metrics["devices"])
         + table("Behänge", metrics.get("covers", {}))
-        + table("Thermisches Modell (RoomMind EKF vs. Simulation)", metrics["model"])
+        + table("Thermisches Modell (ThermalAccountant EKF vs. Simulation)", metrics["model"])
     )
 
 

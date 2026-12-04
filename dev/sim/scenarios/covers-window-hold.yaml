@@ -24,7 +24,7 @@ house:
       devices: [{entity_id: climate.sz_trv, profile: generic_trv}]
       sensors:
         temperature: {entity_id: sensor.sz_temp}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     weather_entity: weather.simhome

@@ -1,7 +1,7 @@
 /**
  * Week model of a Home Assistant schedule helper for the schedule editor. Pure functions only:
  * times as minutes of the day (0-1440), one sorted block list per weekday, block `data` kept
- * as it came from Home Assistant so keys RoomMind does not know survive every edit.
+ * as it came from Home Assistant so keys ThermalAccountant does not know survive every edit.
  */
 
 /** Same order and names as Home Assistant's schedule config (and `_WEEKDAYS` in the backend). */

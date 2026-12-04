@@ -7,7 +7,7 @@ description: >
   display and beeper on every off/on beeped all day (#255).
 refs: [255]
 tags: [compressor, ac, idle]
-roommind:
+thermalaccountant:
   rooms:
     wohnzimmer:
       devices: [{entity_id: climate.wz_split, type: ac, idle_action: setback}]

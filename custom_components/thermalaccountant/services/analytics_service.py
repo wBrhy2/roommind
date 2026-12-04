@@ -1,4 +1,4 @@
-"""Analytics data assembly service for RoomMind."""
+"""Analytics data assembly service for ThermalAccountant."""
 
 from __future__ import annotations
 
@@ -521,7 +521,7 @@ async def build_analytics_data(
                         break
 
                 # Seed the run in progress: without it the prediction starts idle, and a
-                # room inside the start hysteresis predicts a stop RoomMind never makes.
+                # room inside the start hysteresis predicts a stop ThermalAccountant never makes.
                 sim_prev_mode = coordinator._previous_modes.get(area_id, MODE_IDLE)
                 mode_on_since = coordinator._mode_on_since.get(area_id)
                 sim_mode_elapsed = (time.time() - mode_on_since) / 60.0 if mode_on_since is not None else None

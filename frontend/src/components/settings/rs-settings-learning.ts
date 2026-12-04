@@ -89,7 +89,7 @@ export class RsSettingsLearning extends RsSettingsBase {
         <span class="field-label">${localize("settings.boost_title", l)}</span>
         <p class="note">
           ${localize("settings.boost_hint", l)}
-          <a href="/roommind/settings/reset">${localize("settings.reset_title", l)}</a>
+          <a href="/thermalaccountant/settings/reset">${localize("settings.reset_title", l)}</a>
         </p>
       </div>
 
@@ -176,7 +176,7 @@ export class RsSettingsLearning extends RsSettingsBase {
     this._boostError = "";
     try {
       const result = await this.hass.callWS<{ n_observations: number }>({
-        type: "roommind/model/boost_learning",
+        type: "thermalaccountant/model/boost_learning",
         area_id: target.areaId,
       });
       this._boosted = { ...this._boosted, [target.areaId]: result.n_observations };

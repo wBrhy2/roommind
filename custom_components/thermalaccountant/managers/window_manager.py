@@ -1,4 +1,4 @@
-"""Window delay state machine for RoomMind."""
+"""Window delay state machine for ThermalAccountant."""
 
 from __future__ import annotations
 

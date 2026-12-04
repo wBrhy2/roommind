@@ -8,8 +8,8 @@ import pytest
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import CoreState
 
-from custom_components.roommind import deprecation
-from custom_components.roommind.const import DOMAIN
+from custom_components.thermalaccountant import deprecation
+from custom_components.thermalaccountant.const import DOMAIN
 
 
 def _entry(unique_id, entity_id, platform=DOMAIN, disabled=False):
@@ -30,7 +30,7 @@ def hass():
     return hass
 
 
-def _run(hass, entries, automations=None, scripts=None, replacement="climate.roommind_living_room"):
+def _run(hass, entries, automations=None, scripts=None, replacement="climate.thermalaccountant_living_room"):
     automations = automations or {}
     scripts = scripts or {}
     registry = MagicMock()
@@ -52,21 +52,21 @@ def _run(hass, entries, automations=None, scripts=None, replacement="climate.roo
 
 def test_issue_lists_used_deprecated_entities(hass):
     entries = [
-        _entry("roommind_living_room_override", "climate.roommind_living_room_override"),
-        _entry("roommind_living_room_climate_control", "switch.roommind_living_room_climate_control"),
-        _entry("roommind_living_room_mode", "sensor.roommind_living_room_mode"),
-        _entry("roommind_living_room_climate", "climate.roommind_living_room"),
+        _entry("thermalaccountant_living_room_override", "climate.thermalaccountant_living_room_override"),
+        _entry("thermalaccountant_living_room_climate_control", "switch.thermalaccountant_living_room_climate_control"),
+        _entry("thermalaccountant_living_room_mode", "sensor.thermalaccountant_living_room_mode"),
+        _entry("thermalaccountant_living_room_climate", "climate.thermalaccountant_living_room"),
     ]
     create, delete = _run(
         hass,
         entries,
         automations={
-            "climate.roommind_living_room_override": ["automation.wall_dial"],
-            "climate.roommind_living_room": ["automation.new_style"],
+            "climate.thermalaccountant_living_room_override": ["automation.wall_dial"],
+            "climate.thermalaccountant_living_room": ["automation.new_style"],
         },
         scripts={
-            "switch.roommind_living_room_climate_control": ["script.leave_home"],
-            "sensor.roommind_living_room_mode": ["script.show_mode"],
+            "switch.thermalaccountant_living_room_climate_control": ["script.leave_home"],
+            "sensor.thermalaccountant_living_room_mode": ["script.show_mode"],
         },
     )
     delete.assert_not_called()
@@ -75,29 +75,29 @@ def test_issue_lists_used_deprecated_entities(hass):
     assert create.call_args.args[1:] == (DOMAIN, deprecation.DEPRECATED_ENTITIES_ISSUE)
     assert kwargs["is_fixable"] is False
     assert kwargs["translation_placeholders"]["entities"] == (
-        "- `climate.roommind_living_room_override` → `climate.roommind_living_room` (automation.wall_dial)\n"
-        "- `sensor.roommind_living_room_mode` → `climate.roommind_living_room` (script.show_mode)"
+        "- `climate.thermalaccountant_living_room_override` → `climate.thermalaccountant_living_room` (automation.wall_dial)\n"
+        "- `sensor.thermalaccountant_living_room_mode` → `climate.thermalaccountant_living_room` (script.show_mode)"
     )
 
 
 def test_no_issue_while_nothing_uses_them(hass):
     entries = [
-        _entry("roommind_living_room_override", "climate.roommind_living_room_override"),
-        _entry("roommind_living_room_target_temp", "sensor.roommind_living_room_target_temp", disabled=True),
-        _entry("roommind_vacation", "switch.roommind_vacation"),
-        _entry("roommind_climate_control", "switch.roommind_climate_control"),
-        _entry("roommind_x_mode_climate", "climate.roommind_x_mode"),
-        _entry("roommind_other_override", "climate.roommind_other_override", platform="template"),
+        _entry("thermalaccountant_living_room_override", "climate.thermalaccountant_living_room_override"),
+        _entry("thermalaccountant_living_room_target_temp", "sensor.thermalaccountant_living_room_target_temp", disabled=True),
+        _entry("thermalaccountant_vacation", "switch.thermalaccountant_vacation"),
+        _entry("thermalaccountant_climate_control", "switch.thermalaccountant_climate_control"),
+        _entry("thermalaccountant_x_mode_climate", "climate.thermalaccountant_x_mode"),
+        _entry("thermalaccountant_other_override", "climate.thermalaccountant_other_override", platform="template"),
         _entry(42, "sensor.weird"),
     ]
     create, delete = _run(
         hass,
         entries,
         automations={
-            "sensor.roommind_living_room_target_temp": ["automation.disabled_entity"],
-            "switch.roommind_vacation": ["automation.vacation"],
-            "switch.roommind_climate_control": ["automation.summer"],
-            "climate.roommind_x_mode": ["automation.room_named_mode"],
+            "sensor.thermalaccountant_living_room_target_temp": ["automation.disabled_entity"],
+            "switch.thermalaccountant_vacation": ["automation.vacation"],
+            "switch.thermalaccountant_climate_control": ["automation.summer"],
+            "climate.thermalaccountant_x_mode": ["automation.room_named_mode"],
         },
     )
     create.assert_not_called()
@@ -105,11 +105,11 @@ def test_no_issue_while_nothing_uses_them(hass):
 
 
 def test_replacement_falls_back_to_default_entity_id(hass):
-    entries = [_entry("roommind_living_room_target_temp", "sensor.roommind_living_room_target_temp")]
+    entries = [_entry("thermalaccountant_living_room_target_temp", "sensor.thermalaccountant_living_room_target_temp")]
     create, _ = _run(
-        hass, entries, automations={"sensor.roommind_living_room_target_temp": ["automation.a"]}, replacement=None
+        hass, entries, automations={"sensor.thermalaccountant_living_room_target_temp": ["automation.a"]}, replacement=None
     )
-    assert "→ `climate.roommind_living_room`" in create.call_args.kwargs["translation_placeholders"]["entities"]
+    assert "→ `climate.thermalaccountant_living_room`" in create.call_args.kwargs["translation_placeholders"]["entities"]
 
 
 def test_check_without_store_does_nothing():
@@ -140,11 +140,11 @@ def test_schedule_waits_for_startup(hass):
 
 
 def test_deprecated_use_is_logged_once_per_entity(caplog):
-    deprecation._warned.discard("sensor.roommind_kitchen_mode")
-    deprecation.warn_deprecated_use("sensor.roommind_kitchen_mode", "kitchen")
-    deprecation.warn_deprecated_use("sensor.roommind_kitchen_mode", "kitchen")
+    deprecation._warned.discard("sensor.thermalaccountant_kitchen_mode")
+    deprecation.warn_deprecated_use("sensor.thermalaccountant_kitchen_mode", "kitchen")
+    deprecation.warn_deprecated_use("sensor.thermalaccountant_kitchen_mode", "kitchen")
     messages = [r.getMessage() for r in caplog.records if "deprecated" in r.getMessage()]
     assert messages == [
-        "sensor.roommind_kitchen_mode is deprecated and will be removed in a future release, "
-        "use climate.roommind_kitchen instead"
+        "sensor.thermalaccountant_kitchen_mode is deprecated and will be removed in a future release, "
+        "use climate.thermalaccountant_kitchen instead"
     ]

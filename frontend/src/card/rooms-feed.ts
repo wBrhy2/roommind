@@ -1,5 +1,5 @@
 /**
- * One `roommind/rooms/list` poll for every RoomMind card on the page, paused while
+ * One `thermalaccountant/rooms/list` poll for every ThermalAccountant card on the page, paused while
  * the page is hidden and stopped when no card is shown.
  */
 import type { HomeAssistant, RoomConfig } from "../types";
@@ -47,7 +47,7 @@ export function refreshRooms(fresh = false): Promise<void> {
   if (inflight) return fresh ? inflight.then(() => refreshRooms(true)) : inflight;
   const conn = hass;
   inflight = conn
-    .callWS<RoomsFeed>({ type: "roommind/rooms/list" })
+    .callWS<RoomsFeed>({ type: "thermalaccountant/rooms/list" })
     .then((result) => {
       noteServerTime(result.server_time);
       last = {

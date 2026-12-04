@@ -7,14 +7,17 @@ from unittest.mock import MagicMock
 import pytest
 from homeassistant.core import Context, Event
 
-from custom_components.roommind.const import (
+from custom_components.thermalaccountant.const import (
     DEVICE_SETPOINT_ECHO_SECONDS,
     DEVICE_SETPOINT_GAP_SECONDS,
     DEVICE_SETPOINT_MODE_REPORT_SECONDS,
     DEVICE_SETPOINT_SETTLE_SECONDS,
-    make_roommind_context,
+    make_thermalaccountant_context,
 )
-from custom_components.roommind.managers.device_setpoint_tracker import DeviceSetpointTracker, _mode_switched_to
+from custom_components.thermalaccountant.managers.device_setpoint_tracker import (
+    DeviceSetpointTracker,
+    _mode_switched_to,
+)
 
 EID = "climate.trv"
 TOL = 0.25
@@ -46,7 +49,7 @@ def test_first_reading_is_only_the_baseline():
     assert _observe(tracker, 21.0) == {}
 
 
-def test_a_change_nobody_at_roommind_sent_is_reported():
+def test_a_change_nobody_at_thermalaccountant_sent_is_reported():
     tracker, clock = _tracker()
     _observe(tracker, 21.0)
     clock.t += 30
@@ -81,7 +84,7 @@ def test_a_turn_reported_in_steps_counts_every_step():
     assert _observe(tracker, 26.0) == {"temperature": (29.5, 26.0)}
     _send(tracker, 27.5)
     clock.t += 30
-    # The rest of the turn arrives before the setpoint RoomMind sent for the first part
+    # The rest of the turn arrives before the setpoint ThermalAccountant sent for the first part
     assert _observe(tracker, 22.0) == {"temperature": (26.0, 22.0)}
 
 
@@ -135,7 +138,7 @@ def test_a_value_the_device_already_showed_is_no_echo_any_more():
     clock.t += 30
     _observe(tracker, 17.0)
     clock.t += 30
-    # Turned back to the earlier value: RoomMind's 21 was shown long ago
+    # Turned back to the earlier value: ThermalAccountant's 21 was shown long ago
     assert _observe(tracker, 21.0) == {"temperature": (17.0, 21.0)}
 
 
@@ -219,7 +222,7 @@ def test_a_mode_someone_else_picks_is_no_restore():
     clock.t += 30
     _observe(tracker, 24.0, state="off")
     clock.t += 90
-    # Remote: on to heat at 25 two minutes after RoomMind stopped the unit
+    # Remote: on to heat at 25 two minutes after ThermalAccountant stopped the unit
     assert _observe(tracker, 25.0, state="heat") == {"temperature": (24.0, 25.0)}
 
 
@@ -241,7 +244,7 @@ def test_turn_on_counts_any_mode_but_off():
     assert _observe(tracker, 21.0, state="heat") == {}
 
 
-def test_track_records_roommind_climate_calls_only():
+def test_track_records_thermalaccountant_climate_calls_only():
     tracker, clock = _tracker()
     hass = MagicMock()
     hass.states.get.return_value = MagicMock(state="heat")
@@ -257,10 +260,10 @@ def test_track_records_roommind_climate_calls_only():
 
     tracker.observe(EID, "heat", {"temperature": 21.0}, TOL, TOL)
     tracker.observe("climate.other", "heat", {"temperature": 21.0}, TOL, TOL)
-    # Someone else's call is not RoomMind's command
+    # Someone else's call is not ThermalAccountant's command
     call("set_temperature", {"entity_id": EID, "temperature": 24.0}, Context())
-    call("set_temperature", {"entity_id": ["climate.other"], "temperature": 22.0}, make_roommind_context())
-    call("set_hvac_mode", {"entity_id": "climate.third", "hvac_mode": "off"}, make_roommind_context())
+    call("set_temperature", {"entity_id": ["climate.other"], "temperature": 22.0}, make_thermalaccountant_context())
+    call("set_hvac_mode", {"entity_id": "climate.third", "hvac_mode": "off"}, make_thermalaccountant_context())
     clock.t += 30
     assert tracker.observe(EID, "heat", {"temperature": 24.0}, TOL, TOL) == {"temperature": (21.0, 24.0)}
     assert tracker.observe("climate.other", "heat", {"temperature": 22.0}, TOL, TOL) == {}
@@ -271,7 +274,7 @@ def test_track_records_roommind_climate_calls_only():
 def test_a_reading_from_before_a_gap_is_no_baseline():
     tracker, clock = _tracker()
     _observe(tracker, 29.5)
-    # Room rested meanwhile and RoomMind switched the device off long ago
+    # Room rested meanwhile and ThermalAccountant switched the device off long ago
     clock.t += DEVICE_SETPOINT_GAP_SECONDS
     assert _observe(tracker, 5.0) == {}
     clock.t += 30

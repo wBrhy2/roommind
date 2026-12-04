@@ -18,7 +18,7 @@ from typing import NamedTuple
 
 from homeassistant.core import HomeAssistant
 
-from ..const import VALVE_DEADBAND_PCT, VALVE_DWELL_SECONDS, make_roommind_context
+from ..const import VALVE_DEADBAND_PCT, VALVE_DWELL_SECONDS, make_thermalaccountant_context
 from ..utils.device_utils import ValveEntities
 from ..utils.temp_utils import celsius_to_ha_temp
 
@@ -40,7 +40,7 @@ class _Held(NamedTuple):
 
 # climate entity -> last position that reached the device
 _valve_sent: dict[str, _Held] = {}
-# climate entity -> closing mode its degrees were checked in since the start without RoomMind holding them
+# climate entity -> closing mode its degrees were checked in since the start without ThermalAccountant holding them
 _checked: dict[str, bool] = {}
 # set on unload: a cycle still running must not pin a valve again
 _stopped = False
@@ -51,7 +51,7 @@ def _now() -> float:
 
 
 def held_opening(climate_eid: str) -> float | None:
-    """Opening (0-1) RoomMind holds the valve at, None when it does not hold it."""
+    """Opening (0-1) ThermalAccountant holds the valve at, None when it does not hold it."""
     held = _valve_sent.get(climate_eid)
     return held.pct / 100.0 if held is not None else None
 
@@ -118,7 +118,7 @@ async def _async_set_number(
             "set_value",
             {"entity_id": entity_id, "value": value},
             blocking=True,
-            context=make_roommind_context(),
+            context=make_thermalaccountant_context(),
         )
     except Exception:  # noqa: BLE001
         _LOGGER.warning("Area '%s': number.set_value(%s) failed on '%s'", area_id, value, entity_id, exc_info=True)
@@ -186,11 +186,11 @@ async def async_release_valve(
 
     With ``idle_opening`` (#482) the second entity goes to 0 instead: closed while idle.
 
-    A valve RoomMind holds is always sent (its state may still show the old degrees or
+    A valve ThermalAccountant holds is always sent (its state may still show the old degrees or
     lag behind the last send) and stays on record until the entities answered. One it
     does not hold is checked once after the start (a restart forgets what was held), so
-    degrees set by hand while RoomMind does not control the TRV stay. ``hand_back``
-    (RoomMind lets go for good: climate control off, room removed, unload) also sets the
+    degrees set by hand while ThermalAccountant does not control the TRV stay. ``hand_back``
+    (ThermalAccountant lets go for good: climate control off, room removed, unload) also sets the
     TRV to the room target it was pinned for; its proportional setpoint would otherwise
     heat the room flat out once the valve is free.
     """
@@ -214,14 +214,14 @@ async def async_release_valve(
                 "set_temperature",
                 {"entity_id": climate_eid, "temperature": celsius_to_ha_temp(hass, held.target)},
                 blocking=True,
-                context=make_roommind_context(),
+                context=make_thermalaccountant_context(),
             )
         except Exception:  # noqa: BLE001
             _LOGGER.warning("Area '%s': handing the setpoint back to '%s' failed", area_id, climate_eid, exc_info=True)
 
 
 async def async_release_orphaned_valves(hass: HomeAssistant, configured: dict[str, ValveEntities]) -> None:
-    """Release valves RoomMind still holds but no longer has in its config.
+    """Release valves ThermalAccountant still holds but no longer has in its config.
 
     A cycle that started before a save or delete can pin a valve again after the save
     released it; from then on no config names its number entities. A changed closing

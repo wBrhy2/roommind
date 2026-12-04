@@ -6,8 +6,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from custom_components.roommind.const import MIN_POWER_FRACTION, VALVE_PROPORTIONAL_BAND_K
-from custom_components.roommind.control.mpc_controller import (
+from custom_components.thermalaccountant.const import MIN_POWER_FRACTION, VALVE_PROPORTIONAL_BAND_K
+from custom_components.thermalaccountant.control.mpc_controller import (
     HARD_OVERSHOOT_CEILING,
     MODE_COOLING,
     MODE_HEATING,
@@ -17,7 +17,7 @@ from custom_components.roommind.control.mpc_controller import (
     is_valve_modulating,
     valve_demand,
 )
-from custom_components.roommind.control.thermal_model import RCModel, RoomModelManager
+from custom_components.thermalaccountant.control.thermal_model import RCModel, RoomModelManager
 
 from .conftest import build_hass, make_room
 
@@ -146,8 +146,8 @@ async def test_controller_passes_the_valve_demand(monkeypatch):
         seen["valve_demand"] = kwargs.get("valve_demand")
         return MODE_IDLE, 0.0
 
-    monkeypatch.setattr("custom_components.roommind.control.mpc_controller.decide_mpc_action", fake_decide)
-    from custom_components.roommind.const import TargetTemps
+    monkeypatch.setattr("custom_components.thermalaccountant.control.mpc_controller.decide_mpc_action", fake_decide)
+    from custom_components.thermalaccountant.const import TargetTemps
 
     for devices, expected in (([TRV], True), ([PLAIN_TRV], False)):
         ctrl = _controller(devices)

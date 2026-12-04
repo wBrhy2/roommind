@@ -7,8 +7,8 @@ import json
 import pytest
 import yaml
 
-from roommind_sim.importer.diag import ImportError_, import_diagnostics, ws_keys
-from roommind_sim.scenario import load_scenario_dict
+from thermalaccountant_sim.importer.diag import ImportError_, import_diagnostics, ws_keys
+from thermalaccountant_sim.scenario import load_scenario_dict
 
 ROOM_CFG = {
     "area_id": "living_room",
@@ -36,7 +36,7 @@ DEVICE_STATE = {
 def v1_export() -> dict:
     return {
         "data": {
-            "integration": {"version": "1.6.0", "domain": "roommind", "ha_temp_unit": "°C"},
+            "integration": {"version": "1.6.0", "domain": "thermalaccountant", "ha_temp_unit": "°C"},
             "settings": {
                 "outdoor_temp_sensor": "sensor.outdoor",
                 "presence_persons": ["person.someone"],
@@ -95,8 +95,8 @@ def test_v1_export_imports_with_assumptions(tmp_path):
     assert any("06:00-22:00 daily assumed" in a for a in data["assumptions"])
     dev = scn.rooms["living_room"].devices[0]
     assert dev.profile == "generic_trv" and dev.params["initial_mode"] == "heat"
-    assert "valve_last_actuation" not in data["roommind"]["settings"]
-    assert "override_until" not in data["roommind"]["rooms"]["living_room"]
+    assert "valve_last_actuation" not in data["thermalaccountant"]["settings"]
+    assert "override_until" not in data["thermalaccountant"]["rooms"]["living_room"]
     assert scn.people[0].plan["presence"]["weekday"] == ["away@00:00"]
     assert "thermal_data" not in data["seed_data"] and "history_dir" in data["seed_data"]
 
@@ -127,7 +127,7 @@ def test_replay_needs_history_and_writes_csvs(tmp_path):
     assert data["weather"]["csv"].endswith("outdoor.csv")
 
 
-def test_ws_keys_come_from_roommind_schema():
-    keys = ws_keys("roommind/rooms/save")
+def test_ws_keys_come_from_thermalaccountant_schema():
+    keys = ws_keys("thermalaccountant/rooms/save")
     assert {"devices", "temperature_sensor", "climate_mode"} <= keys
     assert "override_until" not in keys

@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from custom_components.roommind.const import (
+from custom_components.thermalaccountant.const import (
     CONTROL_MODE_BANGBANG,
     CONTROL_MODE_MPC,
     DEFAULT_CONTROL_MODE,
@@ -14,12 +14,12 @@ from custom_components.roommind.const import (
     MODE_IDLE,
     TargetTemps,
 )
-from custom_components.roommind.control.mpc_controller import (
+from custom_components.thermalaccountant.control.mpc_controller import (
     MPCController,
     is_mpc_active,
     is_mpc_enabled,
 )
-from custom_components.roommind.control.thermal_model import RCModel, RoomModelManager
+from custom_components.thermalaccountant.control.thermal_model import RCModel, RoomModelManager
 
 from .conftest import build_hass, make_room
 

@@ -16,7 +16,7 @@ house:
       initial: {temperature: 22.0, mass_temperature: 22.0}
       windows: [{orientation: S, area_m2: 2.5, g_value: 0.6}]
       devices: [{entity_id: climate.wz_trv, profile: generic_trv}]
-roommind:
+thermalaccountant:
   rooms:
     wohnzimmer:
       devices: [{entity_id: climate.wz_trv, type: trv, heating_system_type: radiator}]

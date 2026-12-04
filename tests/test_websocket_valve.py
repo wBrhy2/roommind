@@ -7,8 +7,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 import voluptuous as vol
 
-from custom_components.roommind.const import DOMAIN
-from custom_components.roommind.websocket_api import (
+from custom_components.thermalaccountant.const import DOMAIN
+from custom_components.thermalaccountant.websocket_api import (
     _number_entity_or_empty,
     _validate_device_valve,
     websocket_delete_room,
@@ -62,7 +62,7 @@ async def _save(hass, connection, devices, msg_id=1):
     await _save_room(
         hass,
         connection,
-        {"id": msg_id, "type": "roommind/rooms/save", "area_id": "living", "devices": devices},
+        {"id": msg_id, "type": "thermalaccountant/rooms/save", "area_id": "living", "devices": devices},
     )
 
 
@@ -119,7 +119,7 @@ async def test_deleting_the_room_hands_the_valve_back(ws_hass, store, connection
     _pinned(ws_hass)
     ws_hass.services.async_call.reset_mock()
 
-    await _delete_room(ws_hass, connection, {"id": 3, "type": "roommind/rooms/delete", "area_id": "living"})
+    await _delete_room(ws_hass, connection, {"id": 3, "type": "thermalaccountant/rooms/delete", "area_id": "living"})
 
     assert _number_calls(ws_hass) == [(OPEN, 100.0), (CLOSE, 100.0)]
 
@@ -129,7 +129,7 @@ async def test_release_failure_does_not_break_the_save(ws_hass, store, connectio
     await store.async_load()
     await _save(ws_hass, connection, [_device(valve_opening_entity=OPEN, valve_closing_entity=CLOSE)])
     _pinned(ws_hass)
-    with patch("custom_components.roommind.websocket_api.async_release_valve", side_effect=RuntimeError("boom")):
+    with patch("custom_components.thermalaccountant.websocket_api.async_release_valve", side_effect=RuntimeError("boom")):
         await _save(ws_hass, connection, [_device()], msg_id=2)
 
     assert connection.send_result.call_count == 2

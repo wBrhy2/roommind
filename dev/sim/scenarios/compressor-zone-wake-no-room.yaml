@@ -1,13 +1,13 @@
 name: compressor-zone-wake-no-room
 extends: compressor-zone-wake-room-off
 description: >
-  Same group, but the bedroom zone belongs to no RoomMind room. The fallback still wakes
+  Same group, but the bedroom zone belongs to no ThermalAccountant room. The fallback still wakes
   it for the master (#135), but it must not count as a running member: no room cycle
   reports it stopped again, and a phantom member cancelled the living room zone's min run
-  on every later start. RoomMind switches the zone it woke off again with the master;
+  on every later start. ThermalAccountant switches the zone it woke off again with the master;
   before, it ran fan_only all day (0.57 kWh, 1 command; after 0.24 kWh, 98 commands).
 refs: [135]
-roommind:
+thermalaccountant:
   rooms:
     schlafzimmer-: null
 expect:

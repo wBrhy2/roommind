@@ -11,13 +11,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from custom_components.roommind.control.mpc_controller import (
+from custom_components.thermalaccountant.control.mpc_controller import (
     MPCController,
     ac_heating_excluded,
     check_acs_can_heat,
     get_can_heat_cool,
 )
-from custom_components.roommind.control.thermal_model import RoomModelManager
+from custom_components.thermalaccountant.control.thermal_model import RoomModelManager
 
 from .conftest import build_hass, make_room
 

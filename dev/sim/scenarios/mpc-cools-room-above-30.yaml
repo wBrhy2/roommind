@@ -10,14 +10,14 @@ description: >
 refs: [462]
 tags: [ac, solar]
 duration: 4d
-roommind:
+thermalaccountant:
   rooms:
     wohnzimmer: {covers_auto_enabled: false}
 timeline:
   # climate control off leaves the unit running on its own, so it is switched off by hand
-  - {at: "+3d09h", do: roommind.ws, type: roommind/settings/save, climate_control_active: false}
+  - {at: "+3d09h", do: thermalaccountant.ws, type: thermalaccountant/settings/save, climate_control_active: false}
   - {at: "+3d09h01m", do: device.manual, entity_id: climate.wz_ac, hvac_mode: "off"}
-  - {at: "+3d15h", do: roommind.ws, type: roommind/settings/save, climate_control_active: true}
+  - {at: "+3d15h", do: thermalaccountant.ws, type: thermalaccountant/settings/save, climate_control_active: true}
 expect:
   - {invariant: no_rejected_commands}
   - {check: "room.wohnzimmer.current_temp > 30", at: "+3d15h", label: room heated past 30 °C while control was off}

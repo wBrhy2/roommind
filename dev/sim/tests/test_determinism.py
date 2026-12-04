@@ -11,18 +11,18 @@ from pathlib import Path
 
 import pytest
 
-from roommind_sim.analysis.determinism import first_divergence
-from roommind_sim.paths import DEFAULT_HA_VERSION
+from thermalaccountant_sim.analysis.determinism import first_divergence
+from thermalaccountant_sim.paths import DEFAULT_HA_VERSION
 
 SIM_ROOT = Path(__file__).resolve().parents[1]
-REAL_HOME = Path(os.environ.get("ROOMMIND_SIM_HOME", Path.home() / ".roommind-sim")).expanduser()
+REAL_HOME = Path(os.environ.get("THERMALACCOUNTANT_SIM_HOME", Path.home() / ".thermalaccountant-sim")).expanduser()
 VENV = REAL_HOME / "venvs" / f"ha-{DEFAULT_HA_VERSION}"
 
 
 def _run(home: Path) -> Path:
-    env = dict(os.environ, ROOMMIND_SIM_HOME=str(home), PYTHONPATH=str(SIM_ROOT))
+    env = dict(os.environ, THERMALACCOUNTANT_SIM_HOME=str(home), PYTHONPATH=str(SIM_ROOT))
     res = subprocess.run(
-        [sys.executable, "-m", "roommind_sim.cli", "run", "smoke-ac-compressor", "--set", "duration=1d", "-q"],
+        [sys.executable, "-m", "thermalaccountant_sim.cli", "run", "smoke-ac-compressor", "--set", "duration=1d", "-q"],
         cwd=SIM_ROOT,
         env=env,
         capture_output=True,
@@ -49,7 +49,7 @@ def test_same_seed_same_timeline(tmp_path: Path) -> None:
         for line in gzip.decompress((a / "timeline" / "events.jsonl.gz").read_bytes()).decode().splitlines()
         if '"command"' in line
     ]
-    assert commands, "the simulated day should contain RoomMind commands, otherwise the check proves little"
+    assert commands, "the simulated day should contain ThermalAccountant commands, otherwise the check proves little"
 
 
 def _write_run(run: Path, events: list[dict], start: float = 0.0, duration: float = 100.0) -> None:
@@ -88,7 +88,7 @@ def test_seed_randint_is_per_seed_and_per_module() -> None:
 
     code = """
         import random, sys, types
-        from roommind_sim.boot import seed_randint
+        from thermalaccountant_sim.boot import seed_randint
         seed_randint(int(sys.argv[1]) if len(sys.argv) > 1 else 7)
         def draw(name):
             mod = types.ModuleType(name)
@@ -106,7 +106,7 @@ def test_seed_randint_is_per_seed_and_per_module() -> None:
 
 
 def test_turbo_restart_resumes_after_fixed_downtime(capsys: pytest.CaptureFixture[str]) -> None:
-    from roommind_sim.boot import RESTART_DOWNTIME_S, turbo_resume_mono
+    from thermalaccountant_sim.boot import RESTART_DOWNTIME_S, turbo_resume_mono
 
     assert turbo_resume_mono(86400.0, 86400.003) == 86400.0 + RESTART_DOWNTIME_S
     assert turbo_resume_mono(86400.0, 86400.0 + RESTART_DOWNTIME_S + 3) == 86400.0 + RESTART_DOWNTIME_S + 3

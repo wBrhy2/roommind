@@ -24,7 +24,7 @@ MANUAL_ROOM = {
 
 async def _run(hass, mock_config_entry, room, motion_state="on", changed_ago_s=0.0, settings=None, **states):
     store = _make_store_mock({AREA: room}, settings)
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     base = make_mock_states_get(**states)
     motion = State(MOTION, motion_state, last_changed=dt_util.utcnow() - timedelta(seconds=changed_ago_s))
     hass.states.get = lambda eid: motion if eid == MOTION else base(eid)
@@ -90,7 +90,7 @@ async def test_mold_prevention_takes_the_room_back(hass, mock_config_entry):
 
     # Second coordinator: same held room, but the mold evaluation reports active prevention.
     store = _make_store_mock({AREA: MANUAL_ROOM})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     base = make_mock_states_get(temp="18.0", humidity="80.0")
     motion = State(MOTION, "on", last_changed=dt_util.utcnow())
     hass.states.get = lambda eid: motion if eid == MOTION else base(eid)

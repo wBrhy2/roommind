@@ -1,7 +1,7 @@
 /**
  * rs-activity – Activity tab: the control decisions of the last 24 hours.
  * Room and event-type chip filters, then the newest-first event list from
- * `roommind/activity/get`. While the opt-in switch (Settings → Control) is off,
+ * `thermalaccountant/activity/get`. While the opt-in switch (Settings → Control) is off,
  * the tab shows how to turn it on and fetches nothing.
  */
 import { LitElement, html, css } from "lit";
@@ -208,7 +208,7 @@ export class RsActivity extends LitElement {
     const showLoading = !this._events;
     if (showLoading) this._loading = true;
     try {
-      const msg: Record<string, unknown> = { type: "roommind/activity/get" };
+      const msg: Record<string, unknown> = { type: "thermalaccountant/activity/get" };
       if (this._selectedRoom) msg.area_id = this._selectedRoom;
       if (this._kind) msg.kind = this._kind;
       const result = await this.hass.callWS<ActivityResult>(msg);
@@ -216,7 +216,7 @@ export class RsActivity extends LitElement {
       this._events = result.enabled ? result.events : [];
     } catch (err) {
       // eslint-disable-next-line no-console
-      console.debug("[RoomMind] activity fetch:", err);
+      console.debug("[ThermalAccountant] activity fetch:", err);
       if (fetchId === this._fetchId && !this._events) this._events = [];
     } finally {
       if (fetchId === this._fetchId) this._loading = false;

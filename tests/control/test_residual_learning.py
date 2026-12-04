@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
-from custom_components.roommind.const import (
+from custom_components.thermalaccountant.const import (
     MODE_COOLING,
     MODE_HEATING,
     MODE_IDLE,
@@ -16,11 +16,11 @@ from custom_components.roommind.const import (
     RESIDUAL_SCALE_MAX,
     TargetTemps,
 )
-from custom_components.roommind.control.mpc_controller import MPCController
-from custom_components.roommind.control.mpc_optimizer import MPCOptimizer
-from custom_components.roommind.control.residual_heat import build_residual_series, compute_residual_heat
-from custom_components.roommind.control.thermal_model import RCModel, RoomModelManager, ThermalEKF
-from custom_components.roommind.managers.residual_heat_tracker import ResidualHeatLearner, ResidualHeatTracker
+from custom_components.thermalaccountant.control.mpc_controller import MPCController
+from custom_components.thermalaccountant.control.mpc_optimizer import MPCOptimizer
+from custom_components.thermalaccountant.control.residual_heat import build_residual_series, compute_residual_heat
+from custom_components.thermalaccountant.control.thermal_model import RCModel, RoomModelManager, ThermalEKF
+from custom_components.thermalaccountant.managers.residual_heat_tracker import ResidualHeatLearner, ResidualHeatTracker
 
 from .conftest import build_hass, make_room
 
@@ -106,7 +106,7 @@ def test_scale_survives_persistence_and_old_data_defaults():
 
 def test_run_state_reports_the_run_in_progress():
     tracker = ResidualHeatTracker()
-    with patch("custom_components.roommind.managers.residual_heat_tracker.time") as t:
+    with patch("custom_components.thermalaccountant.managers.residual_heat_tracker.time") as t:
         t.time.return_value = 1000.0
         tracker.update("r", MODE_HEATING, 0.6, MODE_IDLE)
         t.time.return_value = 1000.0 + 1800
@@ -123,7 +123,7 @@ def test_run_state_reports_the_run_in_progress():
 
 def test_stop_is_kept_for_the_learning_window():
     tracker = ResidualHeatTracker()
-    with patch("custom_components.roommind.managers.residual_heat_tracker.time") as t:
+    with patch("custom_components.thermalaccountant.managers.residual_heat_tracker.time") as t:
         t.time.return_value = 0.0
         tracker.update("r", MODE_HEATING, 1.0, MODE_IDLE)
         t.time.return_value = 600.0
@@ -334,7 +334,7 @@ def test_controller_stops_the_run_on_stored_heat():
 # A real radiator room (7-day HA history): short runs, ~1 K rise after the stop
 # ---------------------------------------------------------------------------
 
-# The room's learned RoomMind model and one of its stops: a 24.5-min run on a TRV with
+# The room's learned ThermalAccountant model and one of its stops: a 24.5-min run on a TRV with
 # boosted setpoints, valve closed and boiler off at the stop, then the room sensor still rose
 # from 20.1 to 20.7 °C. (minutes after the stop, reading) as the recorder stored them.
 REAL_ROOM = RCModel(C=1.0, U=0.01696, Q_heat=2.064, Q_cool=4.0, Q_solar=0.0064)

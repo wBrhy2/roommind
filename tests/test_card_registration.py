@@ -8,13 +8,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.roommind import (
+from custom_components.thermalaccountant import (
     CARD_URL,
     PANEL_URL,
     _async_register_card,
     _async_register_panel,
 )
-from custom_components.roommind.const import DOMAIN, VERSION
+from custom_components.thermalaccountant.const import DOMAIN, VERSION
 
 pytestmark = pytest.mark.asyncio
 
@@ -37,7 +37,7 @@ async def test_the_card_loads_on_every_page_with_a_stamped_version_query(card_ha
     with (
         patch.object(Path, "exists", return_value=True),
         patch.object(Path, "read_bytes", return_value=_STAMP_CONTENT),
-        patch("custom_components.roommind.add_extra_js_url") as add_url,
+        patch("custom_components.thermalaccountant.add_extra_js_url") as add_url,
     ):
         await _async_register_card(card_hass)
 
@@ -51,7 +51,7 @@ async def test_an_unreadable_asset_falls_back_to_the_plain_version(card_hass):
     with (
         patch.object(Path, "exists", return_value=True),
         patch.object(Path, "read_bytes", side_effect=OSError),
-        patch("custom_components.roommind.add_extra_js_url") as add_url,
+        patch("custom_components.thermalaccountant.add_extra_js_url") as add_url,
     ):
         await _async_register_card(card_hass)
 
@@ -62,7 +62,7 @@ async def test_a_reload_registers_the_card_only_once(card_hass):
     with (
         patch.object(Path, "exists", return_value=True),
         patch.object(Path, "read_bytes", return_value=_STAMP_CONTENT),
-        patch("custom_components.roommind.add_extra_js_url") as add_url,
+        patch("custom_components.thermalaccountant.add_extra_js_url") as add_url,
     ):
         await _async_register_card(card_hass)
         await _async_register_card(card_hass)
@@ -76,7 +76,7 @@ async def test_an_already_served_path_still_adds_the_card(card_hass):
     with (
         patch.object(Path, "exists", return_value=True),
         patch.object(Path, "read_bytes", return_value=_STAMP_CONTENT),
-        patch("custom_components.roommind.add_extra_js_url") as add_url,
+        patch("custom_components.thermalaccountant.add_extra_js_url") as add_url,
     ):
         await _async_register_card(card_hass)
 
@@ -86,7 +86,7 @@ async def test_an_already_served_path_still_adds_the_card(card_hass):
 async def test_without_a_built_card_nothing_is_registered(card_hass):
     with (
         patch.object(Path, "exists", return_value=False),
-        patch("custom_components.roommind.add_extra_js_url") as add_url,
+        patch("custom_components.thermalaccountant.add_extra_js_url") as add_url,
     ):
         await _async_register_card(card_hass)
 
@@ -99,7 +99,7 @@ async def test_the_panel_js_url_is_stamped_and_updates_on_reload(card_hass):
     with (
         patch.object(Path, "exists", return_value=True),
         patch.object(Path, "read_bytes", return_value=_STAMP_CONTENT),
-        patch("custom_components.roommind.async_register_built_in_panel") as register,
+        patch("custom_components.thermalaccountant.async_register_built_in_panel") as register,
     ):
         await _async_register_panel(card_hass)
 
@@ -116,7 +116,7 @@ async def test_a_reload_registers_the_panel_only_once(card_hass):
     with (
         patch.object(Path, "exists", return_value=True),
         patch.object(Path, "read_bytes", return_value=_STAMP_CONTENT),
-        patch("custom_components.roommind.async_register_built_in_panel", register),
+        patch("custom_components.thermalaccountant.async_register_built_in_panel", register),
     ):
         await _async_register_panel(card_hass)
         await _async_register_panel(card_hass)

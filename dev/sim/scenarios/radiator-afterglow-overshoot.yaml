@@ -5,7 +5,7 @@ description: >
   ~0.5 K and the stored heat lifts it ~0.9 K more, peaking ~40 min after the stop
   (real rooms: 0.6-1.4 K, 20-75 min). Short comfort blocks with deep eco setbacks, so most
   runs are pre-heats. The fixed radiator profile (30 % residual, tau 10 min) expected
-  ~0.1 K after a stop; RoomMind heated to the target and the room overshot by about 1 K.
+  ~0.1 K after a stop; ThermalAccountant heated to the target and the room overshot by about 1 K.
 tags: [trv, mpc, radiator, residual-heat]
 refs: [493, 495]
 start: 2026-11-02T00:00
@@ -59,7 +59,7 @@ helpers:
     plan_wohnen: {weekdays: ["06:00-07:30", "15:00-21:30"], weekend: ["07:30-21:30"]}
     plan_kind: {weekdays: ["06:30-07:30", "15:00-18:00"], weekend: ["08:00-18:00"]}
     plan_schlafen: {weekdays: ["06:30-14:30"]}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     weather_entity: weather.simhome

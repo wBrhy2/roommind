@@ -69,11 +69,11 @@ def _broken(run: RunData) -> str | None:
         return f"HA exited with code {code}"
     failed = next((e for e in run.events if e.get("type") == "ha" and e.get("what") == "provision_failed"), None)
     if failed:
-        return f"RoomMind rejected the scenario config: {failed.get('error')}"
+        return f"ThermalAccountant rejected the scenario config: {failed.get('error')}"
     if not any(e.get("type") == "ha" and e.get("what") == "provisioned" for e in run.events):
-        return "RoomMind was never provisioned (see logs/home-assistant.log)"
+        return "ThermalAccountant was never provisioned (see logs/home-assistant.log)"
     if not run.observer:
-        return "no RoomMind state observed"
+        return "no ThermalAccountant state observed"
     expected = (run.end - run.start) / max(run.scenario.sample_interval, 1)
     if len(run.samples) < 0.9 * expected:
         return f"only {len(run.samples)} of ~{expected:.0f} samples"

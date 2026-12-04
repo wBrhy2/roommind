@@ -9,14 +9,14 @@ import pytest
 import yaml
 from test_scenario import base
 
-from roommind_sim.haconfig import build_schedule, write_ha_config
-from roommind_sim.scenario import ScenarioError, load_scenario_dict
+from thermalaccountant_sim.haconfig import build_schedule, write_ha_config
+from thermalaccountant_sim.scenario import ScenarioError, load_scenario_dict
 
 
 def _write(tmp_path, src_name="checkout_a", ha_version=None):
     scn = load_scenario_dict(base() | {"people": [{"id": "anna"}]})
     src = tmp_path / src_name
-    (src / "custom_components" / "roommind").mkdir(parents=True, exist_ok=True)
+    (src / "custom_components" / "thermalaccountant").mkdir(parents=True, exist_ok=True)
     (src / "simhome").mkdir(exist_ok=True)
     cfg = tmp_path / "config"
     write_ha_config(
@@ -24,7 +24,7 @@ def _write(tmp_path, src_name="checkout_a", ha_version=None):
         scn,
         instance="main",
         port=8130,
-        roommind_src=src / "custom_components" / "roommind",
+        thermalaccountant_src=src / "custom_components" / "thermalaccountant",
         simhome_src=src / "simhome",
         trusted_cidrs=["127.0.0.1/32"],
         ha_version=ha_version,
@@ -61,7 +61,7 @@ def test_port_goes_to_yaml_before_ha_2026_10(tmp_path, version, in_yaml):
 
 def test_symlinks_follow_the_calling_checkout(tmp_path):
     cfg, src = _write(tmp_path, "checkout_a")
-    assert os.readlink(cfg / "custom_components" / "roommind") == str(src / "custom_components" / "roommind")
+    assert os.readlink(cfg / "custom_components" / "thermalaccountant") == str(src / "custom_components" / "thermalaccountant")
     cfg2, src2 = _write(tmp_path, "checkout_b")
     assert cfg2 == cfg
     assert os.readlink(cfg / "custom_components" / "simhome") == str(src2 / "simhome")

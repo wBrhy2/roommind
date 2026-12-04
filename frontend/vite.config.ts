@@ -5,11 +5,11 @@ export default defineConfig({
   build: {
     lib: {
       entry: resolve(__dirname, "src/main.ts"),
-      name: "RoomMindPanel",
+      name: "ThermalAccountantPanel",
       formats: ["iife"],
-      fileName: () => "roommind-panel.js",
+      fileName: () => "thermalaccountant-panel.js",
     },
-    outDir: "../custom_components/roommind/frontend",
+    outDir: "../custom_components/thermalaccountant/frontend",
     emptyOutDir: false,
     rollupOptions: {
       // No external dependencies – everything is bundled

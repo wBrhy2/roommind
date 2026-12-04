@@ -194,7 +194,7 @@ class CoverOrchestrator:
                     _sched_st = self.hass.states.get(eid)
                     if sched_mode == "gate":
                         # Gate mode: schedule controls when solar protection is allowed.
-                        # No forced position — RoomMind's thermal logic decides the actual position.
+                        # No forced position — ThermalAccountant's thermal logic decides the actual position.
                         # Fail-safe: if entity is unavailable, keep solar protection active
                         # to prevent thermal overshoot during temporary HA restarts.
                         if _sched_st is None:

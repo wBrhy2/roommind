@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from custom_components.roommind.const import HISTORY_WRITE_CYCLES
+from custom_components.thermalaccountant.const import HISTORY_WRITE_CYCLES
 
 from .conftest import _create_coordinator, _make_store_mock, make_mock_states_get
 from .test_ghost_heating_guard import _room_for_guard
@@ -32,7 +32,7 @@ async def _run(hass, entry, action: str, settings: dict | None = None):
     store = _make_store_mock({room["area_id"]: room})
     if settings:
         store.get_settings.return_value = settings
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.states.get = MagicMock(side_effect=_states(action))
     hass.services.async_call = AsyncMock()
     coordinator = _create_coordinator(hass, entry)
@@ -78,7 +78,7 @@ async def test_no_inputs_while_the_room_does_not_learn(hass, mock_config_entry):
 
 
 def test_an_unknown_training_mode_records_nothing(hass, mock_config_entry):
-    hass.data = {"roommind": {"store": _make_store_mock({})}}
+    hass.data = {"thermalaccountant": {"store": _make_store_mock({})}}
     coordinator = _create_coordinator(hass, mock_config_entry)
     coordinator._model_inputs["room"] = {"model_power": 1.0}
     coordinator._note_model_inputs("room", None, 0.0, None, 0.0, 0.0)

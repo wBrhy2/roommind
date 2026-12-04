@@ -12,10 +12,10 @@ duration: 5d
 house:
   rooms:
     wohnzimmer:
-      # A position-only shutter: RoomMind does not set slat angles, and the venetian
-      # profile keeps its slats open when lowered (40 % of the shading RoomMind assumes).
+      # A position-only shutter: ThermalAccountant does not set slat angles, and the venetian
+      # profile keeps its slats open when lowered (40 % of the shading ThermalAccountant assumes).
       covers: [{entity_id: cover.wohnzimmer_raffstore, profile: roller_shutter}]
-roommind:
+thermalaccountant:
   rooms:
     wohnzimmer: {covers_auto_enabled: true}
 expect:

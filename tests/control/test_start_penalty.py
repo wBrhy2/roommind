@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from custom_components.roommind.const import MODE_HEATING, MODE_IDLE, SLOW_SYSTEM_START_PENALTY, TargetTemps
-from custom_components.roommind.control.mpc_controller import MPCController
-from custom_components.roommind.control.mpc_optimizer import MPCOptimizer, MPCPlan, slow_start_penalty
-from custom_components.roommind.control.residual_heat import get_min_run_blocks
-from custom_components.roommind.control.thermal_model import RCModel, RoomModelManager
+from custom_components.thermalaccountant.const import MODE_HEATING, MODE_IDLE, SLOW_SYSTEM_START_PENALTY, TargetTemps
+from custom_components.thermalaccountant.control.mpc_controller import MPCController
+from custom_components.thermalaccountant.control.mpc_optimizer import MPCOptimizer, MPCPlan, slow_start_penalty
+from custom_components.thermalaccountant.control.residual_heat import get_min_run_blocks
+from custom_components.thermalaccountant.control.thermal_model import RCModel, RoomModelManager
 
 from .conftest import build_hass, make_room
 
@@ -76,7 +76,7 @@ def _controller(monkeypatch, *, system: str, previous_mode: str):
         return MPCPlan(actions=[MODE_IDLE] * 24, temperatures=[21.0] * 25, power_fractions=[0.0] * 24)
 
     monkeypatch.setattr(
-        "custom_components.roommind.control.mpc_controller.MPCOptimizer.optimize",
+        "custom_components.thermalaccountant.control.mpc_controller.MPCOptimizer.optimize",
         fake_optimize,
     )
     ctrl = MPCController(

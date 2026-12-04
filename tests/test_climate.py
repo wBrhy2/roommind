@@ -1,4 +1,4 @@
-"""Tests for RoomMind climate platform."""
+"""Tests for ThermalAccountant climate platform."""
 
 from __future__ import annotations
 
@@ -9,14 +9,14 @@ import pytest
 from homeassistant.components.climate import ClimateEntityFeature, HVACMode
 from homeassistant.const import UnitOfTemperature
 
-from custom_components.roommind.climate import (
+from custom_components.thermalaccountant.climate import (
     OVERRIDE_TURN_ON_REFRESH_DELAY_S,
-    RoomMindOverrideClimate,
-    RoomMindRoomClimate,
+    ThermalAccountantOverrideClimate,
+    ThermalAccountantRoomClimate,
     _create_room_climates,
     async_setup_entry,
 )
-from custom_components.roommind.const import (
+from custom_components.thermalaccountant.const import (
     DEFAULT_COMFORT_COOL,
     DEFAULT_COMFORT_HEAT,
     DOMAIN,
@@ -41,8 +41,8 @@ def call_later():
     """Capture the deferred refresh and stub state writes (entities are never added to hass here)."""
     cancel = MagicMock()
     with (
-        patch("custom_components.roommind.climate.async_call_later", return_value=cancel) as later,
-        patch.object(RoomMindOverrideClimate, "async_write_ha_state"),
+        patch("custom_components.thermalaccountant.climate.async_call_later", return_value=cancel) as later,
+        patch.object(ThermalAccountantOverrideClimate, "async_write_ha_state"),
     ):
         later.cancel = cancel
         yield later
@@ -64,15 +64,15 @@ def test_create_room_climates(mock_coordinator):
     """Factory creates the deprecated override entity next to the room climate entity (#238)."""
     coordinator, _ = mock_coordinator
     climates = _create_room_climates(coordinator, "living_room")
-    assert [type(c) for c in climates] == [RoomMindOverrideClimate, RoomMindRoomClimate]
+    assert [type(c) for c in climates] == [ThermalAccountantOverrideClimate, ThermalAccountantRoomClimate]
 
 
 def test_unique_id_and_entity_id(mock_coordinator):
     """Climate entity has correct unique_id and entity_id."""
     coordinator, _ = mock_coordinator
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
-    assert entity.unique_id == "roommind_living_room_override"
-    assert entity.entity_id == "climate.roommind_living_room_override"
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
+    assert entity.unique_id == "thermalaccountant_living_room_override"
+    assert entity.entity_id == "climate.thermalaccountant_living_room_override"
 
 
 def test_hvac_mode_off_when_no_override(mock_coordinator):
@@ -84,7 +84,7 @@ def test_hvac_mode_off_when_no_override(mock_coordinator):
         "override_until": None,
         "override_type": None,
     }
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     assert entity.hvac_mode == HVACMode.OFF
 
 
@@ -92,7 +92,7 @@ def test_hvac_mode_heat_cool_when_permanent_override(mock_coordinator):
     """hvac_mode returns HEAT_COOL when permanent override is active in auto mode."""
     coordinator, store = mock_coordinator
     store.get_room.return_value = _active_auto_room()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     assert entity.hvac_mode == HVACMode.HEAT_COOL
 
 
@@ -100,7 +100,7 @@ def test_hvac_mode_heat_cool_when_timed_override_active(mock_coordinator):
     """hvac_mode returns HEAT_COOL when timed override is still active."""
     coordinator, store = mock_coordinator
     store.get_room.return_value = _active_auto_room(override_until=time.time() + 3600, override_type="boost")
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     assert entity.hvac_mode == HVACMode.HEAT_COOL
 
 
@@ -108,7 +108,7 @@ def test_hvac_mode_off_when_timed_override_expired(mock_coordinator):
     """hvac_mode returns OFF when timed override has expired."""
     coordinator, store = mock_coordinator
     store.get_room.return_value = _active_auto_room(override_until=time.time() - 100, override_type="boost")
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     assert entity.hvac_mode == HVACMode.OFF
 
 
@@ -116,7 +116,7 @@ def test_hvac_mode_heat_when_heat_only(mock_coordinator):
     """hvac_mode returns HEAT for active override in heat_only room."""
     coordinator, store = mock_coordinator
     store.get_room.return_value = _active_auto_room(climate_mode="heat_only", override_cool=None)
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     assert entity.hvac_mode == HVACMode.HEAT
 
 
@@ -124,11 +124,11 @@ def test_hvac_mode_cool_when_cool_only(mock_coordinator):
     """hvac_mode returns COOL for active override in cool_only room."""
     coordinator, store = mock_coordinator
     store.get_room.return_value = _active_auto_room(climate_mode="cool_only", override_heat=None)
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     assert entity.hvac_mode == HVACMode.COOL
 
 
-@pytest.mark.parametrize("entity_class", [RoomMindOverrideClimate, RoomMindRoomClimate])
+@pytest.mark.parametrize("entity_class", [ThermalAccountantOverrideClimate, ThermalAccountantRoomClimate])
 @pytest.mark.parametrize(
     "name",
     ["current_temperature", "target_temperature", "target_temperature_low", "target_temperature_high"],
@@ -138,7 +138,7 @@ def test_temperatures_are_served_under_both_names(entity_class, name):
     assert getattr(entity_class, name) is getattr(entity_class, f"native_{name}")
 
 
-@pytest.mark.parametrize("entity_class", [RoomMindOverrideClimate, RoomMindRoomClimate])
+@pytest.mark.parametrize("entity_class", [ThermalAccountantOverrideClimate, ThermalAccountantRoomClimate])
 def test_temperature_unit_is_celsius_under_both_names(entity_class, mock_coordinator):
     entity = entity_class(mock_coordinator[0], "living_room")
     assert entity._attr_native_temperature_unit == UnitOfTemperature.CELSIUS
@@ -148,7 +148,7 @@ def test_temperature_unit_is_celsius_under_both_names(entity_class, mock_coordin
 def test_override_entity_native_range(mock_coordinator):
     coordinator, store = mock_coordinator
     store.get_room.return_value = _active_auto_room()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     assert entity.native_target_temperature_low == 21.0
     assert entity.native_target_temperature_high == 24.0
 
@@ -157,7 +157,7 @@ def test_override_entity_auto_reports_range(mock_coordinator):
     """Auto mode exposes HEAT_COOL with range support and low/high targets."""
     coordinator, store = mock_coordinator
     store.get_room.return_value = _active_auto_room()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     assert HVACMode.HEAT_COOL in entity.hvac_modes
     assert entity.supported_features & ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
     assert entity.target_temperature_low == 21.0
@@ -168,7 +168,7 @@ def test_override_entity_auto_accepts_single_temperature(mock_coordinator):
     """Auto mode also accepts a bare temperature, HA rejects it without the feature (#471)."""
     coordinator, store = mock_coordinator
     store.get_room.return_value = _active_auto_room()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     assert entity.supported_features & ClimateEntityFeature.TARGET_TEMPERATURE
     # None keeps the dual slider in the thermostat card
     assert entity.target_temperature is None
@@ -178,7 +178,7 @@ def test_override_entity_heat_only_single_target(mock_coordinator):
     """heat_only mode exposes single-target HEAT with override_heat value."""
     coordinator, store = mock_coordinator
     store.get_room.return_value = _active_auto_room(climate_mode="heat_only", override_cool=None)
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     assert entity.hvac_modes == [HVACMode.OFF, HVACMode.HEAT]
     assert entity.supported_features & ClimateEntityFeature.TARGET_TEMPERATURE
     assert not entity.supported_features & ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
@@ -189,7 +189,7 @@ def test_override_entity_cool_only_single_target(mock_coordinator):
     """cool_only mode exposes single-target COOL with override_cool value."""
     coordinator, store = mock_coordinator
     store.get_room.return_value = _active_auto_room(climate_mode="cool_only", override_heat=None)
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     assert entity.hvac_modes == [HVACMode.OFF, HVACMode.COOL]
     assert entity.target_temperature == 24.0
 
@@ -204,7 +204,7 @@ def test_target_temperatures_none_when_no_override(mock_coordinator):
         "override_until": None,
         "override_type": None,
     }
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     assert entity.target_temperature is None
     assert entity.target_temperature_low is None
     assert entity.target_temperature_high is None
@@ -215,7 +215,7 @@ def test_current_temperature_from_coordinator_data(mock_coordinator):
     coordinator, store = mock_coordinator
     store.get_room.return_value = {"override_heat": None, "override_cool": None}
     coordinator.data = {"rooms": {"living_room": {"current_temp": 20.5}}}
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     assert entity.current_temperature == 20.5
 
 
@@ -223,7 +223,7 @@ def test_current_temperature_none_when_no_data(mock_coordinator):
     """current_temperature returns None when coordinator has no data."""
     coordinator, store = mock_coordinator
     coordinator.data = None
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     assert entity.current_temperature is None
 
 
@@ -231,7 +231,7 @@ def test_current_temperature_none_when_room_not_in_data(mock_coordinator):
     """current_temperature returns None when room not in coordinator data."""
     coordinator, store = mock_coordinator
     coordinator.data = {"rooms": {"other_room": {"current_temp": 20.0}}}
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     assert entity.current_temperature is None
 
 
@@ -241,7 +241,7 @@ async def test_override_entity_set_range_writes_split(mock_coordinator):
     coordinator, store = mock_coordinator
     store.get_room.return_value = {"climate_mode": "auto"}
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_temperature(target_temp_low=20.0, target_temp_high=25.0)
     store.async_update_room.assert_awaited_once_with(
         "living_room",
@@ -261,7 +261,7 @@ async def test_set_single_temperature_auto_derives_dead_band(mock_coordinator):
     coordinator, store = mock_coordinator
     store.get_room.return_value = {"climate_mode": "auto", "comfort_cool": 24.0}
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_temperature(temperature=22.0)
     store.async_update_room.assert_awaited_once_with(
         "living_room",
@@ -280,7 +280,7 @@ async def test_set_single_temperature_auto_above_comfort_cool(mock_coordinator):
     coordinator, store = mock_coordinator
     store.get_room.return_value = {"climate_mode": "auto", "comfort_cool": 24.0}
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_temperature(temperature=26.0)
     written = store.async_update_room.await_args[0][1]
     assert written["override_heat"] == 26.0
@@ -293,7 +293,7 @@ async def test_set_single_temperature_heat_only(mock_coordinator):
     coordinator, store = mock_coordinator
     store.get_room.return_value = {"climate_mode": "heat_only"}
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_temperature(temperature=22.0)
     written = store.async_update_room.await_args[0][1]
     assert written["override_heat"] == 22.0
@@ -306,7 +306,7 @@ async def test_set_single_temperature_cool_only(mock_coordinator):
     coordinator, store = mock_coordinator
     store.get_room.return_value = {"climate_mode": "cool_only"}
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_temperature(temperature=23.0)
     written = store.async_update_room.await_args[0][1]
     assert written["override_heat"] is None
@@ -319,7 +319,7 @@ async def test_set_temperature_no_temp_kwarg(mock_coordinator):
     coordinator, store = mock_coordinator
     store.get_room.return_value = {"climate_mode": "auto"}
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_temperature()
     store.async_update_room.assert_not_awaited()
 
@@ -329,7 +329,7 @@ async def test_set_hvac_mode_off_clears_override(mock_coordinator):
     """Setting hvac_mode to OFF clears override and refreshes."""
     coordinator, store = mock_coordinator
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_hvac_mode(HVACMode.OFF)
     store.async_update_room.assert_awaited_once_with(
         "living_room",
@@ -355,7 +355,7 @@ async def test_set_hvac_mode_heat_cool_activates_with_comfort_defaults(mock_coor
         "override_type": None,
     }
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_hvac_mode(HVACMode.HEAT_COOL)
     store.async_update_room.assert_awaited_once_with(
         "living_room",
@@ -380,7 +380,7 @@ async def test_set_hvac_mode_heat_activates_heat_only(mock_coordinator):
         "override_cool": None,
     }
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_hvac_mode(HVACMode.HEAT)
     written = store.async_update_room.await_args[0][1]
     assert written["override_heat"] == 22.0
@@ -398,7 +398,7 @@ async def test_set_hvac_mode_cool_activates_cool_only(mock_coordinator):
         "override_cool": None,
     }
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_hvac_mode(HVACMode.COOL)
     written = store.async_update_room.await_args[0][1]
     assert written["override_heat"] is None
@@ -411,7 +411,7 @@ async def test_set_hvac_mode_noop_when_override_exists(mock_coordinator):
     coordinator, store = mock_coordinator
     store.get_room.return_value = _active_auto_room(override_heat=23.0, override_cool=25.0)
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_hvac_mode(HVACMode.HEAT_COOL)
     store.async_update_room.assert_not_awaited()
     coordinator.clear_override_seed.assert_called_once_with("living_room")
@@ -425,7 +425,7 @@ async def test_repeated_turn_on_on_pending_seed_keeps_masking(mock_coordinator, 
     store.get_room.return_value = _active_auto_room()
     store.async_update_room = AsyncMock()
     coordinator.is_override_seed_pending.return_value = True
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_hvac_mode(HVACMode.HEAT_COOL)
 
     coordinator.is_override_seed_pending.assert_called_once_with("living_room")
@@ -443,7 +443,7 @@ async def test_turn_off_on_pending_seed_still_clears_and_refreshes(mock_coordina
     store.get_room.return_value = _active_auto_room()
     store.async_update_room = AsyncMock()
     coordinator.is_override_seed_pending.return_value = True
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_hvac_mode(HVACMode.OFF)
 
     coordinator.clear_override_seed.assert_called_once_with("living_room")
@@ -454,7 +454,7 @@ def test_hvac_mode_off_when_room_missing(mock_coordinator):
     """hvac_mode returns OFF when room doesn't exist in store."""
     coordinator, store = mock_coordinator
     store.get_room.return_value = None
-    entity = RoomMindOverrideClimate(coordinator, "nonexistent")
+    entity = ThermalAccountantOverrideClimate(coordinator, "nonexistent")
     assert entity.hvac_mode == HVACMode.OFF
 
 
@@ -483,8 +483,8 @@ async def test_async_setup_entry_creates_entities_for_all_rooms():
     assert coordinator.async_add_climate_entities is async_add_entities
     async_add_entities.assert_called_once()
     entities = async_add_entities.call_args[0][0]
-    assert sum(isinstance(e, RoomMindOverrideClimate) for e in entities) == 2
-    assert sum(isinstance(e, RoomMindRoomClimate) for e in entities) == 2
+    assert sum(isinstance(e, ThermalAccountantOverrideClimate) for e in entities) == 2
+    assert sum(isinstance(e, ThermalAccountantRoomClimate) for e in entities) == 2
     assert "living_room" in coordinator._climate_entity_areas
     assert "bedroom" in coordinator._climate_entity_areas
 
@@ -528,7 +528,7 @@ async def test_set_hvac_mode_seeds_override_from_effective_targets(mock_coordina
     }
     _live(coordinator, heat_target=24.5, cool_target=26.0)
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_hvac_mode(HVACMode.HEAT_COOL)
     written = store.async_update_room.await_args[0][1]
     assert written["override_heat"] == 24.5
@@ -549,7 +549,7 @@ async def test_set_hvac_mode_seed_excludes_mold_prevention_delta(mock_coordinato
         mold_prevention_delta=2.0,
     )
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_hvac_mode(HVACMode.HEAT_COOL)
     assert store.async_update_room.await_args[0][1]["override_heat"] == 21.0
 
@@ -561,7 +561,7 @@ async def test_set_hvac_mode_seed_falls_back_to_comfort_when_forced_off(mock_coo
     store.get_room.return_value = {"climate_mode": "auto", "comfort_heat": 22.0, "comfort_cool": 25.0}
     _live(coordinator, heat_target=None, cool_target=None)
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_hvac_mode(HVACMode.HEAT_COOL)
     written = store.async_update_room.await_args[0][1]
     assert (written["override_heat"], written["override_cool"]) == (22.0, 25.0)
@@ -574,7 +574,7 @@ async def test_set_hvac_mode_seed_masks_unusable_side(mock_coordinator):
     store.get_room.return_value = {"climate_mode": "heat_only"}
     _live(coordinator, heat_target=21.0, cool_target=26.0)
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_hvac_mode(HVACMode.HEAT)
     written = store.async_update_room.await_args[0][1]
     assert (written["override_heat"], written["override_cool"]) == (21.0, None)
@@ -586,7 +586,7 @@ async def test_set_range_low_only_keeps_active_cool_side(mock_coordinator):
     coordinator, store = mock_coordinator
     store.get_room.return_value = _active_auto_room(override_heat=21.0, override_cool=26.0)
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_temperature(target_temp_low=22.0)
     written = store.async_update_room.await_args[0][1]
     assert (written["override_heat"], written["override_cool"]) == (22.0, 26.0)
@@ -598,7 +598,7 @@ async def test_set_range_high_only_keeps_active_heat_side(mock_coordinator):
     coordinator, store = mock_coordinator
     store.get_room.return_value = _active_auto_room(override_heat=21.0, override_cool=26.0)
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_temperature(target_temp_high=28.5)
     written = store.async_update_room.await_args[0][1]
     assert (written["override_heat"], written["override_cool"]) == (21.0, 28.5)
@@ -611,7 +611,7 @@ async def test_set_range_half_without_override_uses_effective_band(mock_coordina
     store.get_room.return_value = {"climate_mode": "auto"}
     _live(coordinator, heat_target=22.5, cool_target=26.0)
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_temperature(target_temp_high=28.5)
     written = store.async_update_room.await_args[0][1]
     assert (written["override_heat"], written["override_cool"]) == (22.5, 28.5)
@@ -623,7 +623,7 @@ async def test_set_range_half_never_inverts_band(mock_coordinator):
     coordinator, store = mock_coordinator
     store.get_room.return_value = _active_auto_room(override_heat=21.0, override_cool=24.0)
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_temperature(target_temp_low=26.0)
     written = store.async_update_room.await_args[0][1]
     assert (written["override_heat"], written["override_cool"]) == (26.0, 26.0)
@@ -639,7 +639,7 @@ async def test_set_hvac_mode_seed_ignores_room_temperature(mock_coordinator):
     store.get_room.return_value = {"climate_mode": "auto"}
     _live(coordinator, heat_target=21.0, cool_target=24.0, current_temp=14.0, commanded_mode="idle")
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_hvac_mode(HVACMode.HEAT_COOL)
     written = store.async_update_room.await_args[0][1]
     assert (written["override_heat"], written["override_cool"]) == (21.0, 24.0)
@@ -652,7 +652,7 @@ async def test_turn_on_defers_refresh_and_updates_entity_state(mock_coordinator,
     store.get_room.return_value = {"climate_mode": "auto"}
     _live(coordinator, heat_target=21.0, cool_target=24.0)
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_hvac_mode(HVACMode.HEAT_COOL)
 
     entity.async_write_ha_state.assert_called_once()
@@ -680,7 +680,7 @@ async def test_turn_on_then_set_temperature_refreshes_once_with_final_values(moc
 
     store.async_update_room = AsyncMock(side_effect=_update)
     _live(coordinator, heat_target=22.5, cool_target=24.0)
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
 
     await entity.async_set_hvac_mode(HVACMode.HEAT_COOL)
     coordinator.async_request_refresh.assert_not_awaited()
@@ -697,7 +697,7 @@ async def test_repeated_turn_on_cancels_previous_timer(mock_coordinator, call_la
     coordinator, store = mock_coordinator
     store.get_room.return_value = {"climate_mode": "auto"}
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_hvac_mode(HVACMode.HEAT_COOL)
     await entity.async_set_hvac_mode(HVACMode.HEAT_COOL)
     call_later.cancel.assert_called_once()
@@ -709,7 +709,7 @@ async def test_turn_off_cancels_pending_refresh_and_refreshes(mock_coordinator, 
     coordinator, store = mock_coordinator
     store.get_room.return_value = {"climate_mode": "auto"}
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_hvac_mode(HVACMode.HEAT_COOL)
     await entity.async_set_hvac_mode(HVACMode.OFF)
     call_later.cancel.assert_called_once()
@@ -721,8 +721,8 @@ async def test_removal_cancels_pending_refresh(mock_coordinator, call_later):
     coordinator, store = mock_coordinator
     store.get_room.return_value = {"climate_mode": "auto"}
     store.async_update_room = AsyncMock()
-    entity = RoomMindOverrideClimate(coordinator, "living_room")
+    entity = ThermalAccountantOverrideClimate(coordinator, "living_room")
     await entity.async_set_hvac_mode(HVACMode.HEAT_COOL)
-    with patch("custom_components.roommind.climate.CoordinatorEntity.async_will_remove_from_hass", AsyncMock()):
+    with patch("custom_components.thermalaccountant.climate.CoordinatorEntity.async_will_remove_from_hass", AsyncMock()):
         await entity.async_will_remove_from_hass()
     call_later.cancel.assert_called_once()

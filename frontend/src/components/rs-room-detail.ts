@@ -591,7 +591,7 @@ export class RsRoomDetail extends LitElement {
     this._deleting = true;
     this._deleteError = "";
     try {
-      await this.hass.callWS({ type: "roommind/rooms/delete", area_id: this.area.area_id });
+      await this.hass.callWS({ type: "thermalaccountant/rooms/delete", area_id: this.area.area_id });
       this._confirmDelete = false;
       this.dispatchEvent(new CustomEvent("room-deleted", { bubbles: true, composed: true }));
     } catch (err) {
@@ -1363,7 +1363,7 @@ export class RsRoomDetail extends LitElement {
         return;
       }
       this.hass
-        .callWS({ type: "roommind/rooms/save", area_id: areaId, ...changes })
+        .callWS({ type: "thermalaccountant/rooms/save", area_id: areaId, ...changes })
         .catch((err: unknown) => {
           // eslint-disable-next-line no-console
           console.error("Undo failed:", err);
@@ -1653,7 +1653,7 @@ export class RsRoomDetail extends LitElement {
     this._optimisticCoverResume = true;
     try {
       await this.hass.callWS({
-        type: "roommind/covers/clear_override",
+        type: "thermalaccountant/covers/clear_override",
         area_id: this.area.area_id,
       });
     } catch (err) {
@@ -1725,7 +1725,7 @@ export class RsRoomDetail extends LitElement {
             Object.entries(local).filter(([key, value]) => !sameValue(value, stored[key])),
           )
         : local;
-      await this.hass.callWS({ type: "roommind/rooms/save", area_id: areaId, ...changes });
+      await this.hass.callWS({ type: "thermalaccountant/rooms/save", area_id: areaId, ...changes });
       // Stored now: changing a field straight back must go out again, even before the next poll
       if (this._storedArea === areaId) {
         this._stored = { ...(this._stored ?? {}), ...changes };

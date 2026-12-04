@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.roommind import coordinator as coordinator_module
-from custom_components.roommind.const import MODE_COOLING
+from custom_components.thermalaccountant import coordinator as coordinator_module
+from custom_components.thermalaccountant.const import MODE_COOLING
 
 from .conftest import SAMPLE_ROOM, _create_coordinator, _make_store_mock, make_mock_states_get
 
@@ -59,7 +59,7 @@ def _states(action: str):
 async def test_cooling_charges_the_tracker_and_reaches_training_and_controller(hass, mock_config_entry):
     room = _ac_room()
     store = _make_store_mock({room["area_id"]: room})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.states.get = MagicMock(side_effect=_states("cooling"))
     hass.services.async_call = AsyncMock()
     coordinator = _create_coordinator(hass, mock_config_entry)
@@ -81,7 +81,7 @@ async def test_cooling_charges_the_tracker_and_reaches_training_and_controller(h
         seen.update(kwargs)
         return real_controller(*args, **kwargs)
 
-    with patch("custom_components.roommind.coordinator.MPCController", side_effect=_capture):
+    with patch("custom_components.thermalaccountant.coordinator.MPCController", side_effect=_capture):
         await coordinator._async_update_data()
     assert seen["q_rebound"] > 0.5
     assert training.call_args.kwargs["q_rebound"] == pytest.approx(seen["q_rebound"])
@@ -92,7 +92,7 @@ async def test_ghost_cooling_does_not_charge(hass, mock_config_entry):
     """Commanded cooling but the unit reports idle: trained as idle, so no charge either."""
     room = _ac_room()
     store = _make_store_mock({room["area_id"]: room})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.states.get = MagicMock(side_effect=_states("idle"))
     hass.services.async_call = AsyncMock()
     coordinator = _create_coordinator(hass, mock_config_entry)
@@ -110,7 +110,7 @@ async def test_compressor_hold_with_running_unit_skips_training_and_keeps_chargi
     """Min-run hold (#436): room IDLE, unit still cooling. No idle label, charge follows the unit."""
     room = _ac_room()
     store = _make_store_mock({room["area_id"]: room})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.states.get = MagicMock(side_effect=_states("cooling"))
     coordinator = _create_coordinator(hass, mock_config_entry)
     training = MagicMock()

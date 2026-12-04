@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from custom_components.roommind.const import MOLD_PREVENTION_RELEASE_MINUTES
-from custom_components.roommind.managers import mold_manager
-from custom_components.roommind.managers.mold_manager import MoldManager
+from custom_components.thermalaccountant.const import MOLD_PREVENTION_RELEASE_MINUTES
+from custom_components.thermalaccountant.managers import mold_manager
+from custom_components.thermalaccountant.managers.mold_manager import MoldManager
 
 RELEASE_S = MOLD_PREVENTION_RELEASE_MINUTES * 60
 
@@ -53,15 +53,15 @@ async def test_prevention_activation_sends_notification(mm):
 
     with (
         patch(
-            "custom_components.roommind.managers.mold_manager.calculate_mold_risk",
+            "custom_components.thermalaccountant.managers.mold_manager.calculate_mold_risk",
             return_value=("warning", 75.0, 14.5),
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.mold_prevention_delta",
+            "custom_components.thermalaccountant.managers.mold_manager.mold_prevention_delta",
             return_value=2.0,
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.async_send_mold_notification",
+            "custom_components.thermalaccountant.managers.mold_manager.async_send_mold_notification",
             new_callable=AsyncMock,
         ) as mock_notify,
     ):
@@ -91,15 +91,15 @@ async def test_prevention_notification_not_sent_without_helper_fns(mm):
 
     with (
         patch(
-            "custom_components.roommind.managers.mold_manager.calculate_mold_risk",
+            "custom_components.thermalaccountant.managers.mold_manager.calculate_mold_risk",
             return_value=("warning", 75.0, 14.5),
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.mold_prevention_delta",
+            "custom_components.thermalaccountant.managers.mold_manager.mold_prevention_delta",
             return_value=2.0,
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.async_send_mold_notification",
+            "custom_components.thermalaccountant.managers.mold_manager.async_send_mold_notification",
             new_callable=AsyncMock,
         ) as mock_notify,
     ):
@@ -127,15 +127,15 @@ async def test_prevention_notification_not_sent_on_second_evaluation(mm):
 
     with (
         patch(
-            "custom_components.roommind.managers.mold_manager.calculate_mold_risk",
+            "custom_components.thermalaccountant.managers.mold_manager.calculate_mold_risk",
             return_value=("warning", 75.0, 14.5),
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.mold_prevention_delta",
+            "custom_components.thermalaccountant.managers.mold_manager.mold_prevention_delta",
             return_value=2.0,
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.async_send_mold_notification",
+            "custom_components.thermalaccountant.managers.mold_manager.async_send_mold_notification",
             new_callable=AsyncMock,
         ) as mock_notify,
     ):
@@ -176,15 +176,15 @@ async def test_remove_room_clears_state(mm):
 
     with (
         patch(
-            "custom_components.roommind.managers.mold_manager.calculate_mold_risk",
+            "custom_components.thermalaccountant.managers.mold_manager.calculate_mold_risk",
             return_value=("warning", 75.0, 14.5),
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.mold_prevention_delta",
+            "custom_components.thermalaccountant.managers.mold_manager.mold_prevention_delta",
             return_value=2.0,
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.async_send_mold_notification",
+            "custom_components.thermalaccountant.managers.mold_manager.async_send_mold_notification",
             new_callable=AsyncMock,
         ),
     ):
@@ -229,11 +229,11 @@ async def test_detection_notification_sent_on_risk(mm):
 
     with (
         patch(
-            "custom_components.roommind.managers.mold_manager.calculate_mold_risk",
+            "custom_components.thermalaccountant.managers.mold_manager.calculate_mold_risk",
             return_value=("warning", 75.0, 14.5),
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.async_send_mold_notification",
+            "custom_components.thermalaccountant.managers.mold_manager.async_send_mold_notification",
             new_callable=AsyncMock,
         ) as mock_notify,
     ):
@@ -262,15 +262,15 @@ async def test_hysteresis_deactivation(mm, clock):
     # First call: activate prevention
     with (
         patch(
-            "custom_components.roommind.managers.mold_manager.calculate_mold_risk",
+            "custom_components.thermalaccountant.managers.mold_manager.calculate_mold_risk",
             return_value=("warning", 75.0, 14.5),
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.mold_prevention_delta",
+            "custom_components.thermalaccountant.managers.mold_manager.mold_prevention_delta",
             return_value=2.0,
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.async_send_mold_notification",
+            "custom_components.thermalaccountant.managers.mold_manager.async_send_mold_notification",
             new_callable=AsyncMock,
         ),
     ):
@@ -291,7 +291,7 @@ async def test_hysteresis_deactivation(mm, clock):
     # MOLD_PREVENTION_RELEASE_MINUTES, then it ends
     clear = {"current_temp": 21.0, "current_humidity": 50.0, "outdoor_temp": 5.0}
     with patch(
-        "custom_components.roommind.managers.mold_manager.calculate_mold_risk",
+        "custom_components.thermalaccountant.managers.mold_manager.calculate_mold_risk",
         return_value=("ok", 60.0, 17.0),
     ):
         held = await mm.evaluate(area_id="living", area_name="Living Room", settings=settings, **clear)
@@ -299,11 +299,11 @@ async def test_hysteresis_deactivation(mm, clock):
     clock["t"] += RELEASE_S
     with (
         patch(
-            "custom_components.roommind.managers.mold_manager.calculate_mold_risk",
+            "custom_components.thermalaccountant.managers.mold_manager.calculate_mold_risk",
             return_value=("ok", 60.0, 17.0),
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.dismiss_mold_notification",
+            "custom_components.thermalaccountant.managers.mold_manager.dismiss_mold_notification",
         ) as mock_dismiss,
     ):
         r2 = await mm.evaluate(
@@ -342,14 +342,14 @@ async def test_sustained_minutes_delays_notification(mm):
 
     with (
         patch(
-            "custom_components.roommind.managers.mold_manager.calculate_mold_risk",
+            "custom_components.thermalaccountant.managers.mold_manager.calculate_mold_risk",
             return_value=("warning", 75.0, 14.5),
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.async_send_mold_notification",
+            "custom_components.thermalaccountant.managers.mold_manager.async_send_mold_notification",
             new_callable=AsyncMock,
         ) as mock_notify,
-        patch("custom_components.roommind.managers.mold_manager.time") as mock_time,
+        patch("custom_components.thermalaccountant.managers.mold_manager.time") as mock_time,
     ):
         # First call at t=1000: risk just started
         mock_time.time.return_value = 1000.0
@@ -399,15 +399,15 @@ async def test_dismiss_notification_on_risk_clear(mm, clock):
     # Activate prevention first
     with (
         patch(
-            "custom_components.roommind.managers.mold_manager.calculate_mold_risk",
+            "custom_components.thermalaccountant.managers.mold_manager.calculate_mold_risk",
             return_value=("warning", 75.0, 14.5),
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.mold_prevention_delta",
+            "custom_components.thermalaccountant.managers.mold_manager.mold_prevention_delta",
             return_value=2.0,
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.async_send_mold_notification",
+            "custom_components.thermalaccountant.managers.mold_manager.async_send_mold_notification",
             new_callable=AsyncMock,
         ),
     ):
@@ -424,7 +424,7 @@ async def test_dismiss_notification_on_risk_clear(mm, clock):
 
     # Now clear risk, long enough to release the boost
     with patch(
-        "custom_components.roommind.managers.mold_manager.calculate_mold_risk",
+        "custom_components.thermalaccountant.managers.mold_manager.calculate_mold_risk",
         return_value=("ok", 60.0, 17.0),
     ):
         await mm.evaluate(
@@ -438,11 +438,11 @@ async def test_dismiss_notification_on_risk_clear(mm, clock):
     clock["t"] += RELEASE_S
     with (
         patch(
-            "custom_components.roommind.managers.mold_manager.calculate_mold_risk",
+            "custom_components.thermalaccountant.managers.mold_manager.calculate_mold_risk",
             return_value=("ok", 60.0, 17.0),
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.dismiss_mold_notification",
+            "custom_components.thermalaccountant.managers.mold_manager.dismiss_mold_notification",
         ) as mock_dismiss,
     ):
         await mm.evaluate(
@@ -519,7 +519,7 @@ async def test_evaluate_passes_default_f_rsi_when_unset(mm):
     settings = {"mold_detection_enabled": True}
 
     with patch(
-        "custom_components.roommind.managers.mold_manager.calculate_mold_risk",
+        "custom_components.thermalaccountant.managers.mold_manager.calculate_mold_risk",
         return_value=("ok", 55.0, 18.0),
     ) as mock_calc:
         await mm.evaluate(
@@ -545,7 +545,7 @@ async def test_evaluate_passes_custom_f_rsi_from_settings(mm):
     }
 
     with patch(
-        "custom_components.roommind.managers.mold_manager.calculate_mold_risk",
+        "custom_components.thermalaccountant.managers.mold_manager.calculate_mold_risk",
         return_value=("warning", 80.0, 14.0),
     ) as mock_calc:
         await mm.evaluate(
@@ -565,18 +565,18 @@ async def test_evaluate_passes_custom_f_rsi_from_settings(mm):
 async def _evaluate(mm, risk, surface_rh, humidity, settings):
     with (
         patch(
-            "custom_components.roommind.managers.mold_manager.calculate_mold_risk",
+            "custom_components.thermalaccountant.managers.mold_manager.calculate_mold_risk",
             return_value=(risk, surface_rh, 15.0),
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.mold_prevention_delta",
+            "custom_components.thermalaccountant.managers.mold_manager.mold_prevention_delta",
             return_value=2.0,
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.async_send_mold_notification",
+            "custom_components.thermalaccountant.managers.mold_manager.async_send_mold_notification",
             new_callable=AsyncMock,
         ),
-        patch("custom_components.roommind.managers.mold_manager.dismiss_mold_notification"),
+        patch("custom_components.thermalaccountant.managers.mold_manager.dismiss_mold_notification"),
     ):
         return await mm.evaluate(
             area_id="living",
@@ -642,11 +642,11 @@ async def test_no_prevention_in_a_room_that_cannot_heat(mm):
     settings = _settings_prevention_notify()
     with (
         patch(
-            "custom_components.roommind.managers.mold_manager.calculate_mold_risk",
+            "custom_components.thermalaccountant.managers.mold_manager.calculate_mold_risk",
             return_value=("critical", 85.0, 12.0),
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.async_send_mold_notification",
+            "custom_components.thermalaccountant.managers.mold_manager.async_send_mold_notification",
             new_callable=AsyncMock,
         ) as mock_notify,
     ):
@@ -675,14 +675,14 @@ async def test_running_prevention_ends_at_once_when_the_room_can_no_longer_heat(
     assert (await _evaluate(mm, "warning", 71.0, 60.0, settings)).prevention_active is True
     with (
         patch(
-            "custom_components.roommind.managers.mold_manager.calculate_mold_risk",
+            "custom_components.thermalaccountant.managers.mold_manager.calculate_mold_risk",
             return_value=("warning", 71.0, 15.0),
         ),
         patch(
-            "custom_components.roommind.managers.mold_manager.async_send_mold_notification",
+            "custom_components.thermalaccountant.managers.mold_manager.async_send_mold_notification",
             new_callable=AsyncMock,
         ),
-        patch("custom_components.roommind.managers.mold_manager.dismiss_mold_notification") as mock_dismiss,
+        patch("custom_components.thermalaccountant.managers.mold_manager.dismiss_mold_notification") as mock_dismiss,
     ):
         result = await mm.evaluate(
             area_id="living",

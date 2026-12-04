@@ -38,7 +38,7 @@ def ensure_browser() -> None:
 
 def screenshot(
     inst: Instance,
-    path: str = "/roommind",
+    path: str = "/thermalaccountant",
     viewport: str = "desktop",
     dark: bool = False,
     lang: str = "de",

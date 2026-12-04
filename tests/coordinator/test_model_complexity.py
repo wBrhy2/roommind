@@ -2,7 +2,7 @@
 
 import pytest
 
-from custom_components.roommind.coordinator import _resolve_model_complexity
+from custom_components.thermalaccountant.coordinator import _resolve_model_complexity
 
 
 def test_defaults_to_full():
@@ -32,7 +32,7 @@ async def test_process_room_applies_the_ceiling(hass, mock_config_entry):
     """A room configured with an override drives the manager ceiling every cycle."""
     from unittest.mock import MagicMock
 
-    from custom_components.roommind.control.thermal_model import RoomModelManager
+    from custom_components.thermalaccountant.control.thermal_model import RoomModelManager
 
     coordinator_mgr = RoomModelManager()
     coordinator_mgr.get_ceiling = MagicMock(return_value=2)

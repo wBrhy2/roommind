@@ -1,8 +1,8 @@
-"""A direct-setpoint AC ends its own compressor run, RoomMind must not cut it at the target.
+"""A direct-setpoint AC ends its own compressor run, ThermalAccountant must not cut it at the target.
 
 Seen in the simulation (#419 follow-up): the unit holds the room target in its own
 deadband, so its compressor only starts ~0.5 K above it. The cooling min run counted
-from RoomMind's start ran out while the unit still idled, and RoomMind switched the
+from ThermalAccountant's start ran out while the unit still idled, and ThermalAccountant switched the
 unit off the moment the room read the target, a few minutes into the compressor run.
 Starts doubled against a unit left to its own thermostat.
 """
@@ -14,15 +14,15 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from custom_components.roommind.const import MIN_POWER_FRACTION, TargetTemps
-from custom_components.roommind.control.mpc_controller import (
+from custom_components.thermalaccountant.const import MIN_POWER_FRACTION, TargetTemps
+from custom_components.thermalaccountant.control.mpc_controller import (
     MODE_COOLING,
     MODE_HEATING,
     MODE_IDLE,
     MPCController,
 )
-from custom_components.roommind.control.mpc_optimizer import MPCPlan
-from custom_components.roommind.control.thermal_model import RoomModelManager
+from custom_components.thermalaccountant.control.mpc_optimizer import MPCPlan
+from custom_components.thermalaccountant.control.thermal_model import RoomModelManager
 
 from .conftest import build_hass, make_room
 
@@ -65,7 +65,7 @@ def _controller(room: dict, mode: str, states: dict, outdoor_temp: float = 30.0)
 def _idle_plan(monkeypatch):
     plan = MPCPlan(actions=[MODE_IDLE] * 24, temperatures=[24.0] * 25, power_fractions=[0.0] * 24)
     monkeypatch.setattr(
-        "custom_components.roommind.control.mpc_controller.MPCOptimizer.optimize",
+        "custom_components.thermalaccountant.control.mpc_controller.MPCOptimizer.optimize",
         lambda *a, **kw: plan,
     )
 

@@ -679,7 +679,7 @@ export class RsSettingsTou extends RsSettingsBase {
   }
 
   /** Optional next-period *name* sensor: providers that label the upcoming
-   * period ("ulo_mid_peak") let RoomMind learn the coming tier from the same
+   * period ("ulo_mid_peak") let ThermalAccountant learn the coming tier from the same
    * vocabulary recognition as the current period, thresholds not required. */
   private _nextPeriodPicker() {
     const l = this.hass.language;
@@ -989,7 +989,7 @@ export class RsSettingsTou extends RsSettingsBase {
    * Sensor-driven energy tiers (S6): on-site sources the grid tariff cannot
    * describe — a generator burning gas, solar production, export credit.
    * Each row binds a sensor: a flag or switch (binary_on), a number compared
-   * in an explicit direction (providers' meter signs differ; RoomMind never
+   * in an explicit direction (providers' meter signs differ; ThermalAccountant never
    * guesses), or a text/select state set. "Sustained for" debounces the ON
    * transition; OFF is instant. Cost is the typed price per kWh — 0 free
    * solar, negative credit, blank inherits the average of the known costs.

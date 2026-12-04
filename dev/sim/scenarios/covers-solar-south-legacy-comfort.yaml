@@ -6,7 +6,7 @@ description: >
   comfort_cool 24.0, that gave an inverted band (heat 24.5 / cool 24.0): the optimizer
   and the cover target used 24.5, guard, hysteresis and the panel 24.0. In a cool_only
   room the single value is the cooling target.
-roommind:
+thermalaccountant:
   rooms:
     wohnzimmer:
       comfort_cool-: ~

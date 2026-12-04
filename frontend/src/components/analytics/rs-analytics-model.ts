@@ -255,7 +255,7 @@ export class RsAnalyticsModel extends LitElement {
   /**
    * The learned model at the current room and outdoor temperature and sun: how long one degree
    * up (down) takes at full power and where the room drifts without heating or cooling. This is
-   * what the planner works with, so it explains when RoomMind starts.
+   * what the planner works with, so it explains when ThermalAccountant starts.
    */
   private _nowFacts(): { icon: string; label: string; value: string }[] {
     const m = this.data?.model;

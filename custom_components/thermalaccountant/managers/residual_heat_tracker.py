@@ -1,4 +1,4 @@
-"""Residual heat transition tracking for RoomMind."""
+"""Residual heat transition tracking for ThermalAccountant."""
 
 from __future__ import annotations
 

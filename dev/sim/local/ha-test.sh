@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Disposable Home Assistant test instance for the RoomMind plugin — runs as your
+# Disposable Home Assistant test instance for the ThermalAccountant plugin — runs as your
 # user, no sudo, no systemd, no sim harness. Real onboarding + real integration
-# flow; the repo's custom_components/roommind is mounted into its config.
+# flow; the repo's custom_components/thermalaccountant is mounted into its config.
 #
 #   dev/sim/local/ha-test.sh up      [port]   start (default 8123)
 #   dev/sim/local/ha-test.sh status           pid + HTTP check
@@ -15,11 +15,11 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"
-DATA="${ROOMMIND_HA_TEST_HOME:-$HOME/.roommind-ha-test}"
+DATA="${THERMALACCOUNTANT_HA_TEST_HOME:-$HOME/.thermalaccountant-ha-test}"
 CONF="$DATA/config"
-HA_VERSION="${ROOMMIND_HA_TEST_VERSION:-2026.10.0}"
-PY="$HOME/.roommind-sim/venvs/ha-$HA_VERSION/bin/python"
-HOST="${ROOMMIND_HA_TEST_HOST:-127.0.0.1}"
+HA_VERSION="${THERMALACCOUNTANT_HA_TEST_VERSION:-2026.10.0}"
+PY="$HOME/.thermalaccountant-sim/venvs/ha-$HA_VERSION/bin/python"
+HOST="${THERMALACCOUNTANT_HA_TEST_HOST:-127.0.0.1}"
 PIDFILE="$DATA/ha.pid"
 LOG="$DATA/ha.log"
 
@@ -35,7 +35,7 @@ write_config() {
   [[ -f "$CONF/configuration.yaml" ]] && return 0
   mkdir -p "$CONF"
   cat > "$CONF/configuration.yaml" <<'YAML'
-# Seeded by dev/sim/local/ha-test.sh — RoomMind plugin test bed.
+# Seeded by dev/sim/local/ha-test.sh — ThermalAccountant plugin test bed.
 default_config:
 
 # Fake house: climate.*, weather.*, calendar.*, sensors — bind rooms to these.
@@ -67,7 +67,7 @@ YAML
 
 mount_plugin() {
   mkdir -p "$CONF/custom_components"
-  ln -sfn "$REPO/custom_components/roommind" "$CONF/custom_components/roommind"
+  ln -sfn "$REPO/custom_components/thermalaccountant" "$CONF/custom_components/thermalaccountant"
 }
 
 running_pid() {
@@ -79,7 +79,7 @@ running_pid() {
 cmd="${1:-up}"; shift || true
 case "$cmd" in
   up)
-    PORT="${1:-${ROOMMIND_HA_TEST_PORT:-8123}}"
+    PORT="${1:-${THERMALACCOUNTANT_HA_TEST_PORT:-8123}}"
     need_python
     if pid="$(running_pid)"; then
       echo "already running (pid $pid): http://$HOST:$PORT"
@@ -103,9 +103,9 @@ case "$cmd" in
   http://$HOST:$PORT   — first visit: complete onboarding (create the owner
   account, pick location/time zone), then:
 
-  1. Settings -> Devices & Services -> Add Integration -> "RoomMind"
+  1. Settings -> Devices & Services -> Add Integration -> "ThermalAccountant"
      (custom component, already mounted; no HACS needed)
-  2. The RoomMind sidebar panel appears; add rooms bound to the demo
+  2. The ThermalAccountant sidebar panel appears; add rooms bound to the demo
      climate/sensor entities in configuration.yaml.
   3. Settings -> Time-of-Use control: enable, then bind
        cost sensor    input_number.strompreis   (thresholds 0.20/0.12/0.06)
@@ -127,7 +127,7 @@ EOF
     fi
     ;;
   status)
-    PORT="${ROOMMIND_HA_TEST_PORT:-8123}"
+    PORT="${THERMALACCOUNTANT_HA_TEST_PORT:-8123}"
     if pid="$(running_pid)"; then
       code="$(curl -s -o /dev/null -w '%{http_code}' "http://$HOST:$PORT/" || true)"
       echo "running (pid $pid), http://$HOST:$PORT -> $code"

@@ -1,4 +1,4 @@
-"""Diagnostics support for RoomMind."""
+"""Diagnostics support for ThermalAccountant."""
 
 from __future__ import annotations
 

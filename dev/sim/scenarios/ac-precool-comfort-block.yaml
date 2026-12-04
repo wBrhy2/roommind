@@ -25,7 +25,7 @@ house:
 helpers:
   schedule:
     abend: {daily: ["18:00-23:00"]}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     weather_entity: weather.simhome

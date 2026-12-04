@@ -1,6 +1,6 @@
 """Process entry for a simulated HA: install the clock, run hass, handle restarts.
 
-Usage: python -m roommind_sim.boot --instance-dir DIR [--until end|catch-up|none|<s>]
+Usage: python -m thermalaccountant_sim.boot --instance-dir DIR [--until end|catch-up|none|<s>]
                                     [--then realtime|stop|pause] [--mode M --factor F]
 """
 
@@ -30,7 +30,7 @@ _THEN = {
 
 
 def _parse(argv: list[str]) -> argparse.Namespace:
-    p = argparse.ArgumentParser(prog="roommind_sim.boot")
+    p = argparse.ArgumentParser(prog="thermalaccountant_sim.boot")
     p.add_argument("--instance-dir", required=True, type=Path)
     p.add_argument("--until", default="none", help="end | catch-up | none | <seconds since start>")
     p.add_argument("--then", default="realtime", choices=sorted(_THEN))
@@ -68,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     _arm_ttl(args.ttl, inst_dir, fresh=not args.resumed)
-    os.environ["ROOMMIND_SIM_INSTANCE_DIR"] = str(inst_dir)
+    os.environ["THERMALACCOUNTANT_SIM_INSTANCE_DIR"] = str(inst_dir)
     import homeassistant.__main__ as ha_main
 
     sys.argv = [
@@ -95,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
     if exit_code == RESTART_EXIT_CODE:
         os.execv(
             sys.executable,
-            [sys.executable, "-m", "roommind_sim.boot", "--instance-dir", str(inst_dir), "--resumed"],
+            [sys.executable, "-m", "thermalaccountant_sim.boot", "--instance-dir", str(inst_dir), "--resumed"],
         )
     return exit_code
 
@@ -118,7 +118,7 @@ def seed_randint(seed: int) -> None:
     """Make HA's timer jitter a function of the scenario seed.
 
     DataUpdateCoordinator, time-change trackers and config entry retries stagger
-    themselves with ``random.randint`` (urandom-seeded), which shifts RoomMind's update
+    themselves with ``random.randint`` (urandom-seeded), which shifts ThermalAccountant's update
     phase against the physics by up to 0.45 s per run. They bind ``from random import
     randint`` at import time, so this must run before ``homeassistant`` is imported.
     One generator per calling module keeps the draws independent of how imports and

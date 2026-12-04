@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from custom_components.roommind.const import HISTORY_WRITE_CYCLES
+from custom_components.thermalaccountant.const import HISTORY_WRITE_CYCLES
 
 from .conftest import _create_coordinator, _make_store_mock, make_mock_states_get
 from .test_ghost_heating_guard import _room_for_guard
@@ -34,7 +34,7 @@ async def _run_with_oven(hass, entry):
         {"entity_id": "sensor.oven_power", "kind": "power", "nominal_w": 3000, "label": "Oven"},
     ]
     store = _make_store_mock({room["area_id"]: room})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     inner = _inner_states()
 
     def states(entity_id: str):

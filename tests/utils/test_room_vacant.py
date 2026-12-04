@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 from homeassistant.core import State
 from homeassistant.util import dt as dt_util
 
-from custom_components.roommind.utils.presence_utils import is_room_vacant, room_manually_held
+from custom_components.thermalaccountant.utils.presence_utils import is_room_vacant, room_manually_held
 
 ROOM = {
     "occupancy_sensors": ["binary_sensor.motion", "binary_sensor.desk"],

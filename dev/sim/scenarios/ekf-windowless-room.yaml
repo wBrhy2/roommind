@@ -29,7 +29,7 @@ house:
 helpers:
   schedule:
     plan: {weekdays: ["06:00-08:00", "16:30-22:30"], weekend: ["07:30-23:00"]}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     weather_entity: weather.simhome

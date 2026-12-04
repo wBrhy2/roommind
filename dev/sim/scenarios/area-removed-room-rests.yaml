@@ -1,6 +1,6 @@
 name: area-removed-room-rests
 description: >
-  A Home Assistant area is deleted while RoomMind runs. Its room rests (devices switched off
+  A Home Assistant area is deleted while ThermalAccountant runs. Its room rests (devices switched off
   once, then no control, not listed, no entities) but keeps its settings and learned model; before the fix it stayed listed, could
   not be deleted and kept driving its devices. The area is created again under the same name
   (same id) and the room continues with what it learned. The other room carries on.
@@ -26,7 +26,7 @@ house:
       initial: {temperature: 18.0}
       devices: [{entity_id: climate.gz_trv, profile: generic_trv}]
       sensors: {temperature: {entity_id: sensor.gz_temp}}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
   rooms:
@@ -41,8 +41,8 @@ roommind:
       climate_mode: heat_only
       comfort_temp: 20.0
 timeline:
-  - {at: "+6h", do: roommind.ws, type: config/area_registry/delete, area_id: gaestezimmer}
-  - {at: "+10h", do: roommind.ws, type: config/area_registry/create, name: Gaestezimmer}
+  - {at: "+6h", do: thermalaccountant.ws, type: config/area_registry/delete, area_id: gaestezimmer}
+  - {at: "+10h", do: thermalaccountant.ws, type: config/area_registry/create, name: Gaestezimmer}
 expect:
   - {check: "room.gaestezimmer != null and room.wohnzimmer != null", at: "+5h", label: both rooms run before the area is deleted}
   - {check: "room.gaestezimmer == null", at: "+7h", label: room rests while its area is gone}

@@ -1,7 +1,7 @@
 name: smoke-ac-compressor
 description: >
   One room, one split AC in a single-member compressor group (min run 15 min).
-  Smoke test for the whole chain: RoomMind keeps the AC commanded on for the 15 min
+  Smoke test for the whole chain: ThermalAccountant keeps the AC commanded on for the 15 min
   minimum run. The physical compressor check lives in compressor-hold-biased-sensor.
   hold_shows_running_unit (#452): during the hold the room shows what the unit does
   instead of idle, and the min-run time left.
@@ -31,7 +31,7 @@ house:
 helpers:
   schedule:
     wohnzimmer_plan: {daily: ["06:00-22:00"]}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     weather_entity: weather.simhome

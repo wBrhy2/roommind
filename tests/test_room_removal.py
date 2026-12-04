@@ -8,10 +8,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.helpers import area_registry as ar
 
-from custom_components.roommind import async_track_area_changes
-from custom_components.roommind.const import DOMAIN
-from custom_components.roommind.utils.area_utils import REST_SWITCHED_OFF, rooms_with_area, rooms_without_area
-from custom_components.roommind.websocket_api import async_remove_room
+from custom_components.thermalaccountant import async_track_area_changes
+from custom_components.thermalaccountant.const import DOMAIN
+from custom_components.thermalaccountant.utils.area_utils import REST_SWITCHED_OFF, rooms_with_area, rooms_without_area
+from custom_components.thermalaccountant.websocket_api import async_remove_room
 
 ROOMS = {"kitchen": {"area_id": "kitchen"}, "old_room": {"area_id": "old_room", "display_name": "Old"}}
 
@@ -38,20 +38,20 @@ def rm_hass(hass, store, coordinator):
 
 
 def test_rooms_without_their_area_rest(hass):
-    with patch("custom_components.roommind.utils.area_utils.ar.async_get", return_value=_registry({"kitchen"})):
+    with patch("custom_components.thermalaccountant.utils.area_utils.ar.async_get", return_value=_registry({"kitchen"})):
         assert set(rooms_with_area(hass, ROOMS)) == {"kitchen"}
         assert set(rooms_without_area(hass, ROOMS)) == {"old_room"}
 
 
 def test_without_any_area_every_room_rests(hass):
     """Resting keeps everything stored, so a registry that came up empty costs nothing."""
-    with patch("custom_components.roommind.utils.area_utils.ar.async_get", return_value=_registry(set())):
+    with patch("custom_components.thermalaccountant.utils.area_utils.ar.async_get", return_value=_registry(set())):
         assert rooms_with_area(hass, ROOMS) == {}
         assert rooms_without_area(hass, ROOMS) == ROOMS
 
 
 def test_no_area_registry_loaded_pauses_nothing(hass):
-    with patch("custom_components.roommind.utils.area_utils.ar.async_get", side_effect=KeyError("area_registry")):
+    with patch("custom_components.thermalaccountant.utils.area_utils.ar.async_get", side_effect=KeyError("area_registry")):
         assert rooms_with_area(hass, ROOMS) == ROOMS
 
 
@@ -169,7 +169,7 @@ async def test_a_deleted_room_hands_its_valves_back_only_when_its_devices_stay_o
     )
     coordinator.note_room_deleted = MagicMock(return_value=queued)
 
-    with patch("custom_components.roommind.websocket_api.async_release_valve", AsyncMock()) as release:
+    with patch("custom_components.thermalaccountant.websocket_api.async_release_valve", AsyncMock()) as release:
         assert await async_remove_room(rm_hass, "old_room")
 
     assert release.await_args.kwargs["hand_back"] is not queued

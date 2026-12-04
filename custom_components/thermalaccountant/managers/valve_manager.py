@@ -1,4 +1,4 @@
-"""Valve protection (anti-seize) manager for RoomMind."""
+"""Valve protection (anti-seize) manager for ThermalAccountant."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from ..const import (
     VALVE_PROTECTION_CHECK_CYCLES,
     VALVE_PROTECTION_CYCLE_DURATION,
     TargetTemps,
-    make_roommind_context,
+    make_thermalaccountant_context,
 )
 from ..control.mpc_controller import async_idle_device, async_turn_off_climate, resolve_hvac_mode
 from ..utils.device_utils import build_rooms_devices_map, get_trv_eids
@@ -177,7 +177,7 @@ class ValveManager:
                         "set_hvac_mode",
                         {"entity_id": eid, "hvac_mode": vp_resolved},
                         blocking=True,
-                        context=make_roommind_context(),
+                        context=make_thermalaccountant_context(),
                     )
                     boost_temp = celsius_to_ha_temp(self.hass, HEATING_BOOST_TARGET)
                     if eid_state:
@@ -196,7 +196,7 @@ class ValveManager:
                                 "target_temp_high": max(boost_temp, cur_high),
                             },
                             blocking=True,
-                            context=make_roommind_context(),
+                            context=make_thermalaccountant_context(),
                         )
                     else:
                         await self.hass.services.async_call(
@@ -204,7 +204,7 @@ class ValveManager:
                             "set_temperature",
                             {"entity_id": eid, "temperature": boost_temp},
                             blocking=True,
-                            context=make_roommind_context(),
+                            context=make_thermalaccountant_context(),
                         )
                     self._cycling[eid] = now
                     idle_days = int((now - last) / 86400) if last else 0

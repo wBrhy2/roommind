@@ -5,11 +5,11 @@ from __future__ import annotations
 import pytest
 from helpers import run, scenario, world
 
-from roommind_sim.analysis.invariants import no_commands_when_climate_off
-from roommind_sim.analysis.load import RunData
-from roommind_sim.analysis.metrics import _device_metrics
-from roommind_sim.scenario import load_scenario_dict
-from roommind_sim.world import World
+from thermalaccountant_sim.analysis.invariants import no_commands_when_climate_off
+from thermalaccountant_sim.analysis.load import RunData
+from thermalaccountant_sim.analysis.metrics import _device_metrics
+from thermalaccountant_sim.scenario import load_scenario_dict
+from thermalaccountant_sim.world import World
 
 OPEN = "number.d_valve_opening_degree"
 CLOSE = "number.d_valve_closing_degree"

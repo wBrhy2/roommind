@@ -464,7 +464,7 @@ export class RsRoomCard extends LitElement {
     if (this.preview) return html`<span>${name}</span>`;
     return html`<a
       class="open"
-      href="/roommind/room/${encodeURIComponent(this.area.area_id)}"
+      href="/thermalaccountant/room/${encodeURIComponent(this.area.area_id)}"
       @click=${this._onOpen}
       >${name}</a
     >`;

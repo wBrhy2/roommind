@@ -8,7 +8,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.components.climate import HVACMode
 
-from custom_components.roommind.climate import OVERRIDE_TURN_ON_REFRESH_DELAY_S, RoomMindOverrideClimate
+from custom_components.thermalaccountant.climate import (
+    OVERRIDE_TURN_ON_REFRESH_DELAY_S,
+    ThermalAccountantOverrideClimate,
+)
 
 from .conftest import (
     SAMPLE_ROOM,
@@ -18,8 +21,8 @@ from .conftest import (
 )
 
 
-class TestRoomMindCoordinator:
-    """Tests for RoomMindCoordinator."""
+class TestThermalAccountantCoordinator:
+    """Tests for ThermalAccountantCoordinator."""
 
     @pytest.mark.asyncio
     async def test_override_takes_priority_over_schedule(self, hass, mock_config_entry):
@@ -32,7 +35,7 @@ class TestRoomMindCoordinator:
             "override_type": "boost",
         }
         store = _make_store_mock({"living_room_abc12345": room_with_override})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(side_effect=make_mock_states_get(schedule_state="off"))
         hass.services.async_call = AsyncMock()
@@ -59,7 +62,7 @@ class TestRoomMindCoordinator:
             "override_type": "eco",
         }
         store = _make_store_mock({"living_room_abc12345": room})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(side_effect=make_mock_states_get(temp=21.0, schedule_state="off"))
         hass.services.async_call = AsyncMock()
 
@@ -83,7 +86,7 @@ class TestRoomMindCoordinator:
         }
         store = _make_store_mock({"living_room_abc12345": room_with_expired})
         store.async_update_room = AsyncMock()
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
 
         hass.states.get = MagicMock(side_effect=make_mock_states_get())
@@ -107,7 +110,7 @@ class TestRoomMindCoordinator:
             "override_type": "custom",
         }
         store = _make_store_mock({"living_room_abc12345": room_with_override})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(side_effect=make_mock_states_get(schedule_state="off"))
         hass.services.async_call = AsyncMock()
@@ -132,7 +135,7 @@ class TestVacationMode:
             "vacation_temp": 15.0,
             "vacation_until": time.time() + 86400,
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(side_effect=make_mock_states_get())
         hass.services.async_call = AsyncMock()
@@ -158,7 +161,7 @@ class TestVacationMode:
             "vacation_temp": 15.0,
             "vacation_until": time.time() + 86400,
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(side_effect=make_mock_states_get())
         hass.services.async_call = AsyncMock()
@@ -178,7 +181,7 @@ class TestVacationMode:
             "vacation_until": time.time() - 10,
         }
         store.async_save_settings = AsyncMock()
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
 
         hass.states.get = MagicMock(side_effect=make_mock_states_get())
@@ -199,7 +202,7 @@ class TestVacationMode:
             "vacation_temp": 15.0,
             "vacation_until": time.time() + 86400,
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(side_effect=make_mock_states_get())
         hass.services.async_call = AsyncMock()
@@ -260,7 +263,7 @@ class TestPendingOverrideSeed:
     @staticmethod
     async def _tick(hass, mock_config_entry, room, seeded_age=None):
         store = _make_store_mock({AC_ROOM_KEY: room}, settings={"outdoor_cooling_min": 10})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(side_effect=make_mock_states_get(temp=24.6, outdoor_temp=8.0, schedule_state="off"))
         hass.services.async_call = AsyncMock()
         coordinator = _create_coordinator(hass, mock_config_entry)
@@ -321,18 +324,18 @@ class TestPendingOverrideSeed:
 
         store.async_update_room = AsyncMock(side_effect=update_room)
         store.get_room = MagicMock(side_effect=lambda _a: room)
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         coordinator = _create_coordinator(hass, mock_config_entry)
         coordinator.async_request_refresh = AsyncMock()
         coordinator.data = {"rooms": {AC_ROOM_KEY: {"heat_target": 19.0, "cool_target": 26.0}}}
-        entity = RoomMindOverrideClimate(coordinator, AC_ROOM_KEY)
+        entity = ThermalAccountantOverrideClimate(coordinator, AC_ROOM_KEY)
         entity.async_write_ha_state = MagicMock()
         return coordinator, entity, room
 
     @pytest.mark.asyncio
     async def test_second_turn_on_within_grace_keeps_seed_masked(self, hass, mock_config_entry):
         coordinator, entity, room = self._entity_with_real_coordinator(hass, mock_config_entry)
-        with patch("custom_components.roommind.climate.async_call_later", return_value=MagicMock()) as later:
+        with patch("custom_components.thermalaccountant.climate.async_call_later", return_value=MagicMock()) as later:
             await entity.async_set_hvac_mode(HVACMode.HEAT_COOL)
             await entity.async_set_hvac_mode(HVACMode.HEAT_COOL)
 
@@ -360,7 +363,7 @@ class TestPendingOverrideSeed:
         assert AC_ROOM_KEY not in coordinator._override_seeded_at
         coordinator.note_override_seed(AC_ROOM_KEY)
         coordinator.async_request_refresh = AsyncMock()
-        hass.data = {"roommind": {"store": _make_store_mock()}}
+        hass.data = {"thermalaccountant": {"store": _make_store_mock()}}
         with pytest.MonkeyPatch.context() as mp:
             mp.setattr("homeassistant.helpers.entity_registry.async_get", lambda _h: MagicMock(entities={}))
             await coordinator.async_room_removed(AC_ROOM_KEY)

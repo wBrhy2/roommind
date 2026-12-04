@@ -8,7 +8,7 @@ import "./shared/rs-icon-button";
 import "./shared/rs-info-icon";
 import "./shared/rs-list-row";
 
-const SETTINGS_PATH = "/roommind/settings/presence";
+const SETTINGS_PATH = "/thermalaccountant/settings/presence";
 
 @customElement("rs-presence-section")
 export class RsPresenceSection extends LitElement {

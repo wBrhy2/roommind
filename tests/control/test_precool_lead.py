@@ -5,11 +5,11 @@ from __future__ import annotations
 import types
 from unittest.mock import MagicMock
 
-from custom_components.roommind.const import MODE_COOLING, MODE_HEATING, MODE_IDLE, TargetTemps
-from custom_components.roommind.control import mpc_controller as mc
-from custom_components.roommind.control.mpc_controller import MPCController
-from custom_components.roommind.control.mpc_optimizer import MPCOptimizer
-from custom_components.roommind.control.thermal_model import RCModel, RoomModelManager
+from custom_components.thermalaccountant.const import MODE_COOLING, MODE_HEATING, MODE_IDLE, TargetTemps
+from custom_components.thermalaccountant.control import mpc_controller as mc
+from custom_components.thermalaccountant.control.mpc_controller import MPCController
+from custom_components.thermalaccountant.control.mpc_optimizer import MPCOptimizer
+from custom_components.thermalaccountant.control.thermal_model import RCModel, RoomModelManager
 from tests.control.conftest import build_hass, make_room
 
 START = 1_800_000_000.0

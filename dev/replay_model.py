@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Rebuild a RoomMind thermal model from the history archive, as if it lived the data.
+"""Rebuild a ThermalAccountant thermal model from the history archive, as if it lived the data.
 
-RoomMind's training journal is the analytics archive itself: the CSVs under
-``.storage/roommind_history/`` carry every input the EKF consumed (mode, signed
+ThermalAccountant's training journal is the analytics archive itself: the CSVs under
+``.storage/thermalaccountant_history/`` carry every input the EKF consumed (mode, signed
 delivered power, solar behind the covers, residual, occupancy, rebound) and the
 truth it was fed (room_temp, outdoor_temp), one row per learned batch. This
 script replays those rows into a fresh filter - optionally with bad days dropped
@@ -12,7 +12,7 @@ the model *would have been*, or emits the JSON node to restore it by hand.
 Typical use after discovering a poisoned stretch (contaminated sensor feed):
 
     # 1. Copy the room's CSVs off the HA box
-    scp ha:/config/.storage/roommind_history/dining_room_*.csv ./archive/
+    scp ha:/config/.storage/thermalaccountant_history/dining_room_*.csv ./archive/
 
     # 2. Replay everything, dropping the bad weekend
     python3 dev/replay_model.py --area dining_room --archive-dir ./archive \
@@ -23,7 +23,7 @@ Typical use after discovering a poisoned stretch (contaminated sensor feed):
     python3 dev/replay_model.py --area dining_room --archive-dir ./archive \
         --temp-override 2026-12-01:true-export.csv,2026-12-02:true-export.csv
 
-    # 4. Apply: stop HA, replace .storage/roommind data["thermal_data"][area]
+    # 4. Apply: stop HA, replace .storage/thermalaccountant data["thermal_data"][area]
     #    with the --emit-json output, start HA. Nothing here writes to a
     #    running Home Assistant.
 
@@ -53,14 +53,13 @@ import types
 from datetime import datetime
 from pathlib import Path
 
-
 # ---------------------------------------------------------------------------
 # Standalone import of the integration's filter
 # ---------------------------------------------------------------------------
 
 
 def load_thermal_model(repo_root: Path):
-    """Import ``custom_components.roommind.control.thermal_model`` without Home Assistant."""
+    """Import ``custom_components.thermalaccountant.control.thermal_model`` without Home Assistant."""
 
     class _Any:
         def __getattr__(self, name):  # Platform.SENSOR and friends resolve to their name
@@ -80,7 +79,7 @@ def load_thermal_model(repo_root: Path):
     sys.modules.setdefault("homeassistant.const", ha_const)
     sys.modules.setdefault("homeassistant.core", ha_core)
 
-    pkg_root = repo_root / "custom_components" / "roommind"
+    pkg_root = repo_root / "custom_components" / "thermalaccountant"
     parent = types.ModuleType("rmstandalone")
     parent.__path__ = [str(pkg_root)]
     sys.modules["rmstandalone"] = parent
@@ -301,7 +300,7 @@ def compare_lines(est, current: dict | None) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Rebuild a RoomMind thermal model from the history archive")
+    ap = argparse.ArgumentParser(description="Rebuild a ThermalAccountant thermal model from the history archive")
     ap.add_argument("--area", required=True, help="area_id of the room")
     ap.add_argument("--archive-dir", required=True, type=Path, help="directory with the room's *_history.csv / *_detail.csv")
     ap.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[1])

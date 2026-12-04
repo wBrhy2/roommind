@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from custom_components.roommind.control.thermal_model import CONFIDENCE_HISTORY_DAYS, ThermalEKF
+from custom_components.thermalaccountant.control.thermal_model import CONFIDENCE_HISTORY_DAYS, ThermalEKF
 
 
 def test_same_day_replaces_new_day_appends():
@@ -117,11 +117,11 @@ def test_day_sums_survive_a_restart_but_not_into_the_next_day():
 
 @pytest.mark.asyncio
 async def test_coordinator_notes_learned_rooms_on_thermal_save(hass, mock_config_entry):
-    from custom_components.roommind.const import THERMAL_SAVE_CYCLES
+    from custom_components.thermalaccountant.const import THERMAL_SAVE_CYCLES
     from tests.coordinator.conftest import SAMPLE_ROOM, _create_coordinator, _make_store_mock, make_mock_states_get
 
     store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.states.get = MagicMock(side_effect=make_mock_states_get())
     hass.services.async_call = AsyncMock()
     coordinator = _create_coordinator(hass, mock_config_entry)

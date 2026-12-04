@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from custom_components.roommind.const import AUX_UNAVAILABLE_GRACE
-from custom_components.roommind.managers.aux_heat_tracker import AuxHeatTracker
+from custom_components.thermalaccountant.const import AUX_UNAVAILABLE_GRACE
+from custom_components.thermalaccountant.managers.aux_heat_tracker import AuxHeatTracker
 
 
 def _state(eid, state, unit=None, device_class=None):

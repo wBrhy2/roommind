@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.roommind.const import MOLD_PREVENTION_RELEASE_MINUTES
+from custom_components.thermalaccountant.const import MOLD_PREVENTION_RELEASE_MINUTES
 
 from .conftest import (
     SAMPLE_ROOM,
@@ -25,7 +25,7 @@ class TestMoldRiskDetection:
     async def test_mold_detection_disabled_by_default(self, hass, mock_config_entry):
         """When mold detection is not enabled, mold_risk_level should be 'ok'."""
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(humidity="80.0"),
         )
@@ -50,7 +50,7 @@ class TestMoldRiskDetection:
             "mold_detection_enabled": True,
             "outdoor_temp_sensor": "sensor.outdoor_temp",
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         # 18degC, 75% RH, 0degC outside -> should be critical
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
@@ -81,7 +81,7 @@ class TestMoldRiskDetection:
             "mold_prevention_intensity": "medium",
             "outdoor_temp_sensor": "sensor.outdoor_temp",
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         # High mold risk conditions
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
@@ -113,7 +113,7 @@ class TestMoldRiskDetection:
             "mold_prevention_intensity": "light",
             "outdoor_temp_sensor": "sensor.outdoor_temp",
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
                 humidity="75.0",
@@ -142,7 +142,7 @@ class TestMoldRiskDetection:
             "mold_detection_enabled": True,
             "outdoor_temp_sensor": "sensor.outdoor_temp",
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
                 humidity=None,
@@ -166,7 +166,7 @@ class TestMoldRiskDetection:
     ):
         """Mold risk fields should always be present in room state."""
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(side_effect=make_mock_states_get())
         hass.services.async_call = AsyncMock()
 
@@ -193,7 +193,7 @@ class TestMoldRiskDetection:
             "mold_prevention_intensity": "strong",
             "outdoor_temp_sensor": "sensor.outdoor_temp",
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
                 humidity="75.0",
@@ -226,7 +226,7 @@ class TestMoldRiskDetection:
             ],
             "outdoor_temp_sensor": "sensor.outdoor_temp",
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
                 humidity="75.0",
@@ -263,7 +263,7 @@ class TestMoldRiskDetection:
             ],
             "outdoor_temp_sensor": "sensor.outdoor_temp",
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
                 humidity="75.0",
@@ -279,7 +279,7 @@ class TestMoldRiskDetection:
 
         coordinator = _create_coordinator(hass, mock_config_entry)
         with patch(
-            "custom_components.roommind.coordinator._get_area_name",
+            "custom_components.thermalaccountant.coordinator._get_area_name",
             return_value="Living Room",
         ):
             await coordinator._async_update_data()
@@ -301,7 +301,7 @@ class TestMoldRiskDetection:
             "mold_prevention_intensity": "medium",
             "outdoor_temp_sensor": "sensor.outdoor_temp",
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.services.async_call = AsyncMock()
 
         coordinator = _create_coordinator(hass, mock_config_entry)
@@ -329,7 +329,7 @@ class TestMoldRiskDetection:
         assert data["rooms"]["living_room_abc12345"]["mold_prevention_active"] is True
 
         later = time.time() + MOLD_PREVENTION_RELEASE_MINUTES * 60 + 1
-        with patch("custom_components.roommind.managers.mold_manager.time.time", return_value=later):
+        with patch("custom_components.thermalaccountant.managers.mold_manager.time.time", return_value=later):
             data = await coordinator._async_update_data()
         room = data["rooms"]["living_room_abc12345"]
         assert room["mold_prevention_active"] is False
@@ -348,7 +348,7 @@ class TestMoldRiskDetection:
             "mold_prevention_intensity": "medium",
             "outdoor_temp_sensor": "sensor.outdoor_temp",
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         # Conditions that produce WARNING (surface RH 70-80%) but room humidity below threshold
         # 20degC, 60% RH, 5degC outside -> surface ~16degC, surface RH ~76% (WARNING)
         hass.states.get = MagicMock(
@@ -380,7 +380,7 @@ class TestMoldRiskDetection:
             "mold_detection_enabled": True,
             # No outdoor_temp_sensor
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         # 70% room humidity -> fallback = 80% surface RH -> critical
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(humidity="70.0"),
@@ -406,7 +406,7 @@ class TestMoldRiskDetection:
             "presence_persons": ["person.kevin"],
             "presence_away_action": "off",
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         # Nobody home + mold risk conditions
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
@@ -439,7 +439,7 @@ class TestMoldPreventionNeedsHeating:
     async def _run(self, hass, mock_config_entry, room, extra=None):
         store = _make_store_mock({"living_room_abc12345": room})
         store.get_settings.return_value = dict(self._SETTINGS)
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(humidity="75.0", outdoor_temp="0.0", extra=extra),
         )

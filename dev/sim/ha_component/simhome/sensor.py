@@ -10,7 +10,7 @@ from homeassistant.const import PERCENTAGE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from roommind_sim.sensors import SimSensor
+from thermalaccountant_sim.sensors import SimSensor
 
 from .const import DOMAIN
 from .entity import SimEntity

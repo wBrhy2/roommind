@@ -1,9 +1,9 @@
 name: trv-setpoint-restored-after-switch-on
 description: >
-  Bedroom with a TRV that falls back to its own setpoint a few seconds after RoomMind
+  Bedroom with a TRV that falls back to its own setpoint a few seconds after ThermalAccountant
   switches it on (tado X over Matter shows 5 °C again right after "heat, 29 °C"). The
   proportional setpoint dwell held the boost for five minutes although the device no longer
-  had it, so every run started with a cold radiator. RoomMind must send it again soon.
+  had it, so every run started with a cold radiator. ThermalAccountant must send it again soon.
 tags: [trv, mpc, device-quirk]
 start: 2026-01-12T00:00
 duration: 3d
@@ -27,7 +27,7 @@ house:
 helpers:
   schedule:
     plan: {weekdays: ["06:30-15:00"], weekend: ["06:30-15:00"]}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     weather_entity: weather.simhome
@@ -45,7 +45,7 @@ roommind:
 expect:
   - {invariant: no_rejected_commands}
   # v1.8.2: 1.28 h in 3 d (the boost waited out the 300 s dwell on every switch-on); now
-  # ~1 min per run while RoomMind waits for the device to report the value back
+  # ~1 min per run while ThermalAccountant waits for the device to report the value back
   - {metric: device.setpoint_lost_h, entity_id: climate.schlafzimmer_trv, max: 0.5}
   # one extra frame per switch-on, not one per cycle (1.46/h after the fix, 1.18 in v1.8.2)
   - {metric: device.commands_per_hour, entity_id: climate.schlafzimmer_trv, max: 1.8}

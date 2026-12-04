@@ -5,7 +5,7 @@ description: >
   model after the first morning, but MPC must stay off: on/off control with hysteresis
   only, and the panel must not report MPC as active.
 tags: [ac, control-mode]
-roommind:
+thermalaccountant:
   settings:
     control_mode: bangbang
 expect:

@@ -20,7 +20,7 @@ from .paths import SIM_ROOT, sim_home
 LIVE_PORTS = range(8130, 8150)
 BATCH_PORTS = range(8150, 8200)
 MAIN_PORT = 8130
-UNIT_PREFIX = "roommind-sim-"
+UNIT_PREFIX = "thermalaccountant-sim-"
 
 
 @dataclass
@@ -167,14 +167,14 @@ def release_port(name: str) -> None:
 
 
 def boot_command(inst: Instance, python: Path, extra: list[str]) -> list[str]:
-    return [str(python), "-m", "roommind_sim.boot", "--instance-dir", str(inst.dir), *extra]
+    return [str(python), "-m", "thermalaccountant_sim.boot", "--instance-dir", str(inst.dir), *extra]
 
 
 def boot_env() -> dict[str, str]:
     env = dict(os.environ)
     env["PYTHONPATH"] = str(SIM_ROOT)
     env["PYTHONHASHSEED"] = "0"
-    env["ROOMMIND_SIM_HOME"] = str(sim_home())
+    env["THERMALACCOUNTANT_SIM_HOME"] = str(sim_home())
     return env
 
 
@@ -184,7 +184,7 @@ def start_live(inst: Instance, python: Path, extra: list[str], ttl_s: int) -> st
     env = boot_env()
     if shutil.which("systemd-run") and _systemd_available():
         subprocess.run(["systemctl", "reset-failed", inst.unit], capture_output=True, check=False)
-        setenv = [f"--setenv={k}={env[k]}" for k in ("PYTHONPATH", "PYTHONHASHSEED", "ROOMMIND_SIM_HOME")]
+        setenv = [f"--setenv={k}={env[k]}" for k in ("PYTHONPATH", "PYTHONHASHSEED", "THERMALACCOUNTANT_SIM_HOME")]
         subprocess.run(
             [
                 "systemd-run",
@@ -264,7 +264,7 @@ def _pid_alive(pid: int) -> bool:
 
 def _cpu_slice() -> list[str]:
     """Live instances join the CPU cap of bin/sim, they are started outside its scope."""
-    name = os.environ.get("ROOMMIND_CPU_SLICE", "roommind-heavy.slice")
+    name = os.environ.get("THERMALACCOUNTANT_CPU_SLICE", "thermalaccountant-heavy.slice")
     found = subprocess.run(["systemctl", "cat", name], capture_output=True, check=False).returncode == 0
     return [f"--slice={name}"] if found else []
 

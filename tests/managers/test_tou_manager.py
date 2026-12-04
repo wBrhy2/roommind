@@ -1,6 +1,6 @@
 """Tests for the Time-of-Use tariff manager.
 
-Ported from the reference fork (wBrhy2/roommind, tag tou-legacy-beta23).
+Ported from the reference fork (wBrhy2/thermalaccountant, tag tou-legacy-beta23).
 Covers the tariff-awareness engine (period normalization, source resolution,
 calendars, windows, the future view, the snapshot) and the tier dictionary
 with its persisted price history. Store-layer shaping, tariff rules and
@@ -18,7 +18,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from homeassistant.util import dt as dt_util
 
-from custom_components.roommind.const import (
+from custom_components.thermalaccountant.const import (
     DOMAIN,
     TOU_SOURCE_PERIOD,
     TOU_TIER_MID,
@@ -30,7 +30,7 @@ from custom_components.roommind.const import (
     TOU_WEEKDAYS,
     TargetTemps,
 )
-from custom_components.roommind.managers.tou_manager import (
+from custom_components.thermalaccountant.managers.tou_manager import (
     TouManager,
     TouSegment,
     TouTimeline,
@@ -118,7 +118,7 @@ def test_normalize_period_state(raw: str, tier: str) -> None:
 
 def test_period_aliases_override_word_recognition() -> None:
     """A user alias outranks the built-in vocabulary; unaliased strings (and
-    aliases to a tier RoomMind does not know) keep the built-in answer."""
+    aliases to a tier ThermalAccountant does not know) keep the built-in answer."""
     settings = {"tou_period_aliases": {"partially_peak": "ultra_low", "bogus_target": "nope"}}
     assert TouManager._normalize_period("Partially_Peak", settings) == TOU_TIER_ULTRA_LOW
     assert TouManager._normalize_period("ulo_on_peak", settings) == TOU_TIER_PEAK
@@ -217,7 +217,7 @@ async def test_price_history_persists_and_seeds_restart() -> None:
     hass = _make_hass({"sensor.rate": "0.42"})
     store = MagicMock()
     store.async_save_settings = AsyncMock()
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     settings = {
         "tou_enabled": True,
         "tou_rate_entity": "sensor.rate",
@@ -450,7 +450,7 @@ async def test_tier_source_mode_has_no_fallback() -> None:
 
 @pytest.mark.asyncio
 async def test_lookahead_mode_selects_the_future_source() -> None:
-    """Calendar / next-change / none decide what RoomMind sees ahead."""
+    """Calendar / next-change / none decide what ThermalAccountant sees ahead."""
     now = time.time()
     cal_iso_start = dt_util.utc_from_timestamp(now + 1 * 3600.0).isoformat()
     cal_iso_end = dt_util.utc_from_timestamp(now + 4 * 3600.0).isoformat()
@@ -2571,7 +2571,7 @@ async def test_rules_anchor_on_extra_tier_boundaries() -> None:
 
 
 def test_price_multipliers_follow_cost_weighted_kwh() -> None:
-    from custom_components.roommind.const import (
+    from custom_components.thermalaccountant.const import (
         TOU_MULTIPLIER_CAP,
         TOU_MULTIPLIER_FLOOR,
         tou_price_multiplier,
@@ -2598,7 +2598,7 @@ def test_price_multipliers_follow_cost_weighted_kwh() -> None:
 
 
 def test_price_multiplier_missing_costs_inherit_averages() -> None:
-    from custom_components.roommind.const import tou_price_multiplier
+    from custom_components.thermalaccountant.const import tou_price_multiplier
 
     settings = {
         "tou_price_history": {
@@ -2614,7 +2614,7 @@ def test_price_multiplier_missing_costs_inherit_averages() -> None:
 
 
 def test_price_multiplier_free_only_stays_bounded() -> None:
-    from custom_components.roommind.const import (
+    from custom_components.thermalaccountant.const import (
         TOU_MULTIPLIER_CAP,
         TOU_MULTIPLIER_FLOOR,
         tou_price_multiplier,

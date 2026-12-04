@@ -21,7 +21,7 @@ house:
         - {entity_id: climate.buero_trv, profile: sonoff_trvzb}
       sensors:
         temperature: {entity_id: sensor.buero_temp, unavailable_after_start_s: 90}
-roommind:
+thermalaccountant:
   settings: {outdoor_temp_sensor: sensor.aussen_temp}
   rooms:
     buero:

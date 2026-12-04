@@ -1,4 +1,4 @@
-"""Ancillary heat source capture for RoomMind thermal models.
+"""Ancillary heat source capture for ThermalAccountant thermal models.
 
 Rooms can lose and gain heat through devices that are neither the HVAC system,
 the sun, nor people: an oven venting into the kitchen, a water heater shedding

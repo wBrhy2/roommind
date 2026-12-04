@@ -6,19 +6,19 @@
 #   --sim    also run the simulation suite (sim suite), see dev/sim/README.md
 #
 # Not covered: HACS and hassfest validation (GitHub actions only).
-# Python tools come from $ROOMMIND_VENV (default: .venv in the repo root).
+# Python tools come from $THERMALACCOUNTANT_VENV (default: .venv in the repo root).
 set -uo pipefail
 
 # Share one CPU budget with all other sim and check runs if the host defines the slice
 # (dev/sim/README.md, "CPU cap"); without it everything runs as before.
-slice="${ROOMMIND_CPU_SLICE:-roommind-heavy.slice}"
+slice="${THERMALACCOUNTANT_CPU_SLICE:-thermalaccountant-heavy.slice}"
 if [[ $EUID -eq 0 ]] && ! grep -q "/$slice/" /proc/self/cgroup 2>/dev/null && systemctl cat "$slice" &>/dev/null; then
   exec systemd-run --scope --quiet --slice="$slice" "$0" "$@"
 fi
 
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
-VENV="${ROOMMIND_VENV:-$ROOT/.venv}"
+VENV="${THERMALACCOUNTANT_VENV:-$ROOT/.venv}"
 PY_BIN="$VENV/bin"
 NODE_BIN="$ROOT/frontend/node_modules/.bin"
 SIM_JOBS="${SIM_JOBS:-4}"
@@ -72,9 +72,9 @@ in_frontend() { (cd "$ROOT/frontend" && "$@"); }
 
 step "ruff check" "$PY_BIN/ruff" check custom_components/ tests/
 step "ruff format" "$PY_BIN/ruff" format --check custom_components/ tests/
-step "mypy" "$PY_BIN/mypy" custom_components/roommind/
+step "mypy" "$PY_BIN/mypy" custom_components/thermalaccountant/
 step "pytest + coverage >= 95 %" "$PY_BIN/pytest" tests/ -q -p no:sugar \
-  --cov=custom_components/roommind --cov-report=term --cov-fail-under=95
+  --cov=custom_components/thermalaccountant --cov-report=term --cov-fail-under=95
 step "tsc" in_frontend "$NODE_BIN/tsc" --noEmit
 step "eslint" in_frontend "$NODE_BIN/eslint" src/
 step "prettier" in_frontend "$NODE_BIN/prettier" --check src/
@@ -84,7 +84,7 @@ step "vite build" in_frontend npm run build --silent
 if [[ $quick -eq 0 ]]; then
   for os_tz in UTC US/Pacific Australia/Sydney; do
     for ha_tz in UTC US/Pacific Australia/Sydney; do
-      step "tz sweep $os_tz / $ha_tz" env TZ="$os_tz" ROOMMIND_TEST_TZ="$ha_tz" \
+      step "tz sweep $os_tz / $ha_tz" env TZ="$os_tz" THERMALACCOUNTANT_TEST_TZ="$ha_tz" \
         "$PY_BIN/pytest" tests/utils/test_schedule_utils.py -q -p no:sugar -o asyncio_mode=auto
     done
   done

@@ -1,4 +1,4 @@
-"""Binary sensor platform for RoomMind."""
+"""Binary sensor platform for ThermalAccountant."""
 
 from __future__ import annotations
 
@@ -9,16 +9,16 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .coordinator import RoomMindCoordinator, _get_area_name, has_air_quality_sensor
+from .coordinator import ThermalAccountantCoordinator, _get_area_name, has_air_quality_sensor
 from .utils.area_utils import rooms_with_area
 
 
 def _create_room_binary_sensors(
-    coordinator: RoomMindCoordinator,
+    coordinator: ThermalAccountantCoordinator,
     area_id: str,
 ) -> list[BinarySensorEntity]:
     """Create binary sensor entities for a room."""
-    return [RoomMindCoverPausedSensor(coordinator, area_id)]
+    return [ThermalAccountantCoverPausedSensor(coordinator, area_id)]
 
 
 async def async_setup_entry(
@@ -26,8 +26,8 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up RoomMind binary sensor entities from a config entry."""
-    coordinator: RoomMindCoordinator = hass.data[DOMAIN][entry.entry_id]
+    """Set up ThermalAccountant binary sensor entities from a config entry."""
+    coordinator: ThermalAccountantCoordinator = hass.data[DOMAIN][entry.entry_id]
     store = hass.data[DOMAIN]["store"]
     coordinator.async_add_binary_sensor_entities = async_add_entities
     rooms = rooms_with_area(hass, store.get_rooms())
@@ -37,18 +37,18 @@ async def async_setup_entry(
             entities.extend(_create_room_binary_sensors(coordinator, area_id))
             coordinator._binary_sensor_entity_areas.add(area_id)
         if has_air_quality_sensor(room):
-            entities.append(RoomMindAirQualitySensor(coordinator, area_id))
+            entities.append(ThermalAccountantAirQualitySensor(coordinator, area_id))
             coordinator._air_quality_entity_areas.add(area_id)
     if entities:
         async_add_entities(entities)
 
 
-class RoomMindCoverPausedSensor(CoordinatorEntity, BinarySensorEntity):
+class ThermalAccountantCoverPausedSensor(CoordinatorEntity, BinarySensorEntity):
     """Binary sensor indicating if cover auto-control is paused by user override."""
 
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: RoomMindCoordinator, area_id: str) -> None:
+    def __init__(self, coordinator: ThermalAccountantCoordinator, area_id: str) -> None:
         super().__init__(coordinator)
         self._area_id = area_id
         self._attr_unique_id = f"{DOMAIN}_{area_id}_cover_paused"
@@ -65,14 +65,14 @@ class RoomMindCoverPausedSensor(CoordinatorEntity, BinarySensorEntity):
         return bool(room.get("cover_auto_paused", False)) if room else False
 
 
-class RoomMindAirQualitySensor(CoordinatorEntity, BinarySensorEntity):
+class ThermalAccountantAirQualitySensor(CoordinatorEntity, BinarySensorEntity):
     """On while the room's air is bad (CO2 or VOC past its threshold, #267), for own automations."""
 
     _attr_has_entity_name = True
     _attr_translation_key = "air_quality"
     _attr_icon = "mdi:molecule-co2"
 
-    def __init__(self, coordinator: RoomMindCoordinator, area_id: str) -> None:
+    def __init__(self, coordinator: ThermalAccountantCoordinator, area_id: str) -> None:
         super().__init__(coordinator)
         self._area_id = area_id
         self._attr_unique_id = f"{DOMAIN}_{area_id}_air_quality"

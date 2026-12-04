@@ -8,7 +8,7 @@ house:
   rooms:
     wohnzimmer:
       windows: [{orientation: N, area_m2: 6, g_value: 0.6}]
-roommind:
+thermalaccountant:
   rooms:
     wohnzimmer:
       cover_orientations: {cover.wohnzimmer_raffstore: 0}

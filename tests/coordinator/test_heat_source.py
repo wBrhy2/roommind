@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.roommind.const import MODE_IDLE
+from custom_components.thermalaccountant.const import MODE_IDLE
 
 from .conftest import (
     SAMPLE_ROOM,
@@ -43,12 +43,12 @@ class TestHeatSourceOrchestration:
 
         Verify evaluate_heat_sources is called and the plan is forwarded to async_apply.
         """
-        from custom_components.roommind.managers.heat_source_orchestrator import (
+        from custom_components.thermalaccountant.managers.heat_source_orchestrator import (
             HeatSourcePlan,
         )
 
         store = _make_store_mock({"living_room_abc12345": self.ROOM_WITH_BOTH})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         # AC entity needs hvac_modes with 'heat' so it's detected as heat-capable
         ac_state = MagicMock()
@@ -68,7 +68,7 @@ class TestHeatSourceOrchestration:
         fake_plan = HeatSourcePlan(commands=[], active_sources="primary", reason="test")
 
         with patch(
-            "custom_components.roommind.coordinator.evaluate_heat_sources",
+            "custom_components.thermalaccountant.coordinator.evaluate_heat_sources",
             return_value=fake_plan,
         ) as mock_evaluate:
             coordinator = _create_coordinator(hass, mock_config_entry)
@@ -92,7 +92,7 @@ class TestHeatSourceOrchestration:
         """Room with heat_source_orchestration=False. Plan should be None (normal path)."""
         room = {**self.ROOM_WITH_BOTH, "heat_source_orchestration": False}
         store = _make_store_mock({"living_room_abc12345": room})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         ac_state = MagicMock()
         ac_state.state = "off"
@@ -109,7 +109,7 @@ class TestHeatSourceOrchestration:
         hass.services.async_call = AsyncMock()
 
         with patch(
-            "custom_components.roommind.coordinator.evaluate_heat_sources",
+            "custom_components.thermalaccountant.coordinator.evaluate_heat_sources",
         ) as mock_evaluate:
             coordinator = _create_coordinator(hass, mock_config_entry)
             await coordinator._async_update_data()
@@ -123,13 +123,13 @@ class TestHeatSourceOrchestration:
     @pytest.mark.asyncio
     async def test_state_cleanup_on_disable(self, hass, mock_config_entry):
         """Disabling orchestration removes the stale state entry."""
-        from custom_components.roommind.managers.heat_source_orchestrator import (
+        from custom_components.thermalaccountant.managers.heat_source_orchestrator import (
             HeatSourcePlan,
         )
 
         # First cycle: orchestration ON
         store = _make_store_mock({"living_room_abc12345": self.ROOM_WITH_BOTH})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         ac_state = MagicMock()
         ac_state.state = "off"
@@ -148,7 +148,7 @@ class TestHeatSourceOrchestration:
         fake_plan = HeatSourcePlan(commands=[], active_sources="both", reason="test")
 
         with patch(
-            "custom_components.roommind.coordinator.evaluate_heat_sources",
+            "custom_components.thermalaccountant.coordinator.evaluate_heat_sources",
             return_value=fake_plan,
         ):
             coordinator = _create_coordinator(hass, mock_config_entry)
@@ -161,7 +161,7 @@ class TestHeatSourceOrchestration:
         store.get_rooms.return_value = {"living_room_abc12345": room_disabled}
 
         with patch(
-            "custom_components.roommind.coordinator.evaluate_heat_sources",
+            "custom_components.thermalaccountant.coordinator.evaluate_heat_sources",
         ) as mock_evaluate:
             await coordinator._async_update_data()
             mock_evaluate.assert_not_called()
@@ -196,12 +196,12 @@ class TestHeatSourceOrchestration:
     @pytest.mark.asyncio
     async def test_active_heat_sources_in_live_data(self, hass, mock_config_entry):
         """_build_live_data includes active_heat_sources from _heat_source_states."""
-        from custom_components.roommind.managers.heat_source_orchestrator import (
+        from custom_components.thermalaccountant.managers.heat_source_orchestrator import (
             HeatSourcePlan,
         )
 
         store = _make_store_mock({"living_room_abc12345": self.ROOM_WITH_BOTH})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         ac_state = MagicMock()
         ac_state.state = "off"
@@ -220,7 +220,7 @@ class TestHeatSourceOrchestration:
         fake_plan = HeatSourcePlan(commands=[], active_sources="both", reason="test")
 
         with patch(
-            "custom_components.roommind.coordinator.evaluate_heat_sources",
+            "custom_components.thermalaccountant.coordinator.evaluate_heat_sources",
             return_value=fake_plan,
         ):
             coordinator = _create_coordinator(hass, mock_config_entry)
@@ -233,7 +233,7 @@ class TestHeatSourceOrchestration:
     async def test_active_heat_sources_none_when_not_orchestrated(self, hass, mock_config_entry):
         """active_heat_sources is None for rooms without orchestration."""
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(side_effect=make_mock_states_get())
         hass.services.async_call = AsyncMock()
@@ -273,7 +273,7 @@ class TestHeatSourceOrchestration:
                 }
             ],
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         # Room is warm so coordinator wants to cool (temp=28, comfort=21)
         hass.states.get = MagicMock(side_effect=make_mock_states_get(temp="28.0"))
@@ -323,7 +323,7 @@ class TestHeatSourceOrchestration:
                 }
             ],
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         # Room is at target so coordinator wants idle (temp=21, comfort=21)
         # AC must have an active HA state so forced_on tracking recognises it as running
@@ -376,7 +376,7 @@ class TestHeatSourceOrchestration:
                 }
             ],
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         # Window open, room warm
         hass.states.get = MagicMock(
@@ -442,7 +442,7 @@ class TestHeatSourceOrchestration:
                 }
             ],
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         coordinator = _create_coordinator(hass, mock_config_entry)
         coordinator._compressor_manager.load_groups(store.get_settings()["compressor_groups"])
@@ -511,7 +511,7 @@ class TestHeatSourceOrchestration:
                 }
             ],
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         # Room is warm so coordinator wants to cool (temp=28, comfort_cool=24)
         hass.states.get = MagicMock(side_effect=make_mock_states_get(temp="28.0"))
@@ -535,15 +535,15 @@ class TestHeatSourceOrchestration:
 
 
 def _cmd(eid: str, device_type: str, active: bool, pf: float):
-    from custom_components.roommind.managers.heat_source_orchestrator import DeviceCommand
+    from custom_components.thermalaccountant.managers.heat_source_orchestrator import DeviceCommand
 
     return DeviceCommand(eid, "primary", device_type, active, pf, "")
 
 
 def test_training_power_counts_only_heating_devices():
     """A parked TRV next to an AC heating alone must not halve the power the EKF sees."""
-    from custom_components.roommind.coordinator import _orchestrated_training_power
-    from custom_components.roommind.managers.heat_source_orchestrator import HeatSourcePlan
+    from custom_components.thermalaccountant.coordinator import _orchestrated_training_power
+    from custom_components.thermalaccountant.managers.heat_source_orchestrator import HeatSourcePlan
 
     ac_only = HeatSourcePlan(
         [_cmd("climate.trv", "thermostat", False, 0.0), _cmd("climate.ac", "ac", True, 0.6)], "secondary", ""
@@ -574,11 +574,11 @@ class TestOrchestratedPreheat:
     @pytest.mark.parametrize("lead_heat", [21.0, None])
     async def test_sources_follow_the_target_the_run_heats_for(self, hass, mock_config_entry, lead_heat):
         """Room at 19 °C above eco 17 °C: the lead target to 21 °C sets what the run heats for."""
-        from custom_components.roommind.control.mpc_controller import MPCController
+        from custom_components.thermalaccountant.control.mpc_controller import MPCController
 
         room = TestHeatSourceOrchestration.ROOM_WITH_BOTH
         store = _make_store_mock({"living_room_abc12345": room})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         ac_state = MagicMock()
         ac_state.state = "off"
@@ -612,7 +612,7 @@ class TestOrchestratedPreheat:
 @pytest.mark.parametrize(("preheat_mode", "shown"), [("heating", True), ("cooling", False)])
 async def test_live_names_the_preheat_of_the_running_mode(hass, mock_config_entry, preheat_mode, shown):
     """rooms/list gets the controller's pre-heat only while the room runs in that mode."""
-    from custom_components.roommind.control.mpc_controller import MPCController
+    from custom_components.thermalaccountant.control.mpc_controller import MPCController
 
     preheat = {"mode": preheat_mode, "target": 21.0, "at": 1_800_000_000}
 
@@ -621,7 +621,7 @@ async def test_live_names_the_preheat_of_the_running_mode(hass, mock_config_entr
         return "heating", 1.0
 
     store = _make_store_mock({"living_room": SAMPLE_ROOM})
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.states.get = make_mock_states_get(temp="19.0", schedule_state="off")
     hass.services.async_call = AsyncMock()
 

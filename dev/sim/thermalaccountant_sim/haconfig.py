@@ -32,7 +32,7 @@ def write_ha_config(
     *,
     instance: str,
     port: int,
-    roommind_src: Path,
+    thermalaccountant_src: Path,
     simhome_src: Path,
     trusted_cidrs: list[str],
     recorder: bool = False,
@@ -58,7 +58,7 @@ def write_ha_config(
         )
     cc = config_dir / "custom_components"
     cc.mkdir(exist_ok=True)
-    _symlink(cc / "roommind", roommind_src)
+    _symlink(cc / "thermalaccountant", thermalaccountant_src)
     _symlink(cc / "simhome", simhome_src)
 
 
@@ -68,7 +68,7 @@ def build_configuration(
     loc = scenario.location
     conf: dict[str, Any] = {
         "homeassistant": {
-            "name": f"RoomMind Sim ({instance})",
+            "name": f"ThermalAccountant Sim ({instance})",
             "latitude": loc.latitude,
             "longitude": loc.longitude,
             "elevation": loc.elevation,
@@ -108,7 +108,7 @@ def build_configuration(
     conf["logger"] = {
         "default": log_level,
         "logs": {
-            "custom_components.roommind": "info",
+            "custom_components.thermalaccountant": "info",
             "custom_components.simhome": "info",
             # Every integration without a unique version nags once per start.
             "homeassistant.loader": "error",

@@ -2,7 +2,7 @@ name: ac-direct-warm-head-cooling
 description: >
   Tropical days, a split AC with setpoint_mode direct mounted under the ceiling: its own
   sensor reads 1 K above the room sensor, so it keeps cooling well past the target it
-  gets. RoomMind lets a direct unit end its own run (ac-direct-own-run), but only up to
+  gets. ThermalAccountant lets a direct unit end its own run (ac-direct-own-run), but only up to
   0.5 K past the target; without that limit this unit ran every run down to the hard
   ceiling, 1 K below the target.
 refs: [419]
@@ -22,7 +22,7 @@ house:
       devices:
         - {entity_id: climate.sz_ac, profile: generic_split_ac, cool_capacity_w: 1500, sensor_offset_cool_k: 1.0, sensor_offset_idle_k: 1.0}
       sensors: {temperature: {entity_id: sensor.sz_temp}}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     weather_entity: weather.simhome

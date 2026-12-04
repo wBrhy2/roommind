@@ -6,8 +6,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from custom_components.roommind.const import EKF_UPDATE_MIN_DT
-from custom_components.roommind.managers.ekf_training_manager import EkfTrainingManager
+from custom_components.thermalaccountant.const import EKF_UPDATE_MIN_DT
+from custom_components.thermalaccountant.managers.ekf_training_manager import EkfTrainingManager
 
 
 @pytest.fixture
@@ -421,7 +421,7 @@ class TestResyncAfterGap:
 
 
 def test_sync_temperature_keeps_the_learned_parameters():
-    from custom_components.roommind.control.thermal_model import RoomModelManager, ThermalEKF
+    from custom_components.thermalaccountant.control.thermal_model import RoomModelManager, ThermalEKF
 
     est = ThermalEKF()
     for _ in range(20):
@@ -438,7 +438,7 @@ def test_sync_temperature_keeps_the_learned_parameters():
 
 
 def test_sync_temperature_initializes_a_new_estimator():
-    from custom_components.roommind.control.thermal_model import RoomModelManager
+    from custom_components.thermalaccountant.control.thermal_model import RoomModelManager
 
     mm = RoomModelManager()
     mm.sync_temperature("new", 19.0)
@@ -449,7 +449,7 @@ def test_sync_temperature_initializes_a_new_estimator():
 
 def test_restart_after_an_outage_keeps_the_learned_heat_loss():
     """Real EKF: a restored model 2 K above the room must not learn that as heat loss (#478)."""
-    from custom_components.roommind.control.thermal_model import RoomModelManager
+    from custom_components.thermalaccountant.control.thermal_model import RoomModelManager
 
     common = dict(
         T_outdoor=5.0,

@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.roommind.services.analytics_service import (
+from custom_components.thermalaccountant.services.analytics_service import (
     _compute_target_forecast,
     _safe_int,
     build_analytics_data,
@@ -35,19 +35,19 @@ class TestComputeTargetForecast:
         }
         settings = {}
 
-        from custom_components.roommind.const import TargetTemps
+        from custom_components.thermalaccountant.const import TargetTemps
 
         with (
             patch(
-                "custom_components.roommind.utils.presence_utils.is_presence_away",
+                "custom_components.thermalaccountant.utils.presence_utils.is_presence_away",
                 return_value=False,
             ),
             patch(
-                "custom_components.roommind.utils.schedule_utils.get_active_schedule_entity",
+                "custom_components.thermalaccountant.utils.schedule_utils.get_active_schedule_entity",
                 return_value=None,
             ),
             patch(
-                "custom_components.roommind.utils.schedule_utils.resolve_targets_at_time",
+                "custom_components.thermalaccountant.utils.schedule_utils.resolve_targets_at_time",
                 return_value=TargetTemps(heat=None, cool=24.0),
             ),
         ):
@@ -76,19 +76,19 @@ class TestComputeTargetForecast:
         }
         settings = {}
 
-        from custom_components.roommind.const import TargetTemps
+        from custom_components.thermalaccountant.const import TargetTemps
 
         with (
             patch(
-                "custom_components.roommind.utils.presence_utils.is_presence_away",
+                "custom_components.thermalaccountant.utils.presence_utils.is_presence_away",
                 return_value=False,
             ),
             patch(
-                "custom_components.roommind.utils.schedule_utils.get_active_schedule_entity",
+                "custom_components.thermalaccountant.utils.schedule_utils.get_active_schedule_entity",
                 return_value=None,
             ),
             patch(
-                "custom_components.roommind.utils.schedule_utils.resolve_targets_at_time",
+                "custom_components.thermalaccountant.utils.schedule_utils.resolve_targets_at_time",
                 return_value=TargetTemps(heat=21.0, cool=24.0),
             ),
         ):
@@ -116,19 +116,19 @@ class TestComputeTargetForecast:
         }
         settings = {}
 
-        from custom_components.roommind.const import TargetTemps
+        from custom_components.thermalaccountant.const import TargetTemps
 
         with (
             patch(
-                "custom_components.roommind.utils.presence_utils.is_presence_away",
+                "custom_components.thermalaccountant.utils.presence_utils.is_presence_away",
                 return_value=False,
             ),
             patch(
-                "custom_components.roommind.utils.schedule_utils.get_active_schedule_entity",
+                "custom_components.thermalaccountant.utils.schedule_utils.get_active_schedule_entity",
                 return_value=None,
             ),
             patch(
-                "custom_components.roommind.utils.schedule_utils.resolve_targets_at_time",
+                "custom_components.thermalaccountant.utils.schedule_utils.resolve_targets_at_time",
                 return_value=TargetTemps(heat=21.0, cool=24.0),
             ),
         ):
@@ -159,19 +159,19 @@ class TestComputeTargetForecast:
         }
         settings = {}
 
-        from custom_components.roommind.const import TargetTemps
+        from custom_components.thermalaccountant.const import TargetTemps
 
         with (
             patch(
-                "custom_components.roommind.utils.presence_utils.is_presence_away",
+                "custom_components.thermalaccountant.utils.presence_utils.is_presence_away",
                 return_value=False,
             ),
             patch(
-                "custom_components.roommind.utils.schedule_utils.get_active_schedule_entity",
+                "custom_components.thermalaccountant.utils.schedule_utils.get_active_schedule_entity",
                 return_value=None,
             ),
             patch(
-                "custom_components.roommind.utils.schedule_utils.resolve_targets_at_time",
+                "custom_components.thermalaccountant.utils.schedule_utils.resolve_targets_at_time",
                 return_value=TargetTemps(heat=19.5, cool=23.5),
             ) as mock_resolve,
         ):
@@ -216,7 +216,7 @@ class TestComputeTargetForecast:
         cache = {"schedule.heating": schedule_data}
 
         with patch(
-            "custom_components.roommind.utils.presence_utils.is_presence_away",
+            "custom_components.thermalaccountant.utils.presence_utils.is_presence_away",
             return_value=False,
         ):
             result = await _compute_target_forecast(
@@ -240,7 +240,7 @@ class TestComputeTargetForecast:
         room = {"comfort_heat": 21.0, "comfort_cool": 24.0, "eco_heat": 17.0, "eco_cool": 27.0}
 
         with patch(
-            "custom_components.roommind.utils.schedule_utils.get_active_schedule_entity",
+            "custom_components.thermalaccountant.utils.schedule_utils.get_active_schedule_entity",
             return_value=None,
         ):
             result = await _compute_target_forecast(hass, room, {}, hours=0.5, room_vacant=True)
@@ -272,7 +272,7 @@ class TestBuildAnalyticsData:
         coordinator._history_store.read_history.return_value = []
 
         with patch(
-            "custom_components.roommind.services.analytics_service._compute_target_forecast",
+            "custom_components.thermalaccountant.services.analytics_service._compute_target_forecast",
             new_callable=AsyncMock,
             return_value=[],
         ) as forecast:
@@ -290,7 +290,7 @@ class TestBuildAnalyticsData:
         coordinator = None
 
         with patch(
-            "custom_components.roommind.services.analytics_service._compute_target_forecast",
+            "custom_components.thermalaccountant.services.analytics_service._compute_target_forecast",
             side_effect=RuntimeError("boom"),
         ):
             result = await build_analytics_data(hass, "living_room", "12h", store, coordinator)
@@ -307,7 +307,7 @@ class TestBuildAnalyticsData:
         store.get_settings.return_value = {"prediction_enabled": True}
         store.get_room.return_value = {"temperature_sensor": "sensor.temp"}
 
-        from custom_components.roommind.control.thermal_model import ThermalEKF
+        from custom_components.thermalaccountant.control.thermal_model import ThermalEKF
 
         est = ThermalEKF()
         model = est.get_model()
@@ -360,24 +360,24 @@ class TestBuildAnalyticsData:
         now = time.time()
         with (
             patch(
-                "custom_components.roommind.services.analytics_service._compute_target_forecast",
+                "custom_components.thermalaccountant.services.analytics_service._compute_target_forecast",
                 new_callable=AsyncMock,
                 return_value=[{"ts": now, "target_temp": 21.0, "heat_target": 21.0, "cool_target": 24.0}],
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.get_can_heat_cool",
+                "custom_components.thermalaccountant.services.analytics_service.get_can_heat_cool",
                 return_value=(True, False),
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.is_mpc_active",
+                "custom_components.thermalaccountant.services.analytics_service.is_mpc_active",
                 return_value=False,
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.check_acs_can_heat",
+                "custom_components.thermalaccountant.services.analytics_service.check_acs_can_heat",
                 return_value=False,
             ),
             patch(
-                "custom_components.roommind.control.analytics_simulator.simulate_prediction",
+                "custom_components.thermalaccountant.control.analytics_simulator.simulate_prediction",
                 return_value=[21.0],
             ) as mock_sim,
         ):
@@ -399,7 +399,7 @@ class TestBuildAnalyticsData:
         store.get_settings.return_value = {"prediction_enabled": True}
         store.get_room.return_value = {"temperature_sensor": "sensor.temp"}
 
-        from custom_components.roommind.control.thermal_model import ThermalEKF
+        from custom_components.thermalaccountant.control.thermal_model import ThermalEKF
 
         est = ThermalEKF()
         mgr = MagicMock()
@@ -427,14 +427,14 @@ class TestBuildAnalyticsData:
 
         with (
             patch(
-                "custom_components.roommind.services.analytics_service._compute_target_forecast",
+                "custom_components.thermalaccountant.services.analytics_service._compute_target_forecast",
                 new_callable=AsyncMock,
                 return_value=[{"ts": time.time(), "target_temp": 24.0, "heat_target": None, "cool_target": 24.0}],
             ),
-            patch("custom_components.roommind.services.analytics_service.check_acs_can_heat", return_value=False),
-            patch("custom_components.roommind.services.analytics_service.is_mpc_active", return_value=True),
+            patch("custom_components.thermalaccountant.services.analytics_service.check_acs_can_heat", return_value=False),
+            patch("custom_components.thermalaccountant.services.analytics_service.is_mpc_active", return_value=True),
             patch(
-                "custom_components.roommind.control.analytics_simulator.simulate_prediction",
+                "custom_components.thermalaccountant.control.analytics_simulator.simulate_prediction",
                 return_value=[24.0],
             ) as mock_sim,
         ):
@@ -457,7 +457,7 @@ class TestBuildAnalyticsData:
             "devices": [{"entity_id": "climate.office_ac", "type": "ac"}],
         }
 
-        from custom_components.roommind.control.thermal_model import ThermalEKF
+        from custom_components.thermalaccountant.control.thermal_model import ThermalEKF
 
         est = ThermalEKF()
         mgr = MagicMock()
@@ -487,12 +487,12 @@ class TestBuildAnalyticsData:
 
         with (
             patch(
-                "custom_components.roommind.services.analytics_service._compute_target_forecast",
+                "custom_components.thermalaccountant.services.analytics_service._compute_target_forecast",
                 new_callable=AsyncMock,
                 return_value=[{"ts": time.time(), "target_temp": 24.0, "heat_target": None, "cool_target": 24.0}],
             ),
             patch(
-                "custom_components.roommind.control.analytics_simulator.simulate_prediction",
+                "custom_components.thermalaccountant.control.analytics_simulator.simulate_prediction",
                 return_value=[14.0],
             ) as mock_sim,
         ):
@@ -560,20 +560,20 @@ class TestBuildAnalyticsData:
         now = time.time()
         with (
             patch(
-                "custom_components.roommind.services.analytics_service._compute_target_forecast",
+                "custom_components.thermalaccountant.services.analytics_service._compute_target_forecast",
                 new_callable=AsyncMock,
                 return_value=[{"ts": now, "target_temp": 21.0, "heat_target": 21.0, "cool_target": 24.0}],
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.get_can_heat_cool",
+                "custom_components.thermalaccountant.services.analytics_service.get_can_heat_cool",
                 return_value=(True, False),
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.is_mpc_active",
+                "custom_components.thermalaccountant.services.analytics_service.is_mpc_active",
                 return_value=False,
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.check_acs_can_heat",
+                "custom_components.thermalaccountant.services.analytics_service.check_acs_can_heat",
                 return_value=False,
             ),
         ):
@@ -597,7 +597,7 @@ class TestBuildAnalyticsData:
             "heating_system_type": "underfloor",
         }
 
-        from custom_components.roommind.control.thermal_model import ThermalEKF
+        from custom_components.thermalaccountant.control.thermal_model import ThermalEKF
 
         est = ThermalEKF()
         model = est.get_model()
@@ -643,24 +643,24 @@ class TestBuildAnalyticsData:
 
         with (
             patch(
-                "custom_components.roommind.services.analytics_service._compute_target_forecast",
+                "custom_components.thermalaccountant.services.analytics_service._compute_target_forecast",
                 new_callable=AsyncMock,
                 return_value=[{"ts": now, "target_temp": 21.0, "heat_target": 21.0, "cool_target": 24.0}],
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.get_can_heat_cool",
+                "custom_components.thermalaccountant.services.analytics_service.get_can_heat_cool",
                 return_value=(True, False),
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.is_mpc_active",
+                "custom_components.thermalaccountant.services.analytics_service.is_mpc_active",
                 return_value=False,
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.check_acs_can_heat",
+                "custom_components.thermalaccountant.services.analytics_service.check_acs_can_heat",
                 return_value=False,
             ),
             patch(
-                "custom_components.roommind.control.analytics_simulator.simulate_prediction",
+                "custom_components.thermalaccountant.control.analytics_simulator.simulate_prediction",
                 return_value=[21.0],
             ) as mock_sim,
         ):
@@ -683,7 +683,7 @@ class TestCsvToPointsDeviceSetpoint:
 
     def test_device_setpoint_converted_to_float(self):
         """device_setpoint string is converted to float."""
-        from custom_components.roommind.services.analytics_service import _csv_to_points
+        from custom_components.thermalaccountant.services.analytics_service import _csv_to_points
 
         rows = [
             {
@@ -706,7 +706,7 @@ class TestCsvToPointsDeviceSetpoint:
 
     def test_missing_device_setpoint_returns_none(self):
         """Row without device_setpoint key returns None (backward compat)."""
-        from custom_components.roommind.services.analytics_service import _csv_to_points
+        from custom_components.thermalaccountant.services.analytics_service import _csv_to_points
 
         rows = [
             {
@@ -762,7 +762,7 @@ class TestBuildAnalyticsShadingFactor:
         store.get_settings.return_value = {"prediction_enabled": True}
         store.get_room.return_value = {"temperature_sensor": "sensor.temp"}
 
-        from custom_components.roommind.control.thermal_model import ThermalEKF
+        from custom_components.thermalaccountant.control.thermal_model import ThermalEKF
 
         est = ThermalEKF()
         model = est.get_model()
@@ -805,28 +805,28 @@ class TestBuildAnalyticsShadingFactor:
 
         with (
             patch(
-                "custom_components.roommind.services.analytics_service._compute_target_forecast",
+                "custom_components.thermalaccountant.services.analytics_service._compute_target_forecast",
                 new_callable=AsyncMock,
                 return_value=[{"ts": now, "target_temp": 21.0, "heat_target": 21.0, "cool_target": 24.0}],
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.get_can_heat_cool",
+                "custom_components.thermalaccountant.services.analytics_service.get_can_heat_cool",
                 return_value=(True, False),
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.is_mpc_active",
+                "custom_components.thermalaccountant.services.analytics_service.is_mpc_active",
                 return_value=False,
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.check_acs_can_heat",
+                "custom_components.thermalaccountant.services.analytics_service.check_acs_can_heat",
                 return_value=False,
             ),
             patch(
-                "custom_components.roommind.managers.cover_manager.compute_shading_factor",
+                "custom_components.thermalaccountant.managers.cover_manager.compute_shading_factor",
                 return_value=0.5,
             ) as mock_shading,
             patch(
-                "custom_components.roommind.control.analytics_simulator.simulate_prediction",
+                "custom_components.thermalaccountant.control.analytics_simulator.simulate_prediction",
                 return_value=[21.0],
             ) as mock_sim,
         ):
@@ -858,7 +858,7 @@ class TestBuildAnalyticsOccupancy:
             "occupancy_sensors": ["binary_sensor.occ1"],
         }
 
-        from custom_components.roommind.control.thermal_model import ThermalEKF
+        from custom_components.thermalaccountant.control.thermal_model import ThermalEKF
 
         est = ThermalEKF()
         model = est.get_model()
@@ -901,24 +901,24 @@ class TestBuildAnalyticsOccupancy:
 
         with (
             patch(
-                "custom_components.roommind.services.analytics_service._compute_target_forecast",
+                "custom_components.thermalaccountant.services.analytics_service._compute_target_forecast",
                 new_callable=AsyncMock,
                 return_value=[{"ts": now, "target_temp": 21.0, "heat_target": 21.0, "cool_target": 24.0}],
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.get_can_heat_cool",
+                "custom_components.thermalaccountant.services.analytics_service.get_can_heat_cool",
                 return_value=(True, False),
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.is_mpc_active",
+                "custom_components.thermalaccountant.services.analytics_service.is_mpc_active",
                 return_value=False,
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.check_acs_can_heat",
+                "custom_components.thermalaccountant.services.analytics_service.check_acs_can_heat",
                 return_value=False,
             ),
             patch(
-                "custom_components.roommind.control.analytics_simulator.simulate_prediction",
+                "custom_components.thermalaccountant.control.analytics_simulator.simulate_prediction",
                 return_value=[21.0],
             ) as mock_sim,
         ):
@@ -943,7 +943,7 @@ class TestBuildAnalyticsOccupancy:
             "occupancy_sensors": ["binary_sensor.occ1"],
         }
 
-        from custom_components.roommind.control.thermal_model import ThermalEKF
+        from custom_components.thermalaccountant.control.thermal_model import ThermalEKF
 
         est = ThermalEKF()
         model = est.get_model()
@@ -986,24 +986,24 @@ class TestBuildAnalyticsOccupancy:
 
         with (
             patch(
-                "custom_components.roommind.services.analytics_service._compute_target_forecast",
+                "custom_components.thermalaccountant.services.analytics_service._compute_target_forecast",
                 new_callable=AsyncMock,
                 return_value=[{"ts": now, "target_temp": 21.0, "heat_target": 21.0, "cool_target": 24.0}],
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.get_can_heat_cool",
+                "custom_components.thermalaccountant.services.analytics_service.get_can_heat_cool",
                 return_value=(True, False),
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.is_mpc_active",
+                "custom_components.thermalaccountant.services.analytics_service.is_mpc_active",
                 return_value=False,
             ),
             patch(
-                "custom_components.roommind.services.analytics_service.check_acs_can_heat",
+                "custom_components.thermalaccountant.services.analytics_service.check_acs_can_heat",
                 return_value=False,
             ),
             patch(
-                "custom_components.roommind.control.analytics_simulator.simulate_prediction",
+                "custom_components.thermalaccountant.control.analytics_simulator.simulate_prediction",
                 return_value=[21.0],
             ) as mock_sim,
         ):

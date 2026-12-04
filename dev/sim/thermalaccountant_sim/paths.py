@@ -12,7 +12,7 @@ DEFAULT_HA_VERSION = "2026.10.0"
 
 def sim_home() -> Path:
     """Runtime data root; never inside the repository."""
-    home = Path(os.environ.get("ROOMMIND_SIM_HOME", Path.home() / ".roommind-sim")).expanduser()
+    home = Path(os.environ.get("THERMALACCOUNTANT_SIM_HOME", Path.home() / ".thermalaccountant-sim")).expanduser()
     home.mkdir(parents=True, exist_ok=True)
     return home
 
@@ -25,13 +25,13 @@ def venv_python(version: str = DEFAULT_HA_VERSION) -> Path:
     return venv_dir(version) / "bin" / "python"
 
 
-def roommind_src(repo: Path = REPO_ROOT, override: str | None = None) -> Path:
-    """RoomMind code to load: this checkout, another path, or a git ref (exported once)."""
-    override = override or os.environ.get("ROOMMIND_SIM_SRC")
+def thermalaccountant_src(repo: Path = REPO_ROOT, override: str | None = None) -> Path:
+    """ThermalAccountant code to load: this checkout, another path, or a git ref (exported once)."""
+    override = override or os.environ.get("THERMALACCOUNTANT_SIM_SRC")
     if not override:
-        return repo / "custom_components" / "roommind"
+        return repo / "custom_components" / "thermalaccountant"
     path = Path(override).expanduser()
-    for candidate in (path / "custom_components" / "roommind", path):
+    for candidate in (path / "custom_components" / "thermalaccountant", path):
         if (candidate / "manifest.json").is_file():
             return candidate.resolve()
     return _export_ref(repo, override)
@@ -47,20 +47,20 @@ def _export_ref(repo: Path, ref: str) -> Path:
         check=False,
     ).stdout.strip()
     if not sha:
-        raise ValueError(f"--roommind-src {ref!r} is neither a RoomMind checkout nor a git ref")
+        raise ValueError(f"--thermalaccountant-src {ref!r} is neither a ThermalAccountant checkout nor a git ref")
     target = sim_home() / "src" / sha[:12]
-    dest = target / "custom_components" / "roommind"
+    dest = target / "custom_components" / "thermalaccountant"
     if not (dest / "manifest.json").is_file():
         target.mkdir(parents=True, exist_ok=True)
         archive = subprocess.run(
-            ["git", "-C", str(repo), "archive", sha, "custom_components/roommind"], capture_output=True, check=True
+            ["git", "-C", str(repo), "archive", sha, "custom_components/thermalaccountant"], capture_output=True, check=True
         ).stdout
         subprocess.run(["tar", "-x", "-C", str(target)], input=archive, check=True)
     return dest
 
 
 def source_info(src: Path) -> dict[str, str]:
-    """Describe the RoomMind code under test (path + git state when available)."""
+    """Describe the ThermalAccountant code under test (path + git state when available)."""
     import subprocess
 
     info = {"path": str(src)}

@@ -1,4 +1,4 @@
-"""RoomMind – Holistic room climate management for Home Assistant."""
+"""ThermalAccountant – Holistic room climate management for Home Assistant."""
 
 from __future__ import annotations
 
@@ -23,9 +23,9 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, PLATFORMS, VERSION
 from .control.direct_valve import async_release_all_valves, clear_valve_cache
-from .coordinator import RoomMindCoordinator
+from .coordinator import ThermalAccountantCoordinator
 from .deprecation import async_schedule_deprecation_check
-from .store import RoomMindStore
+from .store import ThermalAccountantStore
 from .utils.area_utils import rooms_with_area
 from .utils.device_utils import configured_valves
 from .websocket_api import async_pause_room, async_register_websocket_commands, async_resume_room
@@ -34,8 +34,8 @@ _LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-CARD_URL = "/roommind/roommind-card.js"
-PANEL_URL = "/roommind/roommind-panel.js"
+CARD_URL = "/thermalaccountant/thermalaccountant-card.js"
+PANEL_URL = "/thermalaccountant/thermalaccountant-panel.js"
 
 
 def _asset_version(js_path: Path) -> str:
@@ -53,19 +53,19 @@ def _asset_version(js_path: Path) -> str:
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Set up the RoomMind integration (YAML, runs once)."""
+    """Set up the ThermalAccountant integration (YAML, runs once)."""
     hass.data.setdefault(DOMAIN, {})
     async_register_websocket_commands(hass)
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up RoomMind from a config entry."""
+    """Set up ThermalAccountant from a config entry."""
     # Ensure the store is created and loaded (once across all entries)
     store = hass.data[DOMAIN].get("store")
     if not store:
         await _async_migrate_storage(hass)
-        store = RoomMindStore(hass)
+        store = ThermalAccountantStore(hass)
         await store.async_load()
         hass.data[DOMAIN]["store"] = store
 
@@ -84,7 +84,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
 
     clear_valve_cache()  # after an unload, which stopped valve control
-    coordinator = RoomMindCoordinator(hass, entry)
+    coordinator = ThermalAccountantCoordinator(hass, entry)
     # Before the first refresh: its commands are what later setpoint changes are judged against (#259)
     entry.async_on_unload(coordinator.device_setpoints.async_track(hass))
     await coordinator.async_config_entry_first_refresh()
@@ -134,29 +134,29 @@ def _migrate_storage_sync(storage_dir: Path) -> None:
     """Blocking portion of storage migration — must run in an executor."""
     # Rename main storage file
     old_path = storage_dir / "roomsense"
-    new_path = storage_dir / "roommind"
+    new_path = storage_dir / "thermalaccountant"
     if old_path.exists() and not new_path.exists():
         old_path.rename(new_path)
-        _LOGGER.info("Migrated storage file from 'roomsense' to 'roommind'")
+        _LOGGER.info("Migrated storage file from 'roomsense' to 'thermalaccountant'")
     # Update the internal storage key so HA's Store recognises the data
     if new_path.exists():
         try:
             data = json.loads(new_path.read_text())
             if data.get("key") == "roomsense":
-                data["key"] = "roommind"
+                data["key"] = "thermalaccountant"
                 new_path.write_text(json.dumps(data, indent=2))
-                _LOGGER.info("Migrated storage key from 'roomsense' to 'roommind'")
+                _LOGGER.info("Migrated storage key from 'roomsense' to 'thermalaccountant'")
         except Exception:  # noqa: BLE001
             _LOGGER.warning("Failed to migrate storage key")
     # Migrate history CSV directory
     import shutil
 
     old_history = storage_dir / "roomsense_history"
-    new_history = storage_dir / "roommind_history"
+    new_history = storage_dir / "thermalaccountant_history"
     if old_history.exists():
         if not new_history.exists():
             old_history.rename(new_history)
-            _LOGGER.info("Migrated history directory to 'roommind_history'")
+            _LOGGER.info("Migrated history directory to 'thermalaccountant_history'")
         else:
             # Both exist — merge old CSVs into new (append old data before new)
             for old_csv in old_history.iterdir():
@@ -171,11 +171,11 @@ def _migrate_storage_sync(storage_dir: Path) -> None:
                 else:
                     old_csv.rename(new_csv)
             shutil.rmtree(old_history)
-            _LOGGER.info("Merged old history into 'roommind_history'")
+            _LOGGER.info("Merged old history into 'thermalaccountant_history'")
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload a RoomMind config entry."""
+    """Unload a ThermalAccountant config entry."""
     unload_ok: bool = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         await _async_release_all_valves(hass)
@@ -185,13 +185,13 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Remove panel if no entries remain
     if not hass.data[DOMAIN]:
-        async_remove_panel(hass, "roommind")
+        async_remove_panel(hass, "thermalaccountant")
 
     return unload_ok
 
 
 async def _async_release_all_valves(hass: HomeAssistant) -> None:
-    """Hand pinned valves back to their TRVs (#413): without RoomMind nobody would.
+    """Hand pinned valves back to their TRVs (#413): without ThermalAccountant nobody would.
 
     A reload pins them again on the next cycle.
     """
@@ -221,7 +221,7 @@ async def _async_check_version_mismatch(hass: HomeAssistant) -> None:
             translation_placeholders={"version": disk_version},
         )
         _LOGGER.warning(
-            "RoomMind on disk is %s but running %s – restart required",
+            "ThermalAccountant on disk is %s but running %s – restart required",
             disk_version,
             VERSION,
         )
@@ -237,29 +237,29 @@ async def _async_register_card(hass: HomeAssistant) -> None:
     if hass.data[DOMAIN].get("card_registered"):
         return
 
-    card_js = Path(__file__).parent / "frontend" / "roommind-card.js"
+    card_js = Path(__file__).parent / "frontend" / "thermalaccountant-card.js"
     if not card_js.exists():
-        _LOGGER.warning("RoomMind card JS not found at %s – dashboard card not available", card_js)
+        _LOGGER.warning("ThermalAccountant card JS not found at %s – dashboard card not available", card_js)
         return
 
     try:
         await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(card_js), False)])
     except RuntimeError:
-        _LOGGER.debug("RoomMind card static path already registered")
+        _LOGGER.debug("ThermalAccountant card static path already registered")
 
     add_extra_js_url(hass, f"{CARD_URL}?v={_asset_version(card_js)}")
     hass.data[DOMAIN]["card_registered"] = True
 
 
 async def _async_register_panel(hass: HomeAssistant) -> None:
-    """Register the RoomMind custom panel in the sidebar."""
+    """Register the ThermalAccountant custom panel in the sidebar."""
     if hass.data[DOMAIN].get("panel_registered"):
         return
 
-    panel_js = Path(__file__).parent / "frontend" / "roommind-panel.js"
+    panel_js = Path(__file__).parent / "frontend" / "thermalaccountant-panel.js"
     if not panel_js.exists():
         _LOGGER.warning(
-            "RoomMind panel JS not found at %s – sidebar panel not registered",
+            "ThermalAccountant panel JS not found at %s – sidebar panel not registered",
             panel_js,
         )
         return
@@ -267,21 +267,21 @@ async def _async_register_panel(hass: HomeAssistant) -> None:
     try:
         await hass.http.async_register_static_paths([StaticPathConfig(PANEL_URL, str(panel_js), False)])
     except RuntimeError:
-        _LOGGER.debug("RoomMind static path already registered")
+        _LOGGER.debug("ThermalAccountant static path already registered")
 
     try:
         async_register_built_in_panel(
             hass,
             component_name="custom",
-            sidebar_title="RoomMind",
+            sidebar_title="ThermalAccountant",
             sidebar_icon="mdi:home-thermometer",
-            frontend_url_path="roommind",
+            frontend_url_path="thermalaccountant",
             # update=True: an integration reload rewrites the registered js_url,
             # so the version stamp below reaches the browser without a full restart.
             update=True,
             config={
                 "_panel_custom": {
-                    "name": "roommind-panel",
+                    "name": "thermalaccountant-panel",
                     "embed_iframe": False,
                     "trust_external": False,
                     "js_url": f"{PANEL_URL}?v={_asset_version(panel_js)}",
@@ -289,7 +289,7 @@ async def _async_register_panel(hass: HomeAssistant) -> None:
             },
         )
     except ValueError:
-        _LOGGER.debug("RoomMind panel already registered")
+        _LOGGER.debug("ThermalAccountant panel already registered")
 
     hass.data[DOMAIN]["panel_registered"] = True
-    _LOGGER.info("RoomMind panel registered in sidebar")
+    _LOGGER.info("ThermalAccountant panel registered in sidebar")

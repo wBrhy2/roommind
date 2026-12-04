@@ -8,7 +8,7 @@ from unittest.mock import ANY, AsyncMock, MagicMock, call, patch
 import pytest
 from homeassistant.core import CoreState
 
-from custom_components.roommind.const import MAX_SENSOR_STALENESS, MODE_IDLE
+from custom_components.thermalaccountant.const import MAX_SENSOR_STALENESS, MODE_IDLE
 
 from .conftest import (
     SAMPLE_ROOM,
@@ -18,8 +18,8 @@ from .conftest import (
 )
 
 
-class TestRoomMindCoordinator:
-    """Tests for RoomMindCoordinator."""
+class TestThermalAccountantCoordinator:
+    """Tests for ThermalAccountantCoordinator."""
 
     @pytest.mark.asyncio
     async def test_window_open_overrides_to_idle(self, hass, mock_config_entry):
@@ -29,7 +29,7 @@ class TestRoomMindCoordinator:
             "window_sensors": ["binary_sensor.living_room_window"],
         }
         store = _make_store_mock({"living_room_abc12345": room_with_window})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
@@ -69,7 +69,7 @@ class TestRoomMindCoordinator:
             "window_sensors": ["binary_sensor.living_room_window"],
         }
         store = _make_store_mock({"living_room_abc12345": room_with_window})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
@@ -93,7 +93,7 @@ class TestRoomMindCoordinator:
             "window_sensors": ["binary_sensor.living_room_window"],
         }
         store = _make_store_mock({"living_room_abc12345": room_with_window})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
@@ -103,7 +103,7 @@ class TestRoomMindCoordinator:
         hass.services.async_call = AsyncMock()
 
         coordinator = _create_coordinator(hass, mock_config_entry)
-        with patch("custom_components.roommind.managers.window_manager.time") as mock_time:
+        with patch("custom_components.thermalaccountant.managers.window_manager.time") as mock_time:
             mock_time.time.return_value = 1000.0
             await coordinator._async_update_data()
             mock_time.time.return_value = 1000.0 + MAX_SENSOR_STALENESS + 1
@@ -123,7 +123,7 @@ class TestRoomMindCoordinator:
             "window_open_delay": 60,
         }
         store = _make_store_mock({"living_room_abc12345": room_with_window})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         base = make_mock_states_get(window_sensors={"binary_sensor.living_room_window": state or "on"})
 
@@ -152,7 +152,7 @@ class TestRoomMindCoordinator:
             "window_open_delay": 60,
         }
         store = _make_store_mock({"living_room_abc12345": room_with_window})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.services.async_call = AsyncMock()
 
         coordinator = _create_coordinator(hass, mock_config_entry)
@@ -178,7 +178,7 @@ class TestRoomMindCoordinator:
             "window_sensors": ["binary_sensor.living_room_window"],
         }
         store = _make_store_mock({"living_room_abc12345": room_with_window})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.services.async_call = AsyncMock()
 
         coordinator = _create_coordinator(hass, mock_config_entry)
@@ -206,7 +206,7 @@ class TestRoomMindCoordinator:
             "window_open_delay": 60,
         }
         store = _make_store_mock({"living_room_abc12345": room_with_window})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.state = core_state
         hass.services.async_call = AsyncMock()
         hass.states.get = MagicMock(side_effect=make_mock_states_get())
@@ -256,7 +256,7 @@ class TestRoomMindCoordinator:
         room_state, coordinator = await self._tick_with_stateless_sensor(
             request, hass, mock_config_entry, CoreState.running, registered=True
         )
-        with patch("custom_components.roommind.managers.window_manager.time") as mock_time:
+        with patch("custom_components.thermalaccountant.managers.window_manager.time") as mock_time:
             mock_time.time.return_value = time.time() + MAX_SENSOR_STALENESS + 1
             data = await coordinator._async_update_data()
         assert coordinator._window_manager.is_pending("living_room_abc12345") is False
@@ -270,7 +270,7 @@ class TestRoomMindCoordinator:
             "window_sensors": ["binary_sensor.living_room_window"],
         }
         store = _make_store_mock({"living_room_abc12345": room_with_window})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.services.async_call = AsyncMock()
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(window_sensors={"binary_sensor.living_room_window": "unavailable"})
@@ -293,7 +293,7 @@ class TestRoomMindCoordinator:
             "window_sensors": ["binary_sensor.living_room_window"],
         }
         store = _make_store_mock({"living_room_abc12345": room_with_window})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.services.async_call = AsyncMock()
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(window_sensors={"binary_sensor.living_room_window": "unavailable"})
@@ -315,7 +315,7 @@ class TestRoomMindCoordinator:
             "window_sensors": [],
         }
         store = _make_store_mock({"living_room_abc12345": room_with_no_windows})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(side_effect=make_mock_states_get())
         hass.services.async_call = AsyncMock()
@@ -335,7 +335,7 @@ class TestRoomMindCoordinator:
             "window_sensors": ["binary_sensor.window1", "binary_sensor.window2"],
         }
         store = _make_store_mock({"living_room_abc12345": room_with_windows})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
@@ -363,7 +363,7 @@ class TestRoomMindCoordinator:
             "window_open_delay": 120,
         }
         store = _make_store_mock({"living_room_abc12345": room_with_delay})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
@@ -390,7 +390,7 @@ class TestRoomMindCoordinator:
             "window_open_delay": 120,
         }
         store = _make_store_mock({"living_room_abc12345": room_with_delay})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
@@ -418,7 +418,7 @@ class TestRoomMindCoordinator:
             "window_close_delay": 300,
         }
         store = _make_store_mock({"living_room_abc12345": room_with_delay})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
@@ -445,7 +445,7 @@ class TestRoomMindCoordinator:
             "window_close_delay": 300,
         }
         store = _make_store_mock({"living_room_abc12345": room_with_delay})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
@@ -479,7 +479,7 @@ class TestRoomMindCoordinator:
             "window_open_delay": 120,
         }
         store = _make_store_mock({"living_room_abc12345": room_with_delay})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
@@ -529,7 +529,7 @@ class TestRoomMindCoordinator:
             "heating_system_type": "underfloor",
         }
         store = _make_store_mock({"living_room_abc12345": room_with_window})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
@@ -569,7 +569,7 @@ class TestRoomMindCoordinator:
             "window_sensors": ["binary_sensor.living_room_window"],
         }
         store = _make_store_mock({"living_room_abc12345": room_with_window})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
@@ -604,7 +604,7 @@ class TestRoomMindCoordinator:
             "window_close_delay": 0,
         }
         store = _make_store_mock({"living_room_abc12345": room_zero_delay})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
@@ -629,7 +629,7 @@ class TestRoomMindCoordinator:
             "window_open_delay": 120,
         }
         store = _make_store_mock({"living_room_abc12345": room_with_delay})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         # First call: window is open -- delay timer starts but not reached
         mock_states = {}
@@ -703,7 +703,7 @@ class TestCoverWindowHold:
             "covers": ["cover.living_room"],
         }
         store = _make_store_mock({"living_room_abc12345": room})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         base = make_mock_states_get(window_sensors={"binary_sensor.living_room_window": window_state})
         hass.states.get = MagicMock(side_effect=base)
         hass.services.async_call = AsyncMock()

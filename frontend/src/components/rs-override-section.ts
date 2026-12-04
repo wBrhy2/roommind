@@ -51,7 +51,7 @@ export class RsOverrideSection extends LitElement {
   @property({ type: Number }) public ecoHeat = 17.0;
   @property({ type: Number }) public ecoCool = 27.0;
   @property() public language = "en";
-  /** Climate control is off for this room: RoomMind sends nothing, an override would not act. */
+  /** Climate control is off for this room: ThermalAccountant sends nothing, an override would not act. */
   @property({ type: Boolean }) public disabled = false;
   /** Stored default hold (minutes; null = until the next schedule change, 0 = permanent). */
   @property({ type: Number }) public deviceOverrideHold: number | null = null;
@@ -398,7 +398,7 @@ export class RsOverrideSection extends LitElement {
 
     try {
       await this.hass.callWS({
-        type: "roommind/override/clear",
+        type: "thermalaccountant/override/clear",
         area_id: this.config.area_id,
       });
       this._fireRoomUpdated();

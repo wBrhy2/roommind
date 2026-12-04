@@ -9,7 +9,7 @@ tags: [mold, humidity]
 extends: room-climate-entity-house
 start: 2026-11-02T00:00
 duration: 3d
-roommind:
+thermalaccountant:
   settings:
     mold_detection_enabled: true
     mold_prevention_enabled: true

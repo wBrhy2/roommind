@@ -1,20 +1,20 @@
 # Control And Device Guide
 
-This page explains RoomMind's control settings and related device options.
+This page explains ThermalAccountant's control settings and related device options.
 
 ## What Priority Does
 
 In `Settings -> Control -> Priority`, the slider balances comfort against runtime/energy use for MPC.
 
-- Toward `Comfort`: RoomMind reacts earlier and works harder to stay close to the target temperature.
-- Toward `Efficiency`: RoomMind allows more drift around the target to reduce heating/cooling runtime.
+- Toward `Comfort`: ThermalAccountant reacts earlier and works harder to stay close to the target temperature.
+- Toward `Efficiency`: ThermalAccountant allows more drift around the target to reduce heating/cooling runtime.
 
 ### Pre-heating
 
-When a schedule block raises the target (for example eco 17 °C until 06:00, then 21 °C), RoomMind works out from the learned room model how long the room needs to heat up and starts early enough for the room to be warm when the block begins. Rooms whose radiators need hours to recover from a night setback start correspondingly early.
+When a schedule block raises the target (for example eco 17 °C until 06:00, then 21 °C), ThermalAccountant works out from the learned room model how long the room needs to heat up and starts early enough for the room to be warm when the block begins. Rooms whose radiators need hours to recover from a night setback start correspondingly early.
 
 - At the default position and toward `Comfort`, pre-heating may start up to 12 hours ahead.
-- Below the default, the longest pre-heat lead shrinks with the slider; at full `Efficiency` RoomMind only heats shortly before the block, as before v1.7.9. The room then reaches the comfort temperature some time after the block has started, which uses a little less energy. The line under the slider shows the current limit in hours.
+- Below the default, the longest pre-heat lead shrinks with the slider; at full `Efficiency` ThermalAccountant only heats shortly before the block, as before v1.7.9. The room then reaches the comfort temperature some time after the block has started, which uses a little less energy. The line under the slider shows the current limit in hours.
 - Each room has its own switch `Pre-heat before schedule blocks` in the schedule section. Turned off, that room only heats shortly before a block, whatever the slider says, for example a bedroom that should not heat up during the night. The same applies to the end of a vacation or an override. The switch is shown for rooms with their own temperature sensor in `Intelligent (MPC)` mode; underfloor heating keeps its own pre-heating unless an orchestrated AC heats the room.
 - Underfloor heating uses its own pre-heating that accounts for the heat stored in the screed.
 - Radiator rooms learn how much heat their radiators release after a run stops, and how slowly (from the room sensor in the hour after each undisturbed run). A run whose stored heat carries the room to the target stops early, also during pre-heating. Where a short run is enough, the pre-heat is a short run started as late as it still reaches the block, so less of the stored heat arrives after the block. Diagnostics show the learned values as `residual_scale` and `residual_decay_minutes`.
@@ -40,7 +40,7 @@ A room's thermal model needs roughly 60 idle and 20 heating observations before 
 - **Clamps during this phase**: the power fraction stays at or below 50 % (rising toward 100 % as calibration progresses), and proportional setpoints stay within 2 °C of the target (above it for heating, below for cooling).
 - **Other rooms** keep the classic behavior: plain on/off control with hysteresis until the model calibrates, then MPC.
 
-Two per-room fields tune this (set them through the room API, `roommind/rooms/save`, until a UI control lands): `prior_mpc_enabled` - blank = auto per the rules above, on/off forces either - and `prior_mpc_q_heat` in watts, the heater size assumed while learning; blank = 2500 W.
+Two per-room fields tune this (set them through the room API, `thermalaccountant/rooms/save`, until a UI control lands): `prior_mpc_enabled` - blank = auto per the rules above, on/off forces either - and `prior_mpc_q_heat` in watts, the heater size assumed while learning; blank = 2500 W.
 
 The Activity tab labels this phase **"MPC (training stand-in values)"** and drops to plain **"MPC"** once calibrated, so a new room's first days explain themselves.
 
@@ -50,7 +50,7 @@ A room reads its temperature from an ordered list: the primary sensor, then any 
 
 - **Quiet does not mean dead.** A change-only sensor stops publishing while the room is stable. When such a sensor goes stale but a fresh source agrees with it within 0.5 °C, the higher-priority sensor stays in charge - the priority order is the truth order.
 - **When they disagree**, the fresher higher-priority source takes over and the Activity log records the switch. A sensor that missed the room moving is a suspect instrument.
-- **A unit's own sensor is a full source.** Rank a climate entity like any sensor: RoomMind reads its `current_temperature`, corrects the known intake bias with the learned head offset, and lets it be the truth by rank. Rooms without extra sensors are fully controllable, not second class. The thermal model trains only on corrected unit readings and fresh sources - an uncorrected or stale view still steers comfort, it just does not teach physics. Nothing fresh anywhere falls back to the known cache, then to a no-command hold.
+- **A unit's own sensor is a full source.** Rank a climate entity like any sensor: ThermalAccountant reads its `current_temperature`, corrects the known intake bias with the learned head offset, and lets it be the truth by rank. Rooms without extra sensors are fully controllable, not second class. The thermal model trains only on corrected unit readings and fresh sources - an uncorrected or stale view still steers comfort, it just does not teach physics. Nothing fresh anywhere falls back to the known cache, then to a no-command hold.
 - **Frozen sources get suspended, not trusted.** With the check on (Settings → Sensors, overridable per room), a controlling source that shows no movement at all through a full window (30 min by default) of continuous heating or cooling while sitting more than 0.5 K off target is a replayed or dead reading. It is suspended - the next ranked view takes over - a notification fires, and the Activity log records the stall and the revival. A suspended source that moves again returns to duty by itself; freezing exactly on target is equilibrium and never suspends.
 - **Calibration**: each source carries a manual °C correction you can set in the room, plus a learned offset (the slow average of how it disagrees with the truth while it is not in charge - skipped when the gap looks like a different instrument rather than a drift). The "Learn calibration" switch turns the automatic half off per room.
 
@@ -58,7 +58,7 @@ The Activity tab shows `sensor` events on every source switch, and the room's se
 
 ## Thermostat vs Climate Device
 
-Both options are Home Assistant `climate.*` entities, but RoomMind treats them differently:
+Both options are Home Assistant `climate.*` entities, but ThermalAccountant treats them differently:
 
 - `Thermostat`: a radiator thermostat / TRV style device.
 - `Climate Device`: an AC, heat pump, or other climate entity used for cooling or forced-air heating.
@@ -74,23 +74,23 @@ A climate device that can heat heats along with the thermostats in `Auto`. In `H
 
 An external room temperature sensor is the key split:
 
-- `Full Control`: RoomMind uses the external sensor as the room truth and can actively shape device output.
-- `Managed`: without an external room sensor, RoomMind sends target temperatures but the device mostly regulates itself using its own internal sensor.
+- `Full Control`: ThermalAccountant uses the external sensor as the room truth and can actively shape device output.
+- `Managed`: without an external room sensor, ThermalAccountant sends target temperatures but the device mostly regulates itself using its own internal sensor.
 
 This matters for the options below.
 
 ## Changes Made on the Device
 
-RoomMind writes its setpoint to every device it controls and sets it again when the device reports something else, so a turn of the TRV dial is undone with RoomMind's next command (usually within 30 seconds; a TRV that RoomMind switched off keeps the value until its next run). With `Take over changes made on the device` (schedule settings of the room, off by default) such a change becomes the room target instead, until the next change of the active schedule, like a temperature set on the room climate entity. Without a schedule it holds until you end the override; if the schedule helper cannot be read at that moment, for 4 hours. A running override, also one with a duration, is replaced and then holds until the next schedule change as well.
+ThermalAccountant writes its setpoint to every device it controls and sets it again when the device reports something else, so a turn of the TRV dial is undone with ThermalAccountant's next command (usually within 30 seconds; a TRV that ThermalAccountant switched off keeps the value until its next run). With `Take over changes made on the device` (schedule settings of the room, off by default) such a change becomes the room target instead, until the next change of the active schedule, like a temperature set on the room climate entity. Without a schedule it holds until you end the override; if the schedule helper cannot be read at that moment, for 4 hours. A running override, also one with a duration, is replaced and then holds until the next schedule change as well.
 
-- The value set on the device is the new target, also in `Full Control`, where the device showed RoomMind's boost or idle setpoint before (e.g. 29.5 °C while heating, or 5 °C while idle). A direct setpoint offset is taken off again. Afterwards the device shows RoomMind's setpoint for the new target, not the value turned in.
+- The value set on the device is the new target, also in `Full Control`, where the device showed ThermalAccountant's boost or idle setpoint before (e.g. 29.5 °C while heating, or 5 °C while idle). A direct setpoint offset is taken off again. Afterwards the device shows ThermalAccountant's setpoint for the new target, not the value turned in.
 - ACs count too: a TRV and an AC in heating mode change the heating side, an AC in cooling or dry mode the cooling side, a range change on a `heat_cool` device both sides.
 - Only devices that report their setpoint to Home Assistant can be followed. IR devices without state feedback cannot.
 - Thermostats always change the heating side. An AC with a single setpoint in `heat_cool`/`auto` changes the side it reports heating or cooling for; when it reports neither, or is off or in fan mode, it counts only in heat-only or cool-only rooms (for the side the room uses). A change on a side the room does not use (e.g. a thermostat in a cool-only room) is ignored.
-- RoomMind cannot see who changed a setpoint. A value it sent itself and the device has not shown yet counts as RoomMind's, as does a setpoint the device reports while RoomMind switches its mode (until the device shows that mode and up to a minute after, at most 5 minutes after the command). A mode picked on the device itself does not count as such a switch. Everything else counts as a change on the device, also a device's own weekly program, its frost or window protection setting a setpoint, or an automation writing to the device. Leave the option off for such devices.
+- ThermalAccountant cannot see who changed a setpoint. A value it sent itself and the device has not shown yet counts as ThermalAccountant's, as does a setpoint the device reports while ThermalAccountant switches its mode (until the device shows that mode and up to a minute after, at most 5 minutes after the command). A mode picked on the device itself does not count as such a switch. Everything else counts as a change on the device, also a device's own weekly program, its frost or window protection setting a setpoint, or an automation writing to the device. Leave the option off for such devices.
 - Like every override, the taken-over target outranks vacation, presence and an empty room, and lifts the outdoor temperature limits while it lasts.
 - After a device was unavailable, or after a room was not controlled for a while (e.g. its area was deleted), the first setpoint it reports is not taken over.
-- While climate control is off for the room or globally, nothing is taken over: RoomMind sends no commands then, the device keeps whatever is set on it.
+- While climate control is off for the room or globally, nothing is taken over: ThermalAccountant sends no commands then, the device keeps whatever is set on it.
 
 ## Setpoint Mode: Proportional vs Direct
 
@@ -98,7 +98,7 @@ RoomMind writes its setpoint to every device it controls and sets it again when 
 
 ### Proportional
 
-RoomMind decides from your room sensor when the room needs heat. While heating, the TRV gets a raised setpoint, in most cases close to its maximum (around `30°C`); a TRV opens its valve fully anyway once its setpoint is a little above its own reading. Once the room sensor shows the target, RoomMind switches the TRV off (or to whatever `When idle` says). So the radiator runs at full power in runs rather than at a steady partial output, and the TRV setpoint does not tell how much heat the room needs. If something else reads the TRV setpoint, for example an automation that sets the flow temperature, use `Direct` for that TRV, or read the valve opening or the `hvac_action` of the room climate entity instead. For a steady partial opening, see [Direct Valve Control](#direct-valve-control-trvs).
+ThermalAccountant decides from your room sensor when the room needs heat. While heating, the TRV gets a raised setpoint, in most cases close to its maximum (around `30°C`); a TRV opens its valve fully anyway once its setpoint is a little above its own reading. Once the room sensor shows the target, ThermalAccountant switches the TRV off (or to whatever `When idle` says). So the radiator runs at full power in runs rather than at a steady partial output, and the TRV setpoint does not tell how much heat the room needs. If something else reads the TRV setpoint, for example an automation that sets the flow temperature, use `Direct` for that TRV, or read the valve opening or the `hvac_action` of the room climate entity instead. For a steady partial opening, see [Direct Valve Control](#direct-valve-control-trvs).
 
 Best for:
 
@@ -107,7 +107,7 @@ Best for:
 
 ### Direct
 
-RoomMind sends the real target temperature and lets the device regulate itself.
+ThermalAccountant sends the real target temperature and lets the device regulate itself.
 
 Best for:
 
@@ -115,7 +115,7 @@ Best for:
 - pellet stoves
 - devices with their own thermostat logic that should stay in control internally
 
-An AC in `Direct` mode decides itself when its compressor runs. Once a run has started, RoomMind leaves it to the AC to end it, as long as the AC reports that it is still heating or cooling (`hvac_action`): RoomMind does not switch it off just because the room has reached the target, only when the room is 0.5 °C past it or, in `Auto` rooms, reaches the target of the other side. This needs every AC in the room set to `Direct` and, for heating, no TRVs in the room. ACs that report no `hvac_action` are switched off at the target after the minimum run time, as before.
+An AC in `Direct` mode decides itself when its compressor runs. Once a run has started, ThermalAccountant leaves it to the AC to end it, as long as the AC reports that it is still heating or cooling (`hvac_action`): ThermalAccountant does not switch it off just because the room has reached the target, only when the room is 0.5 °C past it or, in `Auto` rooms, reaches the target of the other side. This needs every AC in the room set to `Direct` and, for heating, no TRVs in the room. ACs that report no `hvac_action` are switched off at the target after the minimum run time, as before.
 
 #### Setpoint offset
 
@@ -130,7 +130,7 @@ The offset is applied before the device limits (`min_temp`/`max_temp`) and the s
 
 #### Learned sensor offset (ACs)
 
-An AC regulates on the sensor in its indoor unit. A wall unit under the ceiling often reads the warm layer: warmer than the room sensor while it runs, and warmer still once it stops. RoomMind learns this offset per AC from the device's `current_temperature`, separately for heating, cooling and idle, while the device is switched on and reports that state in `hvac_action` (readings from the first 4 minutes after a start or stop are skipped; a device that is off, or in fan or dry mode, teaches nothing). Once an offset has 10 readings, it is applied in steps of 0.5 °C (an offset below 0.25 °C changes nothing, and the applied step only moves when the learned value has moved clearly), and an AC in `Proportional` mode gets its setpoints in its own frame: the proportional heating and cooling setpoint and the setpoint kept during the compressor min-run use the heating or cooling offset, and the `Setback` idle setpoint uses the idle offset. The device then stops and restarts where the room, not its own sensor, is at the intended temperature.
+An AC regulates on the sensor in its indoor unit. A wall unit under the ceiling often reads the warm layer: warmer than the room sensor while it runs, and warmer still once it stops. ThermalAccountant learns this offset per AC from the device's `current_temperature`, separately for heating, cooling and idle, while the device is switched on and reports that state in `hvac_action` (readings from the first 4 minutes after a start or stop are skipped; a device that is off, or in fan or dry mode, teaches nothing). Once an offset has 10 readings, it is applied in steps of 0.5 °C (an offset below 0.25 °C changes nothing, and the applied step only moves when the learned value has moved clearly), and an AC in `Proportional` mode gets its setpoints in its own frame: the proportional heating and cooling setpoint and the setpoint kept during the compressor min-run use the heating or cooling offset, and the `Setback` idle setpoint uses the idle offset. The device then stops and restarts where the room, not its own sensor, is at the intended temperature.
 
 This only applies in rooms with an external room sensor and to devices that report `hvac_action`. `Direct` devices keep the offset you set yourself. Offsets beyond ±4 °C are ignored as a misplaced or broken sensor. The learned values are in the diagnostics download (`ac_head_offsets`).
 
@@ -140,24 +140,24 @@ In `Proportional` mode the boosted heating setpoint stays one step (`target_temp
 
 ## Direct Valve Control (TRVs)
 
-Some TRVs let Home Assistant set the valve opening itself through `number` entities, for example the SONOFF TRVZB in Zigbee2MQTT (`valve_opening_degree` and `valve_closing_degree`). With a setpoint, a TRV opens its valve fully as soon as it wants heat, so the radiator runs at full power in short bursts. With direct valve control RoomMind holds the valve at the opening the room needs, for example 30 %, for as long as it is needed.
+Some TRVs let Home Assistant set the valve opening itself through `number` entities, for example the SONOFF TRVZB in Zigbee2MQTT (`valve_opening_degree` and `valve_closing_degree`). With a setpoint, a TRV opens its valve fully as soon as it wants heat, so the radiator runs at full power in short bursts. With direct valve control ThermalAccountant holds the valve at the opening the room needs, for example 30 %, for as long as it is needed.
 
-To use it, open the TRV in the room's device list and switch on `Direct valve control`. RoomMind finds the opening and closing degree entities of the device itself. Only if it cannot recognise them (for example after renaming the entities), you pick both by hand instead of the switch. The option is only shown in rooms with an external room sensor, for TRVs whose device has `number` entities.
+To use it, open the TRV in the room's device list and switch on `Direct valve control`. ThermalAccountant finds the opening and closing degree entities of the device itself. Only if it cannot recognise them (for example after renaming the entities), you pick both by hand instead of the switch. The option is only shown in rooms with an external room sensor, for TRVs whose device has `number` entities.
 
 The SONOFF TRV-ZBT (gen2) names its two values differently in Zigbee2MQTT: `heating_valve_position` and `idle_valve_position`. Its second value is not a closing degree but the valve opening while the TRV does not heat. Pick `heating_valve_position` as the opening degree and `idle_valve_position` as the second value, then set `Second value is` to `Opening while idle`. Left at `Closing degree`, the valve stays open whenever the room needs no heat.
 
 How it behaves:
 
-- While heating, RoomMind sets the opening degree to the heating power and the closing degree to `100 - opening` (with `Opening while idle`: both to the heating power), so the valve stays at that position whatever the TRV's own controller decides. The TRV keeps getting its proportional setpoint as before. The setpoint mode does not apply to these TRVs.
-- In a room that heats only through TRVs with direct valve control (no heat-capable AC that heats along, no underfloor heating), a running room keeps heating at the target with the power that holds it there, instead of stopping and restarting below it. The opening is the share of full heating power the learned room model needs to hold the target (losses minus sun and occupancy), plus 100 % per 1 °C below the target; above the target it drops until the valve closes. A new run still starts only below the start hysteresis, and pre-heating ahead of a schedule block works as for other TRVs. The heating power shown in the room is the opening RoomMind computes; the valve follows it within the limits below.
+- While heating, ThermalAccountant sets the opening degree to the heating power and the closing degree to `100 - opening` (with `Opening while idle`: both to the heating power), so the valve stays at that position whatever the TRV's own controller decides. The TRV keeps getting its proportional setpoint as before. The setpoint mode does not apply to these TRVs.
+- In a room that heats only through TRVs with direct valve control (no heat-capable AC that heats along, no underfloor heating), a running room keeps heating at the target with the power that holds it there, instead of stopping and restarting below it. The opening is the share of full heating power the learned room model needs to hold the target (losses minus sun and occupancy), plus 100 % per 1 °C below the target; above the target it drops until the valve closes. A new run still starts only below the start hysteresis, and pre-heating ahead of a schedule block works as for other TRVs. The heating power shown in the room is the opening ThermalAccountant computes; the valve follows it within the limits below.
 - To spare battery and motor noise, a new position goes out only if it differs by at least 5 % and at the earliest 10 minutes after the last move; a changed room target goes out at once.
 - During a boiler min-run hold (compressor group) the valve runs at 15 % right away.
-- When the room stops heating, RoomMind hands the valve back to the TRV: both degrees to 100 % (the device default; with `Opening while idle`: opening 100 %, idle position 0 %, so the valve closes while the TRV does not heat) and the configured idle action switches the TRV off as usual.
-- The valve is also handed back this way when you switch it off (or clear the fields), remove the TRV or the room, switch climate control off, reload or remove the integration, or the room has no external sensor (`Managed` mode). When RoomMind lets go of a heating TRV this way, the TRV also gets the room target as its setpoint, so it works like a normal thermostat again instead of heating on RoomMind's raised setpoint. Degrees you change by hand afterwards stay as you set them until the next restart or reload; to set them yourself for good, switch direct valve control off. While RoomMind controls the valve, a limit you set on the degrees yourself (for example for hydraulic balancing) is overwritten: RoomMind uses the full range.
+- When the room stops heating, ThermalAccountant hands the valve back to the TRV: both degrees to 100 % (the device default; with `Opening while idle`: opening 100 %, idle position 0 %, so the valve closes while the TRV does not heat) and the configured idle action switches the TRV off as usual.
+- The valve is also handed back this way when you switch it off (or clear the fields), remove the TRV or the room, switch climate control off, reload or remove the integration, or the room has no external sensor (`Managed` mode). When ThermalAccountant lets go of a heating TRV this way, the TRV also gets the room target as its setpoint, so it works like a normal thermostat again instead of heating on ThermalAccountant's raised setpoint. Degrees you change by hand afterwards stay as you set them until the next restart or reload; to set them yourself for good, switch direct valve control off. While ThermalAccountant controls the valve, a limit you set on the degrees yourself (for example for hydraulic balancing) is overwritten: ThermalAccountant uses the full range.
 - In such a room the valve closes at the latest 0.5 °C above the target. In mixed rooms the valve follows the heating power of the normal on/off rules.
-- During the first days, while the room model learns, RoomMind controls the room with simple on/off rules and the valve opens fully when heating.
+- During the first days, while the room model learns, ThermalAccountant controls the room with simple on/off rules and the valve opens fully when heating.
 
-A valve does not deliver heat in proportion to its opening: many radiators give most of their output at a small opening. RoomMind learns the room's response at the openings it actually uses.
+A valve does not deliver heat in proportion to its opening: many radiators give most of their output at a small opening. ThermalAccountant learns the room's response at the openings it actually uses.
 
 ## Idle Behavior: Off, Fan Only, Setback
 
@@ -165,11 +165,11 @@ A valve does not deliver heat in proportion to its opening: many radiators give 
 
 ### Turn off
 
-RoomMind turns the device off, or falls back to the device's minimum/off-like behavior if true off is not supported.
+ThermalAccountant turns the device off, or falls back to the device's minimum/off-like behavior if true off is not supported.
 
 ### Fan only
 
-RoomMind keeps the device running in fan mode without active heating/cooling.
+ThermalAccountant keeps the device running in fan mode without active heating/cooling.
 
 Useful when you want:
 
@@ -178,7 +178,7 @@ Useful when you want:
 
 ### Setback
 
-RoomMind keeps the current HVAC mode active, but moves the target away from the room target:
+ThermalAccountant keeps the current HVAC mode active, but moves the target away from the room target:
 
 - heating setback = `heat target - 2°C`
 - cooling setback = `cool target + 2°C`
@@ -187,7 +187,7 @@ A `Direct` device's own offset and, for ACs, the learned idle sensor offset (see
 
 This lets the device back off instead of shutting off completely, so short pauses between runs don't turn into off/on cycles.
 
-By default the device stays on in setback however long the pause is. With **Turn off after an hour without demand** (below the idle setting) long pauses end in off: once the room has had no heating or cooling demand for an hour, and RoomMind's plan expects no run in the device's mode for the next hour, the device is turned off. When demand returns, RoomMind switches it back on as usual. This needs the predictive control (Full Control with an external sensor and a trained model). In Managed Mode, with `Simple` control, or while the model is still learning, the setback stays until the next run.
+By default the device stays on in setback however long the pause is. With **Turn off after an hour without demand** (below the idle setting) long pauses end in off: once the room has had no heating or cooling demand for an hour, and ThermalAccountant's plan expects no run in the device's mode for the next hour, the device is turned off. When demand returns, ThermalAccountant switches it back on as usual. This needs the predictive control (Full Control with an external sensor and a trained model). In Managed Mode, with `Simple` control, or while the model is still learning, the setback stays until the next run.
 
 Important:
 
@@ -200,11 +200,11 @@ Important:
 
 ### Turn off
 
-RoomMind sends the TRV to its `off` state.
+ThermalAccountant sends the TRV to its `off` state.
 
 ### Low
 
-RoomMind keeps the TRV in its current heating mode but lowers the setpoint to the device's minimum temperature.
+ThermalAccountant keeps the TRV in its current heating mode but lowers the setpoint to the device's minimum temperature.
 
 Useful for battery-powered Zigbee TRVs that enter deep sleep when set to `off` and then stop reacting to commands. `Low` keeps the valve responsive while effectively stopping heating.
 
@@ -242,7 +242,7 @@ An explicit shutdown, `Action when schedule is off` or `Action when away` set to
 - `Settings → Control → Action when schedule is off` set to `Turn off devices`
 - `Settings → Presence → Action when away` set to `Turn off devices`
 
-In those cases RoomMind turns the devices off even if `When idle` is set to `Fan only` or `Setback`. Otherwise an AC would keep circulating air after the schedule ended.
+In those cases ThermalAccountant turns the devices off even if `When idle` is set to `Fan only` or `Setback`. Otherwise an AC would keep circulating air after the schedule ended.
 
 The single exception is `Low` on thermostats: it stays active because the affected TRVs stop responding after being set to `off`. Lowering the setpoint to the device minimum already stops all heat output.
 
@@ -254,7 +254,7 @@ The single exception is `Low` on thermostats: it stays active because the affect
 - at least one `Climate Device` / AC
 - an external temperature sensor
 
-In that case RoomMind can decide which source should heat:
+In that case ThermalAccountant can decide which source should heat:
 
 - TRV / boiler side
 - AC / heat pump side

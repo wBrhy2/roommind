@@ -93,7 +93,7 @@ export class RsDashboard extends LitElement {
   private _renderPills(visible: AreaInfo[]) {
     const l = this.hass.language;
     const s = this.summary;
-    // Rooms RoomMind controls: outdoor areas and rooms without devices only measure
+    // Rooms ThermalAccountant controls: outdoor areas and rooms without devices only measure
     const configured = visible.filter((i) => hasDevices(i.config) && !i.config?.is_outdoor);
     const heating = visible.filter((i) => i.config?.live?.mode === "heating").length;
     const cooling = visible.filter((i) => i.config?.live?.mode === "cooling").length;

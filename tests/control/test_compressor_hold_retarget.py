@@ -7,10 +7,10 @@ from unittest.mock import MagicMock
 import pytest
 from homeassistant.const import UnitOfTemperature
 
-from custom_components.roommind.const import MODE_HEATING, MODE_IDLE, TargetTemps
-from custom_components.roommind.control.mpc_controller import MPCController, _active_targets
-from custom_components.roommind.control.thermal_model import RoomModelManager
-from custom_components.roommind.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
+from custom_components.thermalaccountant.const import MODE_HEATING, MODE_IDLE, TargetTemps
+from custom_components.thermalaccountant.control.mpc_controller import MPCController, _active_targets
+from custom_components.thermalaccountant.control.thermal_model import RoomModelManager
+from custom_components.thermalaccountant.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
 
 from .conftest import build_hass, make_room
 

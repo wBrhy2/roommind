@@ -77,7 +77,7 @@ def curve_supply_c(p: dict[str, Any], t_out: float, design_default: float) -> fl
 @dataclass
 class Trv(SimDevice):
     """TRV on a hot-water radiator. The head measures air + bias toward the radiator and
-    runs a P controller, so a proportional setpoint from RoomMind acts like real life."""
+    runs a P controller, so a proportional setpoint from ThermalAccountant acts like real life."""
 
     model = "trv"
 

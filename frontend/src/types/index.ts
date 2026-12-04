@@ -1,5 +1,5 @@
 /**
- * Core type definitions for RoomMind frontend.
+ * Core type definitions for ThermalAccountant frontend.
  */
 
 /** The room's HVAC mode family: control modes steer temperatures, parked
@@ -83,7 +83,7 @@ export interface RoomLiveData {
   sensor_suspended?: Record<string, string>;
   presence_away: boolean;
   occupancy_vacant?: boolean;
-  /** True while "manual while occupied" keeps the room out of RoomMind's hands (#590). */
+  /** True while "manual while occupied" keeps the room out of ThermalAccountant's hands (#590). */
   manual_hold?: boolean;
   /** Parked climate mode in force now (user's mode or a price rule hold). */
   parked_mode?: ClimateMode | null;
@@ -96,7 +96,7 @@ export interface RoomLiveData {
   voc?: number | null;
   air_quality_bad?: boolean;
   air_quality_reason?: "co2" | "voc" | null;
-  /** RoomMind runs the room's ventilation entity for bad air. */
+  /** ThermalAccountant runs the room's ventilation entity for bad air. */
   ventilation_active?: boolean;
   mold_risk_level: "ok" | "warning" | "critical";
   mold_surface_rh: number | null;
@@ -148,7 +148,7 @@ export interface MpcPlanView {
   truncated: boolean;
 }
 
-/** One recorded control decision of the last 24 h (roommind/activity/get). */
+/** One recorded control decision of the last 24 h (thermalaccountant/activity/get). */
 export interface ActivityEvent {
   ts: number;
   area_id: string;
@@ -273,7 +273,7 @@ export interface RoomConfig {
   voc_sensor?: string;
   /** In the VOC sensor's unit; null = shown, not judged. */
   voc_threshold?: number | null;
-  /** fan.*, switch.* or input_boolean.* RoomMind switches on for bad air. */
+  /** fan.*, switch.* or input_boolean.* ThermalAccountant switches on for bad air. */
   ventilation_entity?: string;
   preheat_enabled?: boolean;
   /** K the schedule target may move with the electricity price, 0 = off. */
@@ -342,7 +342,7 @@ export interface RoomConfig {
   live?: RoomLiveData;
 }
 
-/** One run of the complexity ladder for one room (roommind/model/ladder). */
+/** One run of the complexity ladder for one room (thermalaccountant/model/ladder). */
 export interface ModelLadderEntry {
   id: "l1" | "l2" | "agg" | "src";
   level: number;

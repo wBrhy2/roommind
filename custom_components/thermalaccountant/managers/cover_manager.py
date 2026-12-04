@@ -1,4 +1,4 @@
-"""Cover/blind manager for RoomMind smart home control."""
+"""Cover/blind manager for ThermalAccountant smart home control."""
 
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ class _RoomCoverState:
     user_override_until: float = 0.0  # Unix timestamp; 0 = no override
     last_was_forced: bool = False  # True after forced position (schedule/night close)
     last_command_ts: float = 0.0  # timestamp of last issued command (for transit settling)
-    owned: bool = False  # current position was produced by RoomMind
+    owned: bool = False  # current position was produced by ThermalAccountant
     baseline_position: int | None = None  # position before first deploy of a shading episode
     travel_from: int | None = None  # real reading at command time (travel corridor anchor)
     last_reading: int | None = None  # last real reading; never overwritten by commands
@@ -86,8 +86,8 @@ class CoverManager:
 
         Detects user manual moves by comparing readings against the last
         commanded position. Movement along the travel corridor toward the
-        target is RoomMind's own motion. Anything else arms a user override
-        for ``override_minutes``, releases RoomMind's ownership of the
+        target is ThermalAccountant's own motion. Anything else arms a user override
+        for ``override_minutes``, releases ThermalAccountant's ownership of the
         position and drops the shading baseline.
         """
         state = self._get_state(area_id)
@@ -206,7 +206,7 @@ class CoverManager:
             if abs(reached - current) <= 2:
                 if state.last_commanded_position is None and not state.seen_unforced:
                     # Found in place right after a start inside the forced section (reload/restart at
-                    # night): RoomMind's, so its end opens it again and a hand move is noticed (#499).
+                    # night): ThermalAccountant's, so its end opens it again and a hand move is noticed (#499).
                     # Otherwise the position stays whoever's it was (closed by hand stays closed).
                     state.owned = True
                     state.last_commanded_position = current
@@ -443,7 +443,7 @@ class CoverManager:
     ) -> CoverDecision:
         current = state.current_position
         target = state.baseline_position if state.baseline_position is not None else 100
-        # The deadband must not end an episode on RoomMind's own intermediate
+        # The deadband must not end an episode on ThermalAccountant's own intermediate
         # position: it would be handed to the user and kept overnight.
         restore_pending = state.owned and state.last_commanded_position != target
         if current >= target or (abs(target - current) <= COVER_POS_DEADBAND and not restore_pending):

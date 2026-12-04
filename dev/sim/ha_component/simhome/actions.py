@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers import entity_registry as er
 
-from roommind_sim import clock as clockmod
-from roommind_sim.scenario import TimelineItem
-from roommind_sim.world import World, WorldError
+from thermalaccountant_sim import clock as clockmod
+from thermalaccountant_sim.scenario import TimelineItem
+from thermalaccountant_sim.world import World, WorldError
 
 if TYPE_CHECKING:
     from .runtime import SimRuntime
@@ -48,7 +48,7 @@ async def run_action(rt: SimRuntime, action: str, args: dict[str, Any]) -> Any:
     if action == "mark":
         rt.event("mark", {"label": args["label"]})
         return None
-    if action == "roommind.ws":
+    if action == "thermalaccountant.ws":
         if rt.bridge is None:
             raise RuntimeError("WS bridge not ready (HA not started yet)")
         payload = {k: v for k, v in args.items() if k != "type"}
@@ -58,8 +58,8 @@ async def run_action(rt: SimRuntime, action: str, args: dict[str, Any]) -> Any:
         data = args.get("data") or {}
         response = args.get("response", False)
         return await hass.services.async_call(domain, service, data, blocking=True, return_response=response)
-    if action == "roommind.reload":
-        entries = hass.config_entries.async_entries("roommind")
+    if action == "thermalaccountant.reload":
+        entries = hass.config_entries.async_entries("thermalaccountant")
         for entry in entries:
             await hass.config_entries.async_reload(entry.entry_id)
         return len(entries)

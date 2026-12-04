@@ -3,7 +3,7 @@ refs: [499]
 description: >
   Mid November, bedroom with a roller shutter under night close, offset +60 min
   (sunset ~16:15, sunrise ~07:30 local, so close ~17:15 and open ~08:30). Night 1
-  plain. Night 2 reloads RoomMind at 02:00 while the shutter is down, so the first
+  plain. Night 2 reloads ThermalAccountant at 02:00 while the shutter is down, so the first
   cycle after it finds the shutter already at the night position. Night 3 has a
   boost override set at 06:00 that still runs in the morning. Night 4 restarts
   Home Assistant at 02:00 (in the sim the cover is not readable on the first cycle,
@@ -29,7 +29,7 @@ house:
       devices: [{entity_id: climate.sz_trv, profile: generic_trv}]
       sensors:
         temperature: {entity_id: sensor.sz_temp}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     weather_entity: weather.simhome
@@ -46,8 +46,8 @@ roommind:
       covers_night_position: 0
       covers_night_close_offset_minutes: 60
 timeline:
-  - {at: "+1d14h", do: roommind.reload}
-  - {at: "+2d18h", do: roommind.ws, type: roommind/override/set, area_id: schlafzimmer, override_type: boost, duration: 6}
+  - {at: "+1d14h", do: thermalaccountant.reload}
+  - {at: "+2d18h", do: thermalaccountant.ws, type: thermalaccountant/override/set, area_id: schlafzimmer, override_type: boost, duration: 6}
   - {at: "+3d14h", do: ha.restart}
 expect:
   - {invariant: no_rejected_commands}

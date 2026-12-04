@@ -6,7 +6,7 @@ import json
 import pathlib
 import time
 
-from custom_components.roommind.const import (
+from custom_components.thermalaccountant.const import (
     VERSION,
     build_override_live,
     is_override_active,
@@ -27,10 +27,10 @@ class TestVersionLockstep:
     """
 
     def test_version_matches_manifest(self):
-        manifest_path = pathlib.Path(__file__).parent.parent / "custom_components" / "roommind" / "manifest.json"
+        manifest_path = pathlib.Path(__file__).parent.parent / "custom_components" / "thermalaccountant" / "manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         assert manifest["version"] == VERSION, (
-            f"bump custom_components/roommind/const.py VERSION ({VERSION}) together "
+            f"bump custom_components/thermalaccountant/const.py VERSION ({VERSION}) together "
             f"with manifest.json version ({manifest['version']})"
         )
 

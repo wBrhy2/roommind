@@ -273,7 +273,7 @@ export class RsAnalytics extends LitElement {
 
   private _buildWsParams(): Record<string, unknown> {
     return {
-      type: "roommind/analytics/get",
+      type: "thermalaccountant/analytics/get",
       area_id: this._selectedRoom,
       start_ts: this._rangeStart / 1000,
       end_ts: this._rangeEnd / 1000,
@@ -294,7 +294,7 @@ export class RsAnalytics extends LitElement {
       if (fetchId === this._fetchId) this._data = result;
     } catch (err) {
       // eslint-disable-next-line no-console
-      console.debug("[RoomMind] fetchData:", err);
+      console.debug("[ThermalAccountant] fetchData:", err);
       if (fetchId === this._fetchId) this._data = null;
     } finally {
       if (fetchId === this._fetchId) this._loading = false;
@@ -318,7 +318,7 @@ export class RsAnalytics extends LitElement {
       this._chartAnchor = Date.now();
     } catch (err) {
       // eslint-disable-next-line no-console
-      console.debug("[RoomMind] silentRefresh:", err);
+      console.debug("[ThermalAccountant] silentRefresh:", err);
     }
   }
 

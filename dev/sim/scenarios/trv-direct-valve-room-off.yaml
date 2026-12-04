@@ -11,7 +11,7 @@ description: >
 refs: [413, 238]
 tags: [trv, direct-valve, entities]
 duration: 2d
-roommind:
+thermalaccountant:
   rooms:
     wohnzimmer:
       devices:
@@ -22,7 +22,7 @@ roommind:
           valve_opening_entity: number.wz_trv_valve_opening_degree
           valve_closing_entity: number.wz_trv_valve_closing_degree
 timeline:
-  - {at: "+1d17h", do: ha.service, service: climate.set_hvac_mode, data: {entity_id: climate.roommind_wohnzimmer, hvac_mode: "off"}}
+  - {at: "+1d17h", do: ha.service, service: climate.set_hvac_mode, data: {entity_id: climate.thermalaccountant_wohnzimmer, hvac_mode: "off"}}
 expect:
   - {invariant: no_rejected_commands}
   - {check: "dev('climate.wz_trv').valve_open_deg < 100", at: "+1d16h55m", label: valve held while heating before the switch-off}

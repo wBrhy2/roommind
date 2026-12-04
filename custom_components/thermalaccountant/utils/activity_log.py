@@ -2,7 +2,7 @@
 
 The coordinator runs a change detector over each room's built state every
 cycle and records transitions (mode, target, device setpoint, gates, tariff
-level) as timestamped events here. The ``roommind/activity/get`` websocket
+level) as timestamped events here. The ``thermalaccountant/activity/get`` websocket
 command serves them to the panel's Activity tab, so the MPC decision process
 is visible without reading Home Assistant's log file.
 

@@ -6,13 +6,18 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from custom_components.roommind.const import VALVE_DWELL_SECONDS, TargetTemps
-from custom_components.roommind.control import direct_valve
-from custom_components.roommind.control.direct_valve import async_release_valve, async_set_valve
-from custom_components.roommind.control.mpc_controller import MODE_COOLING, MODE_HEATING, MODE_IDLE, MPCController
-from custom_components.roommind.control.thermal_model import RoomModelManager
-from custom_components.roommind.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
-from custom_components.roommind.utils.device_utils import ValveEntities
+from custom_components.thermalaccountant.const import VALVE_DWELL_SECONDS, TargetTemps
+from custom_components.thermalaccountant.control import direct_valve
+from custom_components.thermalaccountant.control.direct_valve import async_release_valve, async_set_valve
+from custom_components.thermalaccountant.control.mpc_controller import (
+    MODE_COOLING,
+    MODE_HEATING,
+    MODE_IDLE,
+    MPCController,
+)
+from custom_components.thermalaccountant.control.thermal_model import RoomModelManager
+from custom_components.thermalaccountant.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
+from custom_components.thermalaccountant.utils.device_utils import ValveEntities
 
 from .conftest import build_hass, make_room
 
@@ -637,7 +642,7 @@ async def test_a_held_valve_is_released_even_if_its_state_lags():
 
 @pytest.mark.asyncio
 async def test_a_valve_not_held_is_checked_once_and_then_left_alone():
-    """Degrees set by hand while RoomMind does not control the TRV stay."""
+    """Degrees set by hand while ThermalAccountant does not control the TRV stay."""
     states = {OPEN: _number(30), CLOSE: _number(70)}
     hass = _hass(states)
     await async_release_valve(hass, TRV, OPEN, CLOSE, area_id="a")

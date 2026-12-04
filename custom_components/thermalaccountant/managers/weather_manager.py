@@ -1,4 +1,4 @@
-"""Weather forecast manager for RoomMind."""
+"""Weather forecast manager for ThermalAccountant."""
 
 from __future__ import annotations
 

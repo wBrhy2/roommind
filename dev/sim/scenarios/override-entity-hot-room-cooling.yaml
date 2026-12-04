@@ -27,7 +27,7 @@ house:
       windows: [{orientation: W, area_m2: 5}]
       devices: [{entity_id: climate.wz_ac, profile: daikin_ac, cool_capacity_w: 2500}]
       sensors: {temperature: {entity_id: sensor.wz_temp}}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     weather_entity: weather.simhome
@@ -51,12 +51,12 @@ roommind:
       eco_heat: 18.0
       eco_cool: 27.0
 timeline:
-  - {at: "+2d15h45m", do: ha.service, service: climate.set_hvac_mode, data: {entity_id: climate.roommind_schlafzimmer_override, hvac_mode: cool}}
-  - {at: "+2d15h45m20s", do: ha.service, service: climate.set_temperature, data: {entity_id: climate.roommind_schlafzimmer_override, temperature: 21.0}}
-  - {at: "+2d15h45m", do: ha.service, service: climate.set_hvac_mode, data: {entity_id: climate.roommind_wohnzimmer_override, hvac_mode: heat_cool}}
-  - {at: "+2d15h45m20s", do: ha.service, service: climate.set_temperature, data: {entity_id: climate.roommind_wohnzimmer_override, temperature: 21.0}}
-  - {at: "+2d19h22m", do: ha.service, service: climate.set_hvac_mode, data: {entity_id: climate.roommind_schlafzimmer_override, hvac_mode: "off"}}
-  - {at: "+2d19h22m", do: ha.service, service: climate.set_hvac_mode, data: {entity_id: climate.roommind_wohnzimmer_override, hvac_mode: "off"}}
+  - {at: "+2d15h45m", do: ha.service, service: climate.set_hvac_mode, data: {entity_id: climate.thermalaccountant_schlafzimmer_override, hvac_mode: cool}}
+  - {at: "+2d15h45m20s", do: ha.service, service: climate.set_temperature, data: {entity_id: climate.thermalaccountant_schlafzimmer_override, temperature: 21.0}}
+  - {at: "+2d15h45m", do: ha.service, service: climate.set_hvac_mode, data: {entity_id: climate.thermalaccountant_wohnzimmer_override, hvac_mode: heat_cool}}
+  - {at: "+2d15h45m20s", do: ha.service, service: climate.set_temperature, data: {entity_id: climate.thermalaccountant_wohnzimmer_override, temperature: 21.0}}
+  - {at: "+2d19h22m", do: ha.service, service: climate.set_hvac_mode, data: {entity_id: climate.thermalaccountant_schlafzimmer_override, hvac_mode: "off"}}
+  - {at: "+2d19h22m", do: ha.service, service: climate.set_hvac_mode, data: {entity_id: climate.thermalaccountant_wohnzimmer_override, hvac_mode: "off"}}
 expect:
   - {invariant: target_never_empty}
   - {invariant: no_rejected_commands}

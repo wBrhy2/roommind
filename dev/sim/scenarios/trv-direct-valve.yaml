@@ -1,6 +1,6 @@
 name: trv-direct-valve
 description: >
-  One living room with a gas boiler and a Sonoff TRVZB that RoomMind drives through its
+  One living room with a gas boiler and a Sonoff TRVZB that ThermalAccountant drives through its
   valve opening/closing degree number entities (direct valve control) instead of the
   setpoint. A running room holds the valve at the opening it needs instead of switching
   a boosted setpoint on and off: longer runs, fewer boiler starts, less valve travel.
@@ -33,7 +33,7 @@ house:
 helpers:
   schedule:
     plan_wohnen: {weekdays: ["06:00-08:00", "16:30-22:30"], weekend: ["07:30-23:00"]}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     outdoor_humidity_sensor: sensor.aussen_feuchte

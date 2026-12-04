@@ -14,14 +14,14 @@ from .conftest import (
 )
 
 
-class TestRoomMindCoordinator:
-    """Tests for RoomMindCoordinator."""
+class TestThermalAccountantCoordinator:
+    """Tests for ThermalAccountantCoordinator."""
 
     @pytest.mark.asyncio
     async def test_update_schedule_off_uses_eco_temp(self, hass, mock_config_entry):
         """Test that schedule 'off' uses eco_temp as target."""
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(side_effect=make_mock_states_get(schedule_state="off"))
         hass.services.async_call = AsyncMock()
@@ -39,7 +39,7 @@ class TestRoomMindCoordinator:
     async def test_update_schedule_on_with_block_temp(self, hass, mock_config_entry):
         """Test that schedule 'on' with temperature attribute uses block temp."""
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(side_effect=make_mock_states_get(schedule_attrs={"temperature": 23.0}))
         hass.services.async_call = AsyncMock()
@@ -67,7 +67,7 @@ class TestRoomMindCoordinator:
             "eco_temp": 17.0,
         }
         store = _make_store_mock({"bedroom_abc12345": room_no_schedule})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         def mock_states_get(entity_id):
             if entity_id == "sensor.bedroom_temp":
@@ -201,7 +201,7 @@ class TestRoomMindCoordinator:
             "schedule_selector_entity": "input_boolean.schedule_toggle",
         }
         store = _make_store_mock({"living_room_abc12345": room})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
@@ -225,7 +225,7 @@ class TestRoomMindCoordinator:
     async def test_process_room_returns_active_schedule_index(self, hass, mock_config_entry):
         """Verify active_schedule_index is in the room state result."""
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         hass.states.get = MagicMock(side_effect=make_mock_states_get())
         hass.services.async_call = AsyncMock()
@@ -249,7 +249,7 @@ class TestCoverageGaps:
         so the fix reads them from block data via schedule.get_schedule instead.
         """
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
                 schedule_state="on",
@@ -286,7 +286,7 @@ class TestCoverageGaps:
     async def test_schedule_single_temperature_via_blocks(self, hass, mock_config_entry):
         """Single temperature field in block data also works via schedule.get_schedule."""
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(side_effect=make_mock_states_get(schedule_state="on", schedule_attrs={}))
 
         all_day_block = {"from": "00:00:00", "to": "23:59:59", "data": {"temperature": 22.5}}
@@ -314,7 +314,7 @@ class TestCoverageGaps:
     async def test_schedule_entity_unavailable_uses_comfort(self, hass, mock_config_entry):
         """Unavailable schedule entity falls back to comfort temp."""
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
                 schedule_state="unavailable",
@@ -336,7 +336,7 @@ class TestCoverageGaps:
             "schedules": [{"entity_id": ""}],
         }
         store = _make_store_mock({"living_room_abc12345": room_empty_schedule})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(side_effect=make_mock_states_get())
         hass.services.async_call = AsyncMock()
 
@@ -350,7 +350,7 @@ class TestCoverageGaps:
     async def test_schedule_invalid_block_temp_uses_comfort(self, hass, mock_config_entry):
         """Invalid (non-numeric) block temp falls back to comfort."""
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
                 schedule_attrs={"temperature": "not_a_number"},
@@ -371,7 +371,7 @@ class TestCoverageGaps:
         store.get_settings.return_value = {
             "outdoor_temp_sensor": "sensor.outdoor_temp",
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
                 schedule_state="on",
@@ -401,7 +401,7 @@ class TestPresenceDetection:
         store.get_settings.return_value = {
             "schedule_off_action": "off",
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
                 schedule_state="off",
@@ -424,7 +424,7 @@ class TestPresenceDetection:
         store.get_settings.return_value = {
             "schedule_off_action": "eco",
         }
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(
             side_effect=make_mock_states_get(
                 schedule_state="off",
@@ -461,7 +461,7 @@ class TestPresenceDetection:
             {"living_room_abc12345": room_cfg},
             settings={"schedule_off_action": "off"},
         )
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         ac_state = MagicMock()
         ac_state.state = "cool"
@@ -508,7 +508,7 @@ class TestScheduleServiceFailureRecovery:
             "eco_temp": 15.0,
         }
         store = _make_store_mock({"living_room_abc12345": room})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(side_effect=make_mock_states_get(schedule_state="on", schedule_attrs={}))
 
         all_day_block = {
@@ -572,7 +572,7 @@ class TestScheduleEntityUnavailableFallback:
             "eco_temp": 15.0,
         }
         store = _make_store_mock({"living_room_abc12345": room})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         schedule_data = self._all_day_schedule(17.5)
         call_state = {"count": 0}
@@ -611,7 +611,7 @@ class TestScheduleEntityUnavailableFallback:
             "eco_temp": 15.0,
         }
         store = _make_store_mock({"living_room_abc12345": room})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         schedule_data = self._all_day_schedule(16.0)
 
@@ -643,7 +643,7 @@ class TestScheduleEntityUnavailableFallback:
             "eco_temp": 15.0,
         }
         store = _make_store_mock({"living_room_abc12345": room})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         # Empty schedule: no blocks for any day -> find_active_block always returns None
         empty_schedule = {
@@ -684,7 +684,7 @@ class TestScheduleEntityUnavailableFallback:
             "eco_temp": 15.0,
         }
         store = _make_store_mock({"living_room_abc12345": room})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         # Service always fails: nothing ever lands in the cache
         hass.services.async_call = AsyncMock(side_effect=RuntimeError("schedule service down"))
@@ -709,7 +709,7 @@ class TestScheduleEntityUnavailableFallback:
             {"living_room_abc12345": room},
             settings={"schedule_off_action": "off"},
         )
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
 
         empty_schedule = {
             day: [] for day in ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
@@ -758,7 +758,7 @@ class TestOutOfRangeScheduleTemps:
     async def test_block_temp_typo_does_not_trigger_heating(self, hass, mock_config_entry):
         """#395: `temperature: 110` must not make a 22°C room heat towards 110°C."""
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         # Room is already warmer than comfort_temp (21), so heating only happens
         # if the bogus 110 target is accepted.
         hass.states.get = MagicMock(
@@ -777,7 +777,7 @@ class TestOutOfRangeScheduleTemps:
     async def test_block_temp_in_range_still_applies(self, hass, mock_config_entry):
         """A plausible block temp is still honoured (guard is not over-eager)."""
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(side_effect=make_mock_states_get(schedule_state="on", schedule_attrs={}))
         hass.services.async_call = self._mock_get_schedule({"temperature": 11})
 
@@ -790,7 +790,7 @@ class TestOutOfRangeScheduleTemps:
     async def test_split_heat_out_of_range_falls_back(self, hass, mock_config_entry):
         """Out-of-range heat_temperature falls back to comfort_heat, cool is kept."""
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(side_effect=make_mock_states_get(schedule_state="on", schedule_attrs={}))
         hass.services.async_call = self._mock_get_schedule({"heat_temperature": 200.0, "cool_temperature": 25.0})
 
@@ -805,7 +805,7 @@ class TestOutOfRangeScheduleTemps:
     async def test_split_cool_out_of_range_falls_back(self, hass, mock_config_entry):
         """Out-of-range cool_temperature falls back to comfort_cool, heat is kept."""
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(side_effect=make_mock_states_get(schedule_state="on", schedule_attrs={}))
         hass.services.async_call = self._mock_get_schedule({"heat_temperature": 20.0, "cool_temperature": -40.0})
 
@@ -820,7 +820,7 @@ class TestOutOfRangeScheduleTemps:
     async def test_attribute_fallback_path_is_guarded(self, hass, mock_config_entry):
         """The state-attribute branch (no schedule.get_schedule) is guarded too."""
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(side_effect=make_mock_states_get(schedule_attrs={"temperature": 110}))
         hass.services.async_call = AsyncMock(return_value=None)
 
@@ -833,12 +833,12 @@ class TestOutOfRangeScheduleTemps:
     async def test_warning_logged_once_per_value(self, hass, mock_config_entry, caplog):
         """The 30s cycle must not flood the log with the same typo."""
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(side_effect=make_mock_states_get(schedule_state="on", schedule_attrs={}))
         hass.services.async_call = self._mock_get_schedule({"temperature": 110})
 
         coordinator = _create_coordinator(hass, mock_config_entry)
-        with caplog.at_level("WARNING", logger="custom_components.roommind.coordinator"):
+        with caplog.at_level("WARNING", logger="custom_components.thermalaccountant.coordinator"):
             await coordinator._async_update_data()
             await coordinator._async_update_data()
 
@@ -871,7 +871,7 @@ class TestOutOfRangeScheduleTemps:
     async def test_inactive_block_typo_surfaces_in_room_state(self, hass, mock_config_entry):
         """#395: a typo in a block that is not running is reported to the panel."""
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(side_effect=make_mock_states_get(schedule_state="on", schedule_attrs={}))
 
         # Night block carries the typo; the all-day block that is running is fine.
@@ -899,7 +899,7 @@ class TestOutOfRangeScheduleTemps:
     async def test_clean_schedule_reports_no_warnings(self, hass, mock_config_entry):
         """A schedule without typos produces an empty warning list."""
         store = _make_store_mock({"living_room_abc12345": SAMPLE_ROOM})
-        hass.data = {"roommind": {"store": store}}
+        hass.data = {"thermalaccountant": {"store": store}}
         hass.states.get = MagicMock(side_effect=make_mock_states_get(schedule_state="on", schedule_attrs={}))
         hass.services.async_call = self._mock_get_schedule({"temperature": 21.0})
 

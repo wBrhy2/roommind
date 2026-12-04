@@ -1,4 +1,4 @@
-"""Shared helpers for roommind_sim tests."""
+"""Shared helpers for thermalaccountant_sim tests."""
 
 from __future__ import annotations
 

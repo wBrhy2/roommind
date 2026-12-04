@@ -6,7 +6,7 @@ description: >
   during the park cancels the rule for the rest of that window (row 2).
 tags: [price, ac]
 extends: smoke-ac-compressor
-roommind:
+thermalaccountant:
   settings:
     tou_enabled: true
     tou_period_entity: input_select.tarif
@@ -33,7 +33,7 @@ timeline:
   - {at: "+0d10h", do: ha.service, service: input_select.select_option, data: {entity_id: input_select.tarif, option: "off-peak"}}
   # Day 2: the user switches the room off mid-park
   - {at: "+1d06h", do: ha.service, service: input_select.select_option, data: {entity_id: input_select.tarif, option: "on-peak"}}
-  - {at: "+1d07h", do: ha.service, service: climate.set_hvac_mode, data: {entity_id: climate.roommind_wohnzimmer, hvac_mode: "off"}}
+  - {at: "+1d07h", do: ha.service, service: climate.set_hvac_mode, data: {entity_id: climate.thermalaccountant_wohnzimmer, hvac_mode: "off"}}
   - {at: "+1d10h", do: ha.service, service: input_select.select_option, data: {entity_id: input_select.tarif, option: "off-peak"}}
 expect:
   - {check: "room.wohnzimmer.tou_hold == 'fan_only'", at: "+0d08h", label: the peak parks the room in fan only}

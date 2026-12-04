@@ -5,7 +5,7 @@ Usage: dev/sim/bin/check-private [paths...]
 Without paths it checks only the lines a commit adds (staged diff), so existing content
 elsewhere in the repo (example IPs, test fixtures) does not block unrelated commits.
 Extra local patterns (names, coordinates, hostnames) can live outside the repo in
-$ROOMMIND_SIM_HOME/private-patterns.txt, one regex per line.
+$THERMALACCOUNTANT_SIM_HOME/private-patterns.txt, one regex per line.
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ def file_lines(paths: list[Path]) -> list[tuple[str, int, str]]:
 
 def load_patterns() -> dict[str, re.Pattern[str]]:
     patterns = dict(PATTERNS)
-    home = Path(os.environ.get("ROOMMIND_SIM_HOME", Path.home() / ".roommind-sim"))
+    home = Path(os.environ.get("THERMALACCOUNTANT_SIM_HOME", Path.home() / ".thermalaccountant-sim"))
     extra = home / "private-patterns.txt"
     if extra.is_file():
         for i, line in enumerate(extra.read_text().splitlines()):

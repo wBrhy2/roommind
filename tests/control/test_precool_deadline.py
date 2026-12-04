@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from custom_components.roommind.const import MODE_COOLING, MODE_HEATING, MODE_IDLE
-from custom_components.roommind.control.mpc_optimizer import MPCOptimizer
-from custom_components.roommind.control.thermal_model import RCModel
+from custom_components.thermalaccountant.const import MODE_COOLING, MODE_HEATING, MODE_IDLE
+from custom_components.thermalaccountant.control.mpc_optimizer import MPCOptimizer
+from custom_components.thermalaccountant.control.thermal_model import RCModel
 
 # A small AC in a warm room: ~1.2 K/h net at full power with 32 °C outside
 SMALL_AC = RCModel(C=1.0, U=0.05, Q_heat=3.0, Q_cool=2.0)

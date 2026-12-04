@@ -5,15 +5,15 @@ from __future__ import annotations
 import pytest
 from helpers import scenario
 
-from roommind_sim.analysis.load import RunData
-from roommind_sim.analysis.metrics import (
+from thermalaccountant_sim.analysis.load import RunData
+from thermalaccountant_sim.analysis.metrics import (
     _cover_metrics,
     _device_metrics,
     _room_metrics,
     _truth_beta_device,
     _truth_beta_s,
 )
-from roommind_sim.scenario import load_scenario_dict
+from thermalaccountant_sim.scenario import load_scenario_dict
 
 
 def _run(temps: list[float], heat: list[float], hold: list[bool] | None = None, step_s: int = 3600) -> RunData:
@@ -93,7 +93,7 @@ def _with_sun(run: RunData, ghi: list[float], solar_w: list[float]) -> RunData:
     return run
 
 
-def test_truth_beta_s_in_roommind_units():
+def test_truth_beta_s_in_thermalaccountant_units():
     run = _with_sun(_run([20.0] * 3, [20.0] * 3), [0.0, 250.0, 125.0], [0.0, 500.0, 250.0])
     assert _truth_beta_s(run, "r", 3.6e6) == pytest.approx(2.0)
     night = _with_sun(_run([20.0] * 2, [20.0] * 2), [0.0, 0.0], [0.0, 0.0])
@@ -315,8 +315,8 @@ def test_a_preheat_peaking_before_its_block_is_judged_against_the_block():
 
 
 def test_air_quality_metrics_count_runs_and_tell_a_hand_off_apart():
-    """Ventilation runs RoomMind ended vs one ended because someone switched the fan off (#267)."""
-    from roommind_sim.analysis.metrics import _air_quality_metrics
+    """Ventilation runs ThermalAccountant ended vs one ended because someone switched the fan off (#267)."""
+    from thermalaccountant_sim.analysis.metrics import _air_quality_metrics
 
     scn = load_scenario_dict(scenario({"r": {}}))
     t0 = scn.start
@@ -328,7 +328,7 @@ def test_air_quality_metrics_count_runs_and_tell_a_hand_off_apart():
         + [(780, False, True, "on")] * 10
         + [(700, False, False, "off")] * 3
         + [(1010, True, True, "on")] * 2
-        + [(1020, True, True, "off")]  # switched off by hand, RoomMind still runs it
+        + [(1020, True, True, "off")]  # switched off by hand, ThermalAccountant still runs it
         + [(1050, True, False, "off")] * 2
     )
     observer = [

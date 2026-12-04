@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.roommind import coordinator as coordinator_module
-from custom_components.roommind.const import HEAD_OFFSET_SETTLE_S
+from custom_components.thermalaccountant import coordinator as coordinator_module
+from custom_components.thermalaccountant.const import HEAD_OFFSET_SETTLE_S
 
 from .conftest import SAMPLE_ROOM, _create_coordinator, _make_store_mock, make_mock_states_get
 
@@ -47,7 +47,7 @@ def _states(hvac="cool", action="cooling", head=29.5, room="28.0"):
 
 def _setup(hass, mock_config_entry, room, states, settings=None):
     store = _make_store_mock({room["area_id"]: room}, settings=settings)
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.states.get = MagicMock(side_effect=states)
     hass.services.async_call = AsyncMock()
     return store, _create_coordinator(hass, mock_config_entry)
@@ -67,7 +67,7 @@ async def test_cycles_feed_the_tracker_and_the_controller_gets_it(hass, mock_con
 
     with (
         patch.object(coordinator_module.time, "time", lambda: now[0]),
-        patch("custom_components.roommind.coordinator.MPCController", side_effect=_capture),
+        patch("custom_components.thermalaccountant.coordinator.MPCController", side_effect=_capture),
     ):
         for _ in range(15):
             await coordinator._async_update_data()
@@ -135,9 +135,9 @@ async def test_no_room_sensor_means_no_learning(hass, mock_config_entry):
 
 
 def test_device_setpoint_display_is_in_the_acs_frame():
-    from custom_components.roommind.coordinator import RoomMindCoordinator
+    from custom_components.thermalaccountant.coordinator import ThermalAccountantCoordinator
 
-    show = RoomMindCoordinator._compute_device_setpoint
+    show = ThermalAccountantCoordinator._compute_device_setpoint
     cool = {"device_min_temp": 16.0, "has_thermostats": False, "has_acs": True}
     plain = show("cooling", 0.2, 24.5, 24.0, True, **cool)
     assert show("cooling", 0.2, 24.5, 24.0, True, head_offset=1.5, **cool) == pytest.approx(plain + 1.5)
@@ -152,10 +152,10 @@ def test_device_setpoint_display_is_in_the_acs_frame():
 
 
 def test_orchestrated_device_setpoint_display_is_in_the_acs_frame():
-    from custom_components.roommind.coordinator import RoomMindCoordinator
-    from custom_components.roommind.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
+    from custom_components.thermalaccountant.coordinator import ThermalAccountantCoordinator
+    from custom_components.thermalaccountant.managers.heat_source_orchestrator import DeviceCommand, HeatSourcePlan
 
-    show = RoomMindCoordinator._compute_device_setpoint_orchestrated
+    show = ThermalAccountantCoordinator._compute_device_setpoint_orchestrated
 
     def plan(eid, device_type):
         cmd = DeviceCommand(

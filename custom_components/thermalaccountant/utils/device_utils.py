@@ -1,6 +1,6 @@
 """Device helper utilities for the unified device model.
 
-Pure utility module with NO dependencies on HA or other RoomMind modules.
+Pure utility module with NO dependencies on HA or other ThermalAccountant modules.
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ SETPOINT_OFFSET_STEP = 0.5
 
 # --- Coil dry (evaporator anti-odour run) ---
 # These live here, not in const.py, because get_coil_dry_config() resolves them
-# and this module is deliberately free of HA / RoomMind imports.  Same
+# and this module is deliberately free of HA / ThermalAccountant imports.  Same
 # precedent as IDLE_ACTION_* above.
 COIL_DRY_INHERIT = "inherit"
 COIL_DRY_ON = "on"

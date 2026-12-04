@@ -13,7 +13,7 @@ house:
       initial: {temperature: 18.5}
       devices: [{entity_id: climate.buero_split, profile: generic_split_ac}]
       sensors: {temperature: {entity_id: sensor.buero_temp}}
-roommind:
+thermalaccountant:
   rooms:
     wohnzimmer:
       heat_source_orchestration: false

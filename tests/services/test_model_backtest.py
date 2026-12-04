@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from custom_components.roommind.control.thermal_model import RCModel
-from custom_components.roommind.services.model_backtest import (
+from custom_components.thermalaccountant.control.thermal_model import RCModel
+from custom_components.thermalaccountant.services.model_backtest import (
     MIN_BACKTEST_WINDOWS,
     backtest,
 )

@@ -26,7 +26,7 @@ house:
 helpers:
   schedule:
     tag: {daily: ["06:30-22:30"]}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
   rooms:

@@ -19,7 +19,7 @@ house:
       windows: [{orientation: SW, area_m2: 3}]
       devices: [{entity_id: climate.dach_ac, profile: generic_split_ac}]
       sensors: {temperature: {entity_id: sensor.dach_temp}}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     weather_entity: weather.simhome
@@ -33,7 +33,7 @@ roommind:
       comfort_temp: 24.0
       eco_temp: 27.0
 timeline:
-  - {at: "+1d01h", do: roommind.ws, type: roommind/override/set, area_id: dachzimmer, override_type: custom, cool: 21.0, duration: 3}
+  - {at: "+1d01h", do: thermalaccountant.ws, type: thermalaccountant/override/set, area_id: dachzimmer, override_type: custom, cool: 21.0, duration: 3}
 expect:
   - {invariant: no_cooling_below_outdoor_min}
   - {invariant: target_never_empty}

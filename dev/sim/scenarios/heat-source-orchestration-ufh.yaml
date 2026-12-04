@@ -17,7 +17,7 @@ house:
       devices:
         - {entity_id: climate.wz_fbh, profile: ufh_zone}
         - {entity_id: climate.wz_split, profile: generic_split_ac}
-roommind:
+thermalaccountant:
   rooms:
     wohnzimmer:
       devices:

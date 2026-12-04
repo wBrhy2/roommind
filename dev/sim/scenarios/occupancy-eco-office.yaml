@@ -27,7 +27,7 @@ house:
         occupancy: {entity_id: binary_sensor.buero_praesenz}
 people:
   - {id: ben, profile: home_office, rooms: {office: buero}}
-roommind:
+thermalaccountant:
   settings:
     outdoor_temp_sensor: sensor.aussen_temp
     weather_entity: weather.simhome

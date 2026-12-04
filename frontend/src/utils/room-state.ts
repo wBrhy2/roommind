@@ -1,5 +1,5 @@
 /**
- * Shared utilities for reading and formatting RoomMind room state.
+ * Shared utilities for reading and formatting ThermalAccountant room state.
  */
 import type {
   HassDeviceRegistryEntry,
@@ -113,7 +113,7 @@ export function roomKind(config: RoomConfig | null, climateEntityCount: number):
   return climateEntityCount > 0 ? "unconfigured" : "empty";
 }
 
-/** RoomMind controls the room: global switch and the room's own switch are on. */
+/** ThermalAccountant controls the room: global switch and the room's own switch are on. */
 export function isRoomControlled(
   config: RoomConfig | null,
   climateControlActive: boolean,
@@ -411,7 +411,7 @@ export function setbackHint(live: RoomLiveData, language: string): RoomHint | nu
   };
 }
 
-/** Stale or polluted air (#267): the CO2 reading when that is the reason, and whether RoomMind ventilates. */
+/** Stale or polluted air (#267): the CO2 reading when that is the reason, and whether ThermalAccountant ventilates. */
 function airQualityHint(live: NonNullable<RoomConfig["live"]>, language: string): RoomHint | null {
   if (!live.air_quality_bad) return null;
   const venting = !!live.ventilation_active;

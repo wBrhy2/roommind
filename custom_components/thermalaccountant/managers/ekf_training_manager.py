@@ -1,4 +1,4 @@
-"""EKF training accumulation and batching for RoomMind."""
+"""EKF training accumulation and batching for ThermalAccountant."""
 
 from __future__ import annotations
 

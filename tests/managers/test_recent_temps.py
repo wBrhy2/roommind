@@ -1,6 +1,6 @@
 """Tests for the short temperature series the dashboard cards draw."""
 
-from custom_components.roommind.managers.recent_temps import RECENT_STEP_S, RECENT_WINDOW_S, RecentTemps
+from custom_components.thermalaccountant.managers.recent_temps import RECENT_STEP_S, RECENT_WINDOW_S, RecentTemps
 
 
 def test_adds_one_point_per_step_and_drops_old_ones():
@@ -68,7 +68,7 @@ def test_forget_clears_series_and_seed_flag():
 
 
 def test_target_prefers_heat_side_then_target_then_cool():
-    from custom_components.roommind.managers.recent_temps import target_of
+    from custom_components.thermalaccountant.managers.recent_temps import target_of
 
     assert target_of("21", 24.0, 24.0) == 21.0
     assert target_of(None, "", 26) == 26.0

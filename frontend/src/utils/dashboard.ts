@@ -20,7 +20,7 @@ export interface FloorGroup {
   items: AreaInfo[];
 }
 
-/** All HA areas with their RoomMind config, sorted by `room_order`, then configured first. */
+/** All HA areas with their ThermalAccountant config, sorted by `room_order`, then configured first. */
 export function computeAreaInfos(
   hass: HomeAssistant,
   rooms: Record<string, RoomConfig>,
@@ -29,7 +29,7 @@ export function computeAreaInfos(
   if (!hass?.areas) return [];
   const infos: AreaInfo[] = Object.values(hass.areas).map((area) => {
     const areaEntities = getEntitiesForArea(area.area_id, hass.entities, hass.devices).filter(
-      (e) => !e.entity_id.substring(e.entity_id.indexOf(".") + 1).startsWith("roommind_"),
+      (e) => !e.entity_id.substring(e.entity_id.indexOf(".") + 1).startsWith("thermalaccountant_"),
     );
     return {
       area,

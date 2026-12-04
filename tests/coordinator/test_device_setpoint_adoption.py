@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.roommind.const import DEVICE_SETPOINT_ECHO_SECONDS, ROOMMIND_CONTEXT_ID
-from custom_components.roommind.coordinator import _setpoint_side
+from custom_components.thermalaccountant.const import DEVICE_SETPOINT_ECHO_SECONDS, THERMALACCOUNTANT_CONTEXT_ID
+from custom_components.thermalaccountant.coordinator import _setpoint_side
 
 from .conftest import SAMPLE_ROOM, _create_coordinator, _make_store_mock, make_mock_states_get
 
@@ -29,7 +29,7 @@ class Clock:
 def _setup(hass, mock_config_entry, room, settings=None):
     store = _make_store_mock({AREA: room}, settings)
     store.async_update_room = AsyncMock()
-    hass.data = {"roommind": {"store": store}}
+    hass.data = {"thermalaccountant": {"store": store}}
     hass.services.async_call = AsyncMock()
     coordinator = _create_coordinator(hass, mock_config_entry)
     clock = Clock()
@@ -234,7 +234,7 @@ async def test_direct_offset_comes_off_and_the_biggest_turn_wins(hass, mock_conf
 
 
 class FakeTrv:
-    """A TRV that takes RoomMind's commands, so its own sends reach the tracker like on the HA bus."""
+    """A TRV that takes ThermalAccountant's commands, so its own sends reach the tracker like on the HA bus."""
 
     def __init__(self, coordinator, state="heat", temperature=21.0):
         self.state = state
@@ -244,7 +244,7 @@ class FakeTrv:
     async def call(self, domain, service, data, blocking=False, context=None, **_):
         if domain != "climate" or data.get("entity_id") != TRV:
             return
-        if context is not None and context.parent_id == ROOMMIND_CONTEXT_ID:
+        if context is not None and context.parent_id == THERMALACCOUNTANT_CONTEXT_ID:
             mode = data.get("hvac_mode")
             self.coordinator.device_setpoints.note_command(
                 TRV, service, data, switch_to=mode if mode is not None and mode != self.state else None
@@ -266,7 +266,7 @@ async def test_own_commands_over_many_cycles_are_never_taken_over(hass, mock_con
             assert trv.state == "heat"
     store.async_update_room.assert_not_awaited()
 
-    # A turn during the run is taken over although RoomMind keeps sending setpoints
+    # A turn during the run is taken over although ThermalAccountant keeps sending setpoints
     _devices(hass, **{TRV: (trv.state, {"temperature": 23.0, "target_temp_step": 0.5})})
     room = await _cycle(coordinator, clock)
     assert room["heat_target"] == 23.0
@@ -311,7 +311,7 @@ async def test_fahrenheit_value_and_schedule_end(hass, mock_config_entry):
     await _cycle(coordinator, clock)
     _devices(hass, **{TRV: ("heat", {"temperature": 74.0, "target_temp_step": 1})})
     until = time.time() + 3600
-    with patch("custom_components.roommind.coordinator.override_hold_until", return_value=until):
+    with patch("custom_components.thermalaccountant.coordinator.override_hold_until", return_value=until):
         await _cycle(coordinator, clock)
     _, override = store.async_update_room.await_args.args
     assert override["override_heat"] == 23.3
@@ -361,7 +361,7 @@ async def test_no_override_while_the_room_is_switched_off(hass, mock_config_entr
 
 
 class BusTrv:
-    """A TRV behind HA's service bus: RoomMind's calls reach the tracker through its real listener."""
+    """A TRV behind HA's service bus: ThermalAccountant's calls reach the tracker through its real listener."""
 
     def __init__(self, hass, coordinator, state="off", temperature=5.0):
         self.hass = hass

@@ -17,8 +17,8 @@ from homeassistant.components.climate import (
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.exceptions import ServiceValidationError
 
-from custom_components.roommind.climate import RoomMindRoomClimate
-from custom_components.roommind.const import DOMAIN, SCHEDULE_UNREADABLE_HOLD_HOURS
+from custom_components.thermalaccountant.climate import ThermalAccountantRoomClimate
+from custom_components.thermalaccountant.const import DOMAIN, SCHEDULE_UNREADABLE_HOLD_HOURS
 
 TRV = {"entity_id": "climate.trv", "type": "trv"}
 AC = {"entity_id": "climate.ac", "type": "ac"}
@@ -84,11 +84,11 @@ def setup():
         store.get_room.return_value = room if room is not None else _room()
         if live is not None:
             coordinator.data = {"rooms": {"living_room": live}}
-        entity = RoomMindRoomClimate(coordinator, "living_room")
+        entity = ThermalAccountantRoomClimate(coordinator, "living_room")
         entity.hass = coordinator.hass
         return entity
 
-    with patch.object(RoomMindRoomClimate, "async_write_ha_state") as write:
+    with patch.object(ThermalAccountantRoomClimate, "async_write_ha_state") as write:
         coordinator.write_state = write
         yield make, coordinator, store, states
 
@@ -100,15 +100,15 @@ def _written(store) -> dict:
 def test_ids_and_name(setup):
     make, *_ = setup
     entity = make(_room(display_name="Wohnzimmer"))
-    assert entity.unique_id == "roommind_living_room_climate"
-    assert entity.entity_id == "climate.roommind_living_room"
+    assert entity.unique_id == "thermalaccountant_living_room_climate"
+    assert entity.entity_id == "climate.thermalaccountant_living_room"
     assert entity.name == "Wohnzimmer"
 
 
 def test_name_falls_back_to_area_name(setup):
     make, *_ = setup
     entity = make()
-    with patch("custom_components.roommind.climate._get_area_name", return_value="Living Room"):
+    with patch("custom_components.thermalaccountant.climate._get_area_name", return_value="Living Room"):
         assert entity.name == "Living Room"
 
 
@@ -127,7 +127,7 @@ def test_hvac_modes_follow_devices(setup, devices, climate_mode, acs_heat, expec
     """Modes the devices can serve, plus the room's current mode."""
     make, *_ = setup
     entity = make(_room(devices=devices, climate_mode=climate_mode))
-    with patch("custom_components.roommind.climate.check_acs_can_heat", return_value=acs_heat):
+    with patch("custom_components.thermalaccountant.climate.check_acs_can_heat", return_value=acs_heat):
         assert entity.hvac_modes == expected
 
 
@@ -593,17 +593,17 @@ class TestAreaAssignment:
         areas = MagicMock()
         areas.async_get_area.return_value = MagicMock() if area_exists else None
         with (
-            patch("custom_components.roommind.climate.er.async_get", return_value=registry),
-            patch("custom_components.roommind.climate.ar.async_get", return_value=areas),
+            patch("custom_components.thermalaccountant.climate.er.async_get", return_value=registry),
+            patch("custom_components.thermalaccountant.climate.ar.async_get", return_value=areas),
         ):
             entity._assign_area_once()
         return registry
 
     def test_first_time_assigns_area_and_marks_it(self, setup):
         registry = self._run(setup)
-        registry.async_update_entity.assert_called_once_with("climate.roommind_living_room", area_id="living_room")
+        registry.async_update_entity.assert_called_once_with("climate.thermalaccountant_living_room", area_id="living_room")
         registry.async_update_entity_options.assert_called_once_with(
-            "climate.roommind_living_room", DOMAIN, {"area_assigned": True}
+            "climate.thermalaccountant_living_room", DOMAIN, {"area_assigned": True}
         )
 
     def test_already_marked_leaves_a_removed_area_alone(self, setup):
@@ -632,7 +632,7 @@ async def test_added_to_hass_assigns_the_area(setup):
     entity = make()
     with (
         patch("homeassistant.helpers.update_coordinator.CoordinatorEntity.async_added_to_hass", new=AsyncMock()),
-        patch.object(RoomMindRoomClimate, "_assign_area_once") as assign,
+        patch.object(ThermalAccountantRoomClimate, "_assign_area_once") as assign,
     ):
         await entity.async_added_to_hass()
     assign.assert_called_once()

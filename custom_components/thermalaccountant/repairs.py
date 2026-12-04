@@ -1,4 +1,4 @@
-"""Repair flows for the RoomMind integration."""
+"""Repair flows for the ThermalAccountant integration."""
 
 from __future__ import annotations
 

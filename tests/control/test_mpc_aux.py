@@ -2,9 +2,9 @@
 
 import pytest
 
-from custom_components.roommind.control.mpc_controller import valve_demand
-from custom_components.roommind.control.mpc_optimizer import MPCOptimizer
-from custom_components.roommind.control.thermal_model import RCModel
+from custom_components.thermalaccountant.control.mpc_controller import valve_demand
+from custom_components.thermalaccountant.control.mpc_optimizer import MPCOptimizer
+from custom_components.thermalaccountant.control.thermal_model import RCModel
 
 
 def _model(**kw):
