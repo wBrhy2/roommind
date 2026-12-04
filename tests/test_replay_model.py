@@ -7,7 +7,7 @@ import importlib.util
 import math
 import time
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -85,15 +85,19 @@ def test_load_rows_merges_and_dedupes(tmp_path: Path):
 
 
 def test_drop_days_removes_only_poisoned_learning_rows(tmp_path: Path):
-    start = time.time() - 3 * 86400
-    rows = _rows(start, 3 * 288, poison=(288, 2 * 288))
+    # Midnight anchored with the poison window at 2.4 h..12 h: it stays inside one
+    # calendar day whatever the wall clock or DST does. The old now-3d anchor let
+    # the 14.4 h..28.8 h window straddle midnight depending on run time.
+    midnight = (datetime.now() - timedelta(days=3)).replace(hour=0, minute=0, second=0, microsecond=0)
+    start = midnight.timestamp()
+    rows = _rows(start, 3 * 288, poison=(48, 240))
     _write(tmp_path / "b_history.csv", rows)
     loaded = replay_model.load_rows(tmp_path / "b_history.csv", None)
-    bad_day = datetime.fromtimestamp(start + 288 * 180.0).date().isoformat()
+    bad_day = datetime.fromtimestamp(start + 48 * 180.0).date().isoformat()
     kept, stats = replay_model.filter_rows(loaded, {bad_day}, {})
-    assert stats["dropped"] > 0
+    assert stats["dropped"] >= 240 - 48  # at least every poisoned row sat on that day
     modes = {(r.get("mode") or "") for r in kept}
-    assert "cooling" not in modes  # the entire poisoned day was the cooling story
+    assert "cooling" not in modes  # the whole poisoned cooling day is gone
 
 
 def test_replay_trains_then_resyncs_across_gaps():

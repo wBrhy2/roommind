@@ -46,6 +46,8 @@ export interface TempSourceDetail {
   age_min: number | null;
   manual: number;
   learned: number;
+  /** In-progress EMA before the confidence gate applies it (display only). */
+  learned_raw?: number;
   learned_n: number;
   active: boolean;
 }
@@ -601,6 +603,8 @@ export interface HassEntity {
   state: string;
   attributes: Record<string, unknown>;
   last_updated?: string;
+  /** Last genuine write by the integration, even when the value repeated; the freshness clock mirrors. */
+  last_reported?: string;
 }
 
 export interface AnalyticsDataPoint {

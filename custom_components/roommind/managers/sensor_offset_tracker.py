@@ -45,6 +45,11 @@ class SensorOffsetTracker:
             return 0.0
         return entry[0]
 
+    def peek(self, entity_id: str) -> float:
+        """Current EMA value in °C regardless of the confidence gate - display only, never control."""
+        entry = self._offsets.get(entity_id)
+        return entry[0] if entry else 0.0
+
     def count(self, entity_id: str) -> int:
         entry = self._offsets.get(entity_id)
         return int(entry[1]) if entry else 0

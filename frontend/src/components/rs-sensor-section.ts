@@ -18,6 +18,7 @@ import {
   MIN_CO2_THRESHOLD,
   MIN_OCCUPANCY_ECO_DELAY,
   MIN_OCCUPANCY_MANUAL_RESUME_DELAY,
+  SENSOR_OFFSET_MIN_N,
 } from "../utils/constants";
 import "./shared/rs-field";
 import "./shared/rs-number-field";
@@ -740,6 +741,7 @@ export class RsSensorSection extends LitElement {
       .secondary=${[
         `#${index + 1}`,
         entityId,
+        this._reportedAgo(entityId, l),
         entityId.startsWith("climate.") ? localize("sensors.device_sensor", l) : "",
         this._areaIds.has(entityId) ? "" : localize("devices.other_area", l),
       ]
@@ -792,7 +794,7 @@ export class RsSensorSection extends LitElement {
           @selected=${(e: Event) => this._pickCalibrateFrom(entityId, getSelectValue(e))}
           @closed=${(e: Event) => e.stopPropagation()}
         ></ha-select>
-        ${this._calNote(own, ref, l)}
+        ${this._calNote(entityId, own, ref, l)}
         <rs-info-icon .text=${localize("sensors.calibrate_from_info", l)}></rs-info-icon>
         <rs-icon-button
           size="sm"
@@ -860,6 +862,23 @@ export class RsSensorSection extends LitElement {
     return (this.live?.temp_source_details ?? []).find((d) => d.entity === entityId);
   }
 
+  /** "reported 4 min ago" on the resolver's own freshness clock, falling back to the state timestamp. */
+  private _reportedAgo(entityId: string, l: string): string {
+    const detail = this._sourceDetail(entityId);
+    let ageMin = detail?.age_min ?? null;
+    if (ageMin == null) {
+      const st = this.hass.states[entityId];
+      const stamp = st?.last_reported ?? st?.last_updated;
+      const ts = stamp ? Date.parse(stamp) : NaN;
+      if (!st || st.state === "unavailable" || st.state === "unknown" || !Number.isFinite(ts)) {
+        return localize("sensors.no_report", l);
+      }
+      ageMin = Math.max(0, (Date.now() - ts) / 60000);
+    }
+    if (ageMin < 1) return localize("sensors.reported_now", l);
+    return localize("sensors.reported_ago", l, { time: formatMinutes(ageMin, l) });
+  }
+
   private _isLive(d?: TempSourceDetail): d is TempSourceDetail {
     return d != null && d.value != null && d.age_min != null && d.age_min <= CALIBRATE_FROM_MAX_AGE_MIN;
   }
@@ -907,15 +926,24 @@ export class RsSensorSection extends LitElement {
     );
   }
 
-  /** Grey live readout beside the picker: the correction this source carries, and from which instrument. */
-  private _calNote(own: TempSourceDetail | undefined, ref: string, l: string) {
-    if (!own) return nothing;
-    const off = own.manual + own.learned;
+  /** Grey live readout beside the picker: the correction this source carries, unfinished learning included. */
+  private _calNote(entityId: string, own: TempSourceDetail | undefined, ref: string, l: string) {
+    const manual = own?.manual ?? this.sensorCalibration[entityId] ?? 0;
+    // The gated learned is 0 until it qualifies; peek's raw value keeps the line honest about progress.
+    const learned = own ? own.learned || own.learned_raw || 0 : 0;
+    const off = manual + learned;
     const shown = `${off > 0 ? "+" : ""}${toDisplayDelta(off, this.hass).toFixed(1)}`;
+    const progress =
+      own && own.learned_n > 0 && own.learned_n < SENSOR_OFFSET_MIN_N
+        ? ` · ${own.learned_n}/${SENSOR_OFFSET_MIN_N}`
+        : "";
     return html`<span class="cal-note">${
       ref
-        ? localize("sensors.calibrate_from_note", l, { offset: shown, name: this._entityName(ref) })
-        : `(${shown})`
+        ? localize("sensors.calibrate_from_note", l, {
+            offset: `${shown}${progress}`,
+            name: this._entityName(ref),
+          })
+        : `(${shown}${progress})`
     }</span>`;
   }
 
@@ -1264,18 +1292,14 @@ export class RsSensorSection extends LitElement {
       ${details.map((d) => {
         const order =
           d.kind === "primary" ? "1" : d.kind === "device" ? "AC" : String(list.indexOf(d.entity) + 2);
-        const off = d.manual + d.learned;
+        const off = d.manual + (d.learned || d.learned_raw || 0);
         return html`<div class="src-row${d.active ? " src-active" : ""}">
           <span class="backup-order">${order}</span>
           <span class="backup-name">${this._entityName(d.entity)}</span>
           <span class="src-val">${formatTemp(d.value, this.hass)}</span>
-          ${
-            Math.abs(off) >= 0.05
-              ? html`<span class="src-off"
-                  >(${off > 0 ? "+" : ""}${toDisplayDelta(off, this.hass).toFixed(1)})</span
-                >`
-              : nothing
-          }
+          <span class="src-off"
+            >(${off > 0 ? "+" : ""}${toDisplayDelta(off, this.hass).toFixed(1)})</span
+          >
           <span class="src-age"
             >${d.age_min != null
               ? localize("sensors.src_age", l, { age: String(Math.max(0, Math.round(d.age_min))) })

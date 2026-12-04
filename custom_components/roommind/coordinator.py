@@ -814,6 +814,7 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                         "raw_c": raw_c,
                         "manual": round(manual_c, 2),
                         "learned": round(self._sensor_offsets.get(eid) if auto_cal else 0.0, 2),
+                        "learned_raw": round(self._sensor_offsets.peek(eid) if auto_cal else 0.0, 2),
                         "learned_n": self._sensor_offsets.count(eid) if auto_cal else 0,
                         "age": self._entity_report_age(state),
                         "device": False,
@@ -864,19 +865,6 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                 current_temp = active["value"]
                 src_kind, src_entity = active["kind"], active["entity"]
                 src_age_min = round(active["age"] / 60.0, 1) if active["age"] is not None else None
-                details = [
-                    {
-                        "entity": e["entity"],
-                        "kind": e["kind"],
-                        "value": round(e["value"], 2),
-                        "age_min": round(e["age"] / 60.0, 1) if e["age"] is not None else None,
-                        "manual": e.get("manual", 0.0),
-                        "learned": e.get("learned", 0.0),
-                        "learned_n": e.get("learned_n", 0),
-                        "active": e is active,
-                    }
-                    for e in entries
-                ]
                 if not active["device"] and _fresh(active):
                     current_temp_raw = current_temp
                 if auto_cal and current_temp_raw is not None:
@@ -898,6 +886,27 @@ class RoomMindCoordinator(DataUpdateCoordinator):
                         self._sensor_offsets.observe(
                             cand["entity"], base - (cand["raw_c"] + float(manual.get(cand["entity"], 0) or 0))
                         )
+                        # Refresh the display fields the same cycle they are measured; the applied
+                        # correction in ``value`` still arrives next cycle, gated or not.
+                        cand["learned"] = round(self._sensor_offsets.get(cand["entity"]), 2)
+                        cand["learned_raw"] = round(self._sensor_offsets.peek(cand["entity"]), 2)
+                        cand["learned_n"] = self._sensor_offsets.count(cand["entity"])
+                # Built after the observe pass so learning progress reaches the panel
+                # in the same cycle it was measured.
+                details = [
+                    {
+                        "entity": e["entity"],
+                        "kind": e["kind"],
+                        "value": round(e["value"], 2),
+                        "age_min": round(e["age"] / 60.0, 1) if e["age"] is not None else None,
+                        "manual": e.get("manual", 0.0),
+                        "learned": e.get("learned", 0.0),
+                        "learned_raw": e.get("learned_raw", 0.0),
+                        "learned_n": e.get("learned_n", 0),
+                        "active": e is active,
+                    }
+                    for e in entries
+                ]
 
         # --- Sensor dropout fallback: use cached temp if fresh enough ---
         if current_temp is not None:

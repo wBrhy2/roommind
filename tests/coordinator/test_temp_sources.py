@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from custom_components.roommind.const import SENSOR_OFFSET_ALPHA
 from custom_components.roommind.coordinator import RoomMindCoordinator
 from custom_components.roommind.managers.sensor_offset_tracker import SensorOffsetTracker
 
@@ -230,6 +231,17 @@ class TestOffsetLearning:
         await coordinator._async_update_data()
         assert coordinator._sensor_offsets.count(BACKUP) > 0  # fresh backup learned against fresh primary
 
+    @pytest.mark.asyncio
+    async def test_details_expose_unfinished_learning(self, hass, mock_config_entry):
+        # One observation: gated learned is still 0, but the raw EMA shows progress
+        coordinator, _ = _setup(hass, mock_config_entry)
+        _setup.backup_val[0] = "19.0"
+        await coordinator._async_update_data()
+        det = {d["entity"]: d for d in coordinator._temp_sources_state[AREA]["temp_source_details"]}
+        assert det[BACKUP]["learned_n"] == 1
+        assert det[BACKUP]["learned"] == 0.0  # below the confidence gate: not applied yet
+        assert det[BACKUP]["learned_raw"] == pytest.approx(1.0 * SENSOR_OFFSET_ALPHA)
+
 
 class TestCalibrateFrom:
     """Calibrate-from: a named reference instrument masters the learned feed while it reports fresh."""
@@ -295,6 +307,16 @@ class TestCalibrateFrom:
 
 
 class TestTrackerUnit:
+    def test_peek_shows_the_unfinished_ema(self):
+        t = SensorOffsetTracker()
+        t.observe("sensor.x", 2.0)
+        assert t.get("sensor.x") == 0.0  # below min samples: never controls
+        assert t.peek("sensor.x") == pytest.approx(2.0 * SENSOR_OFFSET_ALPHA)
+        for _ in range(40):
+            t.observe("sensor.x", 2.0)
+        assert t.peek("sensor.x") == pytest.approx(t.get("sensor.x"), abs=1e-9)
+        assert t.peek("sensor.never_seen") == 0.0
+
     def test_convergence_gate_and_persistence(self):
         t = SensorOffsetTracker()
         for _ in range(2):
